@@ -119,7 +119,9 @@ public sealed class VivariumSimulation
     public PhysarumField Physarum { get; private set; }
     public UtilityFaunaSystem Fauna { get; private set; }
     public PropaguleBank Propagules { get; } = new();
-    public List<FspmPlant> VascularPlants { get; } = new(32);
+    public List<FspmPlant> VascularPlants { get; } = new(48);
+    public PilotTreeState PilotTree { get; private set; } = null!;
+    public ulong WorldSeed { get; private set; }
 
     public long TickNumber { get; private set; }
     public double SimulatedDays { get; private set; }
@@ -134,6 +136,7 @@ public sealed class VivariumSimulation
 
     public VivariumSimulation(ulong seed, string speciesDir, VivariumLayout? layout = null, string? presetsDir = null, string? presetId = null)
     {
+        WorldSeed = seed;
         _rng = new DeterministicRng(seed);
         Layout = layout ?? VivariumLayout.CreateDefault();
         Species = SpeciesRegistry.LoadFromDirectory(speciesDir);
@@ -149,21 +152,50 @@ public sealed class VivariumSimulation
         _lichenSpeciesLutIdx = Species.Flora.TryGetValue("turgor_bladder_lichen", out var licDef) ? licDef.LutIndex : 0;
 
         Microclimate = new MicroclimateGrid(Layout, presetId != null ? ActivePreset : null);
-        Hydrology = new ShallowHydrologySolver(Microclimate.TerrainHeightCm);
+        Hydrology = new ShallowHydrologySolver(Microclimate.TerrainHeightCm, Microclimate.InHexMask);
         Hydrology.SeedInitialCreekWater(presetId != null ? ActivePreset.WaterLevelCm : 4.65f);
         Substrate = new SubstrateField();
         Colonies = new SurfaceColonyField();
         Physarum = new PhysarumField(900, _rng);
         Fauna = new UtilityFaunaSystem();
 
+        CreatePilotTree(null, seed);
         SeedInitialEcosystem();
+    }
+
+    public void CreatePilotTree(string? treeId, ulong seed)
+    {
+        var def = !string.IsNullOrEmpty(treeId)
+            ? PilotTreeCatalog.Find(treeId)
+            : PilotTreeCatalog.All[(int)(seed % (ulong)PilotTreeCatalog.All.Count)];
+        int corner = (int)((seed >> 4) % 6UL);
+        PilotTree = new PilotTreeState(def, corner, seed, Microclimate.Hex, (xM, zM) =>
+        {
+            var simPt = HexDomain.WorldXZToSim(xM, zM);
+            return Microclimate.SampleTerrainHeightCm(simPt.X, simPt.Y) * HexDomain.SimUnitsToMeters;
+        });
+        Microclimate.PilotTree = PilotTree;
+        Microclimate.MarkParDirty();
+    }
+
+    public void SetPilotTree(string treeId)
+    {
+        CreatePilotTree(treeId, WorldSeed);
+    }
+
+    public void NewSeed(ulong seed)
+    {
+        WorldSeed = seed;
+        LoadPreset(ActivePreset.PresetId, seed);
     }
 
     public void LoadPreset(string presetId, ulong? newSeed = null)
     {
         var preset = Presets.TryGet(presetId) ?? ActivePreset;
         ActivePreset = preset;
-        _rng = new DeterministicRng(newSeed ?? preset.Seed);
+        ulong effectiveSeed = newSeed ?? preset.Seed;
+        WorldSeed = effectiveSeed;
+        _rng = new DeterministicRng(effectiveSeed);
         TickNumber = 0;
         SimulatedDays = 0;
         _nextPlantId = 1;
@@ -171,13 +203,14 @@ public sealed class VivariumSimulation
         Propagules.Pending.Clear();
 
         Microclimate = new MicroclimateGrid(Layout, preset);
-        Hydrology = new ShallowHydrologySolver(Microclimate.TerrainHeightCm);
+        Hydrology = new ShallowHydrologySolver(Microclimate.TerrainHeightCm, Microclimate.InHexMask);
         Hydrology.SeedInitialCreekWater(preset.WaterLevelCm);
         Substrate = new SubstrateField();
         Colonies = new SurfaceColonyField();
         Physarum = new PhysarumField(900, _rng);
         Fauna = new UtilityFaunaSystem();
 
+        CreatePilotTree(null, effectiveSeed);
         SeedInitialEcosystem();
         TerrainDirty = true;
     }
@@ -204,10 +237,10 @@ public sealed class VivariumSimulation
             VascularPlants.Add(new FspmPlant(_nextPlantId++, strangler, new Vec3(48.5f, Microclimate.SampleTerrainHeightCm(48.5f, 15f), 15f), new Vec3(-0.45f, 0.80f, 0.40f), Genome.RandomInitial(_rng)));
         }
 
-        // Seed 12-16 biome-matched flora species from the 130-species catalog
+        // Seed 24-28 biome-matched flora species across the 8.0m hex island
         var candidates = new List<FloraSpeciesDef>(Species.FloraList);
         int seeded = 0;
-        for (int attempt = 0; attempt < 220 && seeded < 14; attempt++)
+        for (int attempt = 0; attempt < 360 && seeded < 26; attempt++)
         {
             var spec = candidates[_rng.RangeInt(0, candidates.Count)];
             if (spec.Morphogenesis.GrowthMode == "surface_colony" || spec.Morphogenesis.GrowthMode == "physarum_network")
@@ -215,6 +248,7 @@ public sealed class VivariumSimulation
 
             float x = _rng.Range(6f, 54f);
             float z = _rng.Range(6f, 54f);
+            if (!Microclimate.Hex.ContainsSim(x, z, 2.5f)) continue;
             float y = Microclimate.SampleTerrainHeightCm(x, z);
             var pos = new Vec3(x, y, z);
             var g = Genome.RandomInitial(_rng);
@@ -334,6 +368,17 @@ public sealed class VivariumSimulation
         Physarum.Step(dtDays, Substrate, Hydrology.CapillaryMoisture, _rng);
         Substrate.StepDecomposition(dtDays, Hydrology.CapillaryMoisture);
         Fauna.Step(dtDays, dtRealSec, Microclimate, Hydrology, Substrate, VascularPlants, Colonies, Propagules, _rng);
+
+        // Pilot Tree sheds occasional litter under its canopy
+        if (TickNumber % 8 == 0 && _rng.NextFloat() < PilotTree.Def.LitterPerDay * 3.5f)
+        {
+            Vec2 canopyCenter = PilotTree.AnchorM * 0.72f;
+            float ang = _rng.Range(0f, MathF.PI * 2f);
+            float rad = _rng.Range(0.2f, PilotTree.Def.CanopyRadiusM * 0.85f);
+            Vec2 dropSim = HexDomain.WorldXZToSim(canopyCenter.X + MathF.Cos(ang) * rad, canopyCenter.Y + MathF.Sin(ang) * rad);
+            dropSim = Microclimate.Hex.ClampInsideSim(dropSim.X, dropSim.Y, 2.0f);
+            Substrate.SpawnLitterToken(new Vec3(dropSim.X, Microclimate.SampleTerrainHeightCm(dropSim.X, dropSim.Y) + 0.15f, dropSim.Y), 5.0f, 0.04f, 0.05f);
+        }
     }
 
     public void CaptureSnapshot(SimSnapshot snap)

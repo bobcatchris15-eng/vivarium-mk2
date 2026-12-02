@@ -34,11 +34,12 @@ public sealed class StemMeshBuilder
         const int sides = 7;
         const int subSegs = 3;
 
+        const float S = VivariumMk2.SimCore.World.HexDomain.SimUnitsToMeters;
         for (int i = 0; i < count; i++)
         {
             var n = nodes[i];
-            Vector3 p0 = new(n.BasePosCm.X * 0.01f, n.BasePosCm.Y * 0.01f, n.BasePosCm.Z * 0.01f);
-            Vector3 p1 = new(n.TipPosCm.X * 0.01f, n.TipPosCm.Y * 0.01f, n.TipPosCm.Z * 0.01f);
+            Vector3 p0 = new((n.BasePosCm.X - 30f) * S, n.BasePosCm.Y * S, (n.BasePosCm.Z - 30f) * S);
+            Vector3 p1 = new((n.TipPosCm.X - 30f) * S, n.TipPosCm.Y * S, (n.TipPosCm.Z - 30f) * S);
             Vector3 seg = p1 - p0;
             float len = seg.Length();
             if (len < 1e-4f) continue;
@@ -49,8 +50,8 @@ public sealed class StemMeshBuilder
 
             Vector3 dir1 = seg / len;
             Vector3 dir0 = dir1;
-            float rBase = Mathf.Max(0.0005f, n.RadiusCm * 0.01f);
-            float rTip = Mathf.Max(0.0004f, rBase * 0.88f);
+            float rBase = Mathf.Max(0.004f, n.RadiusCm * S * 0.7f);
+            float rTip = Mathf.Max(0.003f, rBase * 0.88f);
 
             if (n.ParentId > 0 && _nodeById.TryGetValue(n.ParentId, out var par))
             {

@@ -30,7 +30,10 @@ public sealed class MicroclimateGrid
     public readonly float[] HardscapeSdfCm = new float[TotalVoxels];
     public readonly float[] TerrainHeightCm = new float[Nx * Nz];
     public readonly byte[] CellSubstrate = new byte[Nx * Nz]; // 0=soil, 1=gravel, 2=peat, 3=rock, 4=wood, 5=water_silt
+    public readonly bool[] InHexMask = new bool[Nx * Nz];
 
+    public HexDomain Hex { get; } = new(8.0f);
+    public PilotTreeState? PilotTree { get; set; }
     public float TemperatureBaseC { get; set; } = 19.5f;
 
     private readonly VivariumLayout _layout;
@@ -49,6 +52,16 @@ public sealed class MicroclimateGrid
             ApplyPreset(preset);
         else
             InitDefaultTerrain();
+
+        for (int z = 0; z < Nz; z++)
+        {
+            float zCm = (z + 0.5f) * CellZCm;
+            for (int x = 0; x < Nx; x++)
+            {
+                float xCm = (x + 0.5f) * CellXCm;
+                InHexMask[z * Nx + x] = Hex.ContainsSim(xCm, zCm, 0f);
+            }
+        }
 
         RecomputeHardscapeSdf();
     }
@@ -321,9 +334,14 @@ public sealed class MicroclimateGrid
                 float xCm = (x + 0.5f) * CellXCm;
                 float dx = MathF.Max(0f, MathF.Abs(xCm - lx) - hx);
 
-                // Overhead rectangular grow-light falloff
+                // Overhead rectangular grow-light / sky + PilotTree canopy shade
                 float edgeDist = MathF.Sqrt(dx * dx + dz * dz);
-                float par = _growLightIntensity * MathF.Exp(-edgeDist * edgeDist / (2f * 16f * 16f));
+                float par = _growLightIntensity * MathF.Exp(-edgeDist * edgeDist / (2f * 26f * 26f));
+                if (PilotTree != null)
+                {
+                    var w = HexDomain.SimToWorldXZ(xCm, zCm);
+                    par *= 1.0f - PilotTree.CanopyShadeAt(w.X, w.Y) * 0.72f;
+                }
 
                 for (int y = Ny - 1; y >= 0; y--)
                 {

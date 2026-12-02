@@ -41,31 +41,29 @@ void fragment() {
     float rough = base_r;
     float clearcoat = 0.0;
 
-    // Map world XZ (0..0.60m) to SimCore 2D grid UV
-    vec2 sim_uv = clamp(v_world_pos.xz / 0.60, vec2(0.0), vec2(1.0));
+    // Map world XZ (-4.0..+4.0m) to SimCore 2D grid UV (0..1)
+    vec2 sim_uv = clamp(v_world_pos.xz / 8.0 + 0.5, vec2(0.0), vec2(1.0));
     vec4 col_data = texture(colony_field_tex, sim_uv);
     float moisture = clamp(col_data.b + ambient_wetness * 0.35, 0.0, 1.0);
 
-    bool is_cut_wall = abs(v_world_normal.y) < 0.35 && v_world_pos.y < 0.17;
+    bool is_cut_wall = abs(v_world_normal.y) < 0.35;
     if (is_cut_wall) {
-        // Layered vivarium substrate cross-section:
-        // 0..1.8 cm = dark drainage LECA/gravel, 1.8..2.9 cm = charcoal/mesh band, 2.9 cm+ = damp fibrous humus
-        float y_cm = v_world_pos.y * 100.0;
-        float n_gravel = hash21(floor(v_world_pos.xz * 260.0 + vec2(y_cm * 12.0)));
-        float n_strata = sin(v_world_pos.x * 24.0 + v_world_pos.z * 21.0) * 0.25;
+        // Stratified hexagonal island rim cut-face (UV.y = 0 at rim bottom, 1 at top)
+        float strata_t = clamp(UV.y, 0.0, 1.0);
+        float n_gravel = hash21(floor(v_world_pos.xz * 24.0 + vec2(strata_t * 18.0)));
+        float n_strata = sin(v_world_pos.x * 3.5 + v_world_pos.z * 3.1) * 0.04;
 
-        if (y_cm + n_strata < 1.8) {
-            col = mix(vec3(0.09, 0.08, 0.07), vec3(0.22, 0.19, 0.16), n_gravel);
-            rough = 0.55;
-        } else if (y_cm + n_strata < 2.9) {
-            col = mix(vec3(0.04, 0.04, 0.045), vec3(0.11, 0.11, 0.12), n_gravel);
+        if (strata_t + n_strata < 0.35) {
+            col = mix(vec3(0.14, 0.13, 0.12), vec3(0.26, 0.23, 0.20), n_gravel);
+            rough = 0.72;
+        } else if (strata_t + n_strata < 0.55) {
+            col = mix(vec3(0.08, 0.07, 0.065), vec3(0.15, 0.13, 0.11), n_gravel);
             rough = 0.85;
         } else {
             col = mix(base_col * 0.72, vec3(0.16, 0.11, 0.07), 0.35);
-            // Subtle pale root threads in upper humus layer
-            float root_thread = smoothstep(0.96, 0.995, sin(v_world_pos.x * 85.0 + y_cm * 4.5) * cos(y_cm * 6.0 + v_world_pos.z * 70.0));
+            float root_thread = smoothstep(0.95, 0.995, sin(v_world_pos.x * 14.0 + strata_t * 18.0) * cos(strata_t * 24.0 + v_world_pos.z * 12.0));
             col = mix(col, vec3(0.42, 0.36, 0.25), root_thread * 0.55);
-            rough = 0.42;
+            rough = 0.50;
         }
     } else if (enable_colonies) {
         float moss_cov = smoothstep(0.08, 0.65, col_data.r);

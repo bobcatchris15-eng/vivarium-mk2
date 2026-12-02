@@ -25,8 +25,11 @@ public sealed class ShallowHydrologySolver
     private readonly float[] _fluxU = new float[Count];
     private readonly float[] _moistureScratch = new float[Count];
 
-    public ShallowHydrologySolver(float[] terrainHeightCm)
+    private readonly bool[]? _inHexMask;
+
+    public ShallowHydrologySolver(float[] terrainHeightCm, bool[]? inHexMask = null)
     {
+        _inHexMask = inHexMask;
         Array.Copy(terrainHeightCm, BedHeightCm, Count);
         SeedInitialCreekWater();
     }
@@ -35,6 +38,12 @@ public sealed class ShallowHydrologySolver
     {
         for (int i = 0; i < Count; i++)
         {
+            if (_inHexMask != null && !_inHexMask[i])
+            {
+                WaterDepthCm[i] = 0f;
+                CapillaryMoisture[i] = 0.2f;
+                continue;
+            }
             float effBed = BedHeightCm[i] + MineralDamCm[i];
             WaterDepthCm[i] = MathF.Max(0f, targetWaterLevelCm - effBed);
             CapillaryMoisture[i] = WaterDepthCm[i] > 0.02f ? 1.0f : 0.48f;
@@ -102,7 +111,10 @@ public sealed class ShallowHydrologySolver
 
                     float outflow = _fluxL[i] + _fluxR[i] + _fluxD[i] + _fluxU[i];
                     FlowFlux[i] = outflow;
-                    WaterDepthCm[i] = MathF.Max(0f, WaterDepthCm[i] + (inflow - outflow) * subDt);
+                    if (_inHexMask != null && !_inHexMask[i])
+                        WaterDepthCm[i] = 0f;
+                    else
+                        WaterDepthCm[i] = MathF.Max(0f, WaterDepthCm[i] + (inflow - outflow) * subDt);
                 }
             }
         }

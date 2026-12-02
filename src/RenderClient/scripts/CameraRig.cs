@@ -3,20 +3,20 @@ using Godot;
 namespace VivariumMk2.RenderClient;
 
 /// <summary>
-/// Smooth orbit/zoom camera rig with 4 macro presets (1-4 keys).
+/// Smooth orbit/zoom camera rig framed for the 8.0 m Floating Hexagonal Island & Pilot Tree (1-4 presets).
 /// </summary>
 public partial class CameraRig : Node3D
 {
     public Camera3D Camera { get; private set; } = null!;
 
-    private Vector3 _targetFocus = new(0.30f, 0.14f, 0.30f);
-    private Vector3 _desiredFocus = new(0.30f, 0.14f, 0.30f);
-    private float _yaw = 0.58f;
-    private float _desiredYaw = 0.58f;
-    private float _pitch = 0.42f;
-    private float _desiredPitch = 0.42f;
-    private float _distance = 0.88f;
-    private float _desiredDistance = 0.88f;
+    private Vector3 _targetFocus = new(0f, 2.2f, 0f);
+    private Vector3 _desiredFocus = new(0f, 2.2f, 0f);
+    private float _yaw = 0.85f;
+    private float _desiredYaw = 0.85f;
+    private float _pitch = 0.28f;
+    private float _desiredPitch = 0.28f;
+    private float _distance = 16.5f;
+    private float _desiredDistance = 16.5f;
     private bool _dragging;
 
     public override void _Ready()
@@ -29,29 +29,29 @@ public partial class CameraRig : Node3D
     {
         switch (presetIndex)
         {
-            case 1: // Overview 60x60x45 cm diorama
-                _desiredFocus = new Vector3(0.30f, 0.14f, 0.30f);
-                _desiredYaw = 0.58f;
+            case 1: // Full 8.0m Floating Hexagonal Island & Corner Pilot Tree Overview
+                _desiredFocus = new Vector3(0f, 2.2f, 0f);
+                _desiredYaw = 0.85f;
+                _desiredPitch = 0.28f;
+                _desiredDistance = 16.5f;
+                break;
+            case 2: // Creek, Moss & Understory Flora Macro
+                _desiredFocus = new Vector3(0.2f, 1.35f, 0.2f);
+                _desiredYaw = 0.45f;
                 _desiredPitch = 0.42f;
-                _desiredDistance = 0.88f;
+                _desiredDistance = 4.6f;
                 break;
-            case 2: // Creek & Calcifying Drip-Moss Macro
-                _desiredFocus = new Vector3(0.31f, 0.055f, 0.30f);
-                _desiredYaw = 0.35f;
-                _desiredPitch = 0.30f;
-                _desiredDistance = 0.36f;
+            case 3: // Corner Pilot Tree Trunk, Buttress Roots & Canopy
+                _desiredFocus = new Vector3(0.0f, 3.2f, 0.0f);
+                _desiredYaw = -0.55f;
+                _desiredPitch = 0.20f;
+                _desiredDistance = 8.5f;
                 break;
-            case 3: // Backlit Resin-Strangler & Driftwood Canopy
-                _desiredFocus = new Vector3(0.28f, 0.22f, 0.28f);
-                _desiredYaw = -0.65f;
-                _desiredPitch = 0.14f;
-                _desiredDistance = 0.44f;
-                break;
-            case 4: // Front Glass Soil Cross-Section (Glass-Edge Aerators)
-                _desiredFocus = new Vector3(0.30f, 0.06f, 0.56f);
-                _desiredYaw = 0.0f;
-                _desiredPitch = 0.08f;
-                _desiredDistance = 0.34f;
+            case 4: // Floating Island Rim, Strata & Craggy Underside
+                _desiredFocus = new Vector3(0f, -0.6f, 0f);
+                _desiredYaw = 0.25f;
+                _desiredPitch = 0.12f;
+                _desiredDistance = 9.5f;
                 break;
         }
     }
@@ -69,14 +69,14 @@ public partial class CameraRig : Node3D
             if (mb.ButtonIndex == MouseButton.Right || mb.ButtonIndex == MouseButton.Middle)
                 _dragging = mb.Pressed;
             else if (mb.ButtonIndex == MouseButton.WheelUp && mb.Pressed)
-                _desiredDistance = Mathf.Clamp(_desiredDistance * 0.9f, 0.18f, 1.6f);
+                _desiredDistance = Mathf.Clamp(_desiredDistance * 0.9f, 2.2f, 24.0f);
             else if (mb.ButtonIndex == MouseButton.WheelDown && mb.Pressed)
-                _desiredDistance = Mathf.Clamp(_desiredDistance * 1.11f, 0.18f, 1.6f);
+                _desiredDistance = Mathf.Clamp(_desiredDistance * 1.11f, 2.2f, 24.0f);
         }
         else if (@event is InputEventMouseMotion mm && _dragging)
         {
             _desiredYaw -= mm.Relative.X * 0.006f;
-            _desiredPitch = Mathf.Clamp(_desiredPitch + mm.Relative.Y * 0.006f, 0.03f, 1.35f);
+            _desiredPitch = Mathf.Clamp(_desiredPitch + mm.Relative.Y * 0.006f, -0.25f, 1.35f);
         }
         else if (@event is InputEventKey key && key.Pressed && !key.Echo)
         {

@@ -151,9 +151,8 @@ public sealed class UtilityFaunaSystem
             return true;
         }
 
-        float tx = rng.Range(8f, 52f);
-        float tz = rng.Range(8f, 52f);
-        pos = new Vec3(tx, grid.SampleTerrainHeightCm(tx, tz) + 0.25f, tz);
+        Vec2 clamped = grid.Hex.ClampInsideSim(rng.Range(10f, 50f), rng.Range(10f, 50f), 2.5f);
+        pos = new Vec3(clamped.X, grid.SampleTerrainHeightCm(clamped.X, clamped.Y) + 0.25f, clamped.Y);
         return true;
     }
 
@@ -494,9 +493,8 @@ public sealed class UtilityFaunaSystem
         {
             Vec3 dir = flat * (1f / len);
             float step = MathF.Min(len, a.Species.SpeedCmPerSec * dtRealSec);
-            float nx = System.Math.Clamp(a.PositionCm.X + dir.X * step, 2.5f, 57.5f);
-            float nz = System.Math.Clamp(a.PositionCm.Z + dir.Z * step, 2.5f, 57.5f);
-            a.PositionCm = new Vec3(nx, grid.SampleTerrainHeightCm(nx, nz) + 0.25f, nz);
+            Vec2 clamped = grid.Hex.ClampInsideSim(a.PositionCm.X + dir.X * step, a.PositionCm.Z + dir.Z * step, 2.0f);
+            a.PositionCm = new Vec3(clamped.X, grid.SampleTerrainHeightCm(clamped.X, clamped.Y) + 0.25f, clamped.Y);
             a.YawRad = MathF.Atan2(dir.X, dir.Z);
         }
     }

@@ -35,24 +35,28 @@ public partial class HudInspector : CanvasLayer
     public event Action<string>? FaunaSpeciesSelected;
     public event Action? SaveRequested;
     public event Action? LoadRequested;
+    public event Action<string>? PilotTreeSelected;
+    public event Action? NewSeedRequested;
 
     private Label _statsLabel = null!;
     private Label _ecoLabel = null!;
     private Label _inspectLabel = null!;
     private Button _dayNightBtn = null!;
     private OptionButton _presetDropdown = null!;
+    private OptionButton _pilotTreeDropdown = null!;
     private OptionButton _speciesDropdown = null!;
     private CaretakerToolMode _activeTool = CaretakerToolMode.Inspect;
     private int _overlayMode;
     private bool _isDay = true;
 
     private readonly List<string> _presetIds = new();
+    private readonly List<string> _pilotTreeIds = new();
     private readonly List<string> _floraIds = new();
     private readonly List<string> _faunaIds = new();
     private int _selectedFloraIdx;
     private int _selectedFaunaIdx;
 
-    public void PopulateCatalogs(IReadOnlyList<BiomePresetDef> presets, SpeciesRegistry species)
+    public void PopulateCatalogs(IReadOnlyList<BiomePresetDef> presets, SpeciesRegistry species, IReadOnlyList<PilotTreeDef> pilotTrees, string activePilotId)
     {
         _presetIds.Clear();
         _presetDropdown.Clear();
@@ -65,6 +69,18 @@ public partial class HudInspector : CanvasLayer
             if (p.PresetId == "default") defaultIdx = i;
         }
         if (_presetIds.Count > 0) _presetDropdown.Select(defaultIdx);
+
+        _pilotTreeIds.Clear();
+        _pilotTreeDropdown.Clear();
+        int treeIdx = 0;
+        for (int i = 0; i < pilotTrees.Count; i++)
+        {
+            var t = pilotTrees[i];
+            _pilotTreeIds.Add(t.Id);
+            _pilotTreeDropdown.AddItem($"{t.Name}");
+            if (t.Id == activePilotId) treeIdx = i;
+        }
+        if (_pilotTreeIds.Count > 0) _pilotTreeDropdown.Select(treeIdx);
 
         _floraIds.Clear();
         foreach (var f in species.FloraList)
@@ -138,7 +154,7 @@ public partial class HudInspector : CanvasLayer
         _ecoLabel = new Label { Text = "Initializing SimCore..." };
         vbox.AddChild(_ecoLabel);
 
-        // Biome Preset Selector
+        // Biome Preset + Seed + Pilot Tree Selector
         var presetRow = new HBoxContainer();
         vbox.AddChild(presetRow);
         presetRow.AddChild(new Label { Text = "Biome:" });
@@ -148,6 +164,20 @@ public partial class HudInspector : CanvasLayer
             if (idx >= 0 && idx < _presetIds.Count) PresetSelected?.Invoke(_presetIds[(int)idx]);
         };
         presetRow.AddChild(_presetDropdown);
+
+        var seedBtn = new Button { Text = "New Seed" };
+        seedBtn.Pressed += () => NewSeedRequested?.Invoke();
+        presetRow.AddChild(seedBtn);
+
+        var treeRow = new HBoxContainer();
+        vbox.AddChild(treeRow);
+        treeRow.AddChild(new Label { Text = "Pilot Tree:" });
+        _pilotTreeDropdown = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _pilotTreeDropdown.ItemSelected += idx =>
+        {
+            if (idx >= 0 && idx < _pilotTreeIds.Count) PilotTreeSelected?.Invoke(_pilotTreeIds[(int)idx]);
+        };
+        treeRow.AddChild(_pilotTreeDropdown);
 
         // Time-lapse row
         var speedRow = new HBoxContainer();
@@ -228,10 +258,10 @@ public partial class HudInspector : CanvasLayer
         // Camera presets row
         var camRow = new HBoxContainer();
         vbox.AddChild(camRow);
-        AddCamBtn(camRow, "[1] View", 1);
+        AddCamBtn(camRow, "[1] Island", 1);
         AddCamBtn(camRow, "[2] Creek", 2);
-        AddCamBtn(camRow, "[3] Canopy", 3);
-        AddCamBtn(camRow, "[4] Soil", 4);
+        AddCamBtn(camRow, "[3] Tree", 3);
+        AddCamBtn(camRow, "[4] Rim", 4);
 
         _inspectLabel = new Label
         {

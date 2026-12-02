@@ -184,4 +184,25 @@ public class SimCoreTests
         Assert.True(snap.MeanNitrogen > 0.02f, $"Expected non-zero N, got {snap.MeanNitrogen}");
         Assert.True(snap.ActiveLitterTokens < 380, $"Runaway litter: {snap.ActiveLitterTokens}");
     }
+
+    [Fact]
+    public void HexDomain_And_10PilotTrees_SeedAndShadeCorrectly()
+    {
+        var hex = new HexDomain(8.0f);
+        Assert.True(hex.ContainsM(0f, 0f));
+        Assert.False(hex.ContainsM(4.2f, 0f));
+        Assert.Equal(10, PilotTreeCatalog.All.Count);
+
+        var sim = new VivariumSimulation(12345UL, FindDataDir("species"), null, FindDataDir("presets"));
+        Assert.NotNull(sim.PilotTree);
+        Assert.True(sim.PilotTree.Roots.Count >= 4);
+
+        var anchor = sim.PilotTree.AnchorM;
+        Assert.True(sim.PilotTree.CanopyShadeAt(anchor.X * 0.72f, anchor.Y * 0.72f) > 0.2f);
+
+        ulong oldSeed = sim.WorldSeed;
+        sim.NewSeed(99999UL);
+        Assert.Equal(99999UL, sim.WorldSeed);
+        Assert.NotEqual(oldSeed, sim.WorldSeed);
+    }
 }

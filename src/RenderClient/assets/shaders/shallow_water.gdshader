@@ -15,7 +15,7 @@ void vertex() {
 }
 
 void fragment() {
-    vec2 sim_uv = clamp(v_world_pos.xz / 0.60, vec2(0.0), vec2(1.0));
+    vec2 sim_uv = clamp(v_world_pos.xz / 8.0 + 0.5, vec2(0.0), vec2(1.0));
     float depth_cm = texture(water_depth_tex, sim_uv).r * 10.0;
 
     if (depth_cm < 0.04) {

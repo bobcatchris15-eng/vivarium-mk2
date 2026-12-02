@@ -142,6 +142,7 @@ public sealed class SurfaceColonyField
             for (int x = 1; x < Nx - 1; x += 2)
             {
                 int i = z * Nx + x;
+                if (!grid.InHexMask[i]) continue;
                 float xCm = (x + 0.5f) * cellX;
                 float zCm = (z + 0.5f) * cellZ;
                 float yCm = grid.TerrainHeightCm[i] + hydro.MineralDamCm[i];
