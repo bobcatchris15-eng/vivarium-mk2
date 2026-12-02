@@ -311,10 +311,14 @@ public sealed class FspmPlant
                         });
                     }
 
-                    // Spawn modular organ on new internode
-                    float yaw = rng.Range(0f, MathF.PI * 2f);
-                    Vec3 offDir = new Vec3(MathF.Cos(yaw), 0.35f, MathF.Sin(yaw)).Normalized();
-                    SpawnOrgan(child.Id, offDir, yaw);
+                    // Spawn modular organ(s) with golden-angle phyllotaxis so stems stay lush
+                    int organCount = Species.Morphogenesis.GrowthMode == "fspm_vascular" ? 2 : 1;
+                    for (int k = 0; k < organCount; k++)
+                    {
+                        float yaw = (Organs.Count * 2.399963f + rng.Range(-0.2f, 0.2f)) % (MathF.PI * 2f);
+                        Vec3 offDir = new Vec3(MathF.Cos(yaw), 0.18f + rng.Range(-0.12f, 0.22f), MathF.Sin(yaw)).Normalized();
+                        SpawnOrgan(child.Id, offDir, yaw, rng.Range(0.82f, 1.18f));
+                    }
                 }
             }
         }
@@ -323,7 +327,7 @@ public sealed class FspmPlant
         ComputePipeModelRadii(dtDays);
     }
 
-    private void SpawnOrgan(int internodeId, Vec3 offsetDir, float yawRad)
+    private void SpawnOrgan(int internodeId, Vec3 offsetDir, float yawRad, float scaleJitter = 1.0f)
     {
         if (string.IsNullOrEmpty(Species.Organs.ArchetypeId) || Species.Organs.ArchetypeId == "none")
             return;
@@ -335,7 +339,7 @@ public sealed class FspmPlant
             ArchetypeId = Species.Organs.ArchetypeId,
             LocalOffsetDir = offsetDir,
             YawRad = yawRad,
-            ScaleCm = Species.Organs.OrganScaleCm,
+            ScaleCm = Species.Organs.OrganScaleCm * scaleJitter,
             AgeDays = 0.01f,
             LifespanDays = Species.Organs.LifespanDays,
             Maturity = 0.01f,

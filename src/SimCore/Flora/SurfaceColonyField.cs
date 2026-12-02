@@ -8,6 +8,7 @@ namespace VivariumMk2.SimCore.Flora;
 
 public struct ColonyOrganSnap
 {
+    public int CellIndex;
     public Vec3 PositionCm;
     public Vec3 Normal;
     public float YawRad;
@@ -152,6 +153,7 @@ public sealed class SurfaceColonyField
                     float tuftMat = SmoothStep(0.05f, 0.70f, mc);
                     MossTufts.Add(new ColonyOrganSnap
                     {
+                        CellIndex = i,
                         PositionCm = new Vec3(xCm, yCm, zCm),
                         Normal = Vec3.Up,
                         YawRad = yaw,
@@ -170,6 +172,7 @@ public sealed class SurfaceColonyField
                     float turgor = hydro.CapillaryMoisture[i];
                     LichenBlisters.Add(new ColonyOrganSnap
                     {
+                        CellIndex = i,
                         PositionCm = new Vec3(xCm, yCm + 0.05f, zCm),
                         Normal = Vec3.Up,
                         YawRad = yaw + 0.8f,

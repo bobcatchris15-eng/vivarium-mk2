@@ -5,21 +5,27 @@ using VivariumMk2.SimCore.Snapshot;
 namespace VivariumMk2.RenderClient;
 
 /// <summary>
-/// Builds smooth tubular meshes for FSPM vascular stems with fixed-anchor cumulative arc-length V UVs
-/// so bark textures never slide as stems elongate, and encodes lignification in vertex COLOR.r.
+/// Builds smooth 3-subdivision Hermite/Catmull-Rom tubular meshes for FSPM vascular stems
+/// with fixed-anchor cumulative arc-length V UVs so bark textures never slide during growth.
 /// </summary>
 public sealed class StemMeshBuilder
 {
     private readonly SurfaceTool _st = new();
     private readonly Dictionary<int, float> _cumulativeArcLen = new(1024);
+    private readonly Dictionary<int, InternodeSnap> _nodeById = new(1024);
 
     public ArrayMesh BuildStemMesh(InternodeSnap[] nodes, int count)
     {
         _st.Clear();
         _st.Begin(Mesh.PrimitiveType.Triangles);
         _cumulativeArcLen.Clear();
+        _nodeById.Clear();
 
-        const int sides = 7;
+        for (int i = 0; i < count; i++)
+            _nodeById[nodes[i].NodeId] = nodes[i];
+
+        const int sides = 8;
+        const int subSegs = 3;
 
         for (int i = 0; i < count; i++)
         {
@@ -34,44 +40,91 @@ public sealed class StemMeshBuilder
             float vEnd = vStart + len;
             _cumulativeArcLen[n.NodeId] = vEnd;
 
-            Vector3 dir = seg / len;
-            Vector3 refUp = Mathf.Abs(dir.Y) < 0.92f ? Vector3.Up : Vector3.Right;
-            Vector3 uAxis = refUp.Cross(dir).Normalized();
-            Vector3 vAxis = dir.Cross(uAxis).Normalized();
+            Vector3 dir1 = seg / len;
+            Vector3 dir0 = dir1;
+            float rBase = Mathf.Max(0.0005f, n.RadiusCm * 0.01f);
+            float rTip = Mathf.Max(0.0004f, rBase * 0.88f);
 
-            float r0 = Mathf.Max(0.0005f, n.RadiusCm * 0.01f);
-            float r1 = Mathf.Max(0.0004f, r0 * 0.86f);
-            Color c0 = new(n.Lignification, 0f, 0f, 1f);
-            Color c1 = new(Mathf.Max(0f, n.Lignification - 0.1f), 0f, 0f, 1f);
-
-            for (int s = 0; s < sides; s++)
+            if (n.ParentId > 0 && _nodeById.TryGetValue(n.ParentId, out var par))
             {
-                float a0 = (float)s / sides * Mathf.Tau;
-                float a1 = (float)(s + 1) / sides * Mathf.Tau;
+                Vector3 pDir = new(par.TipPosCm.X - par.BasePosCm.X, par.TipPosCm.Y - par.BasePosCm.Y, par.TipPosCm.Z - par.BasePosCm.Z);
+                if (pDir.LengthSquared() > 1e-5f) dir0 = ((pDir.Normalized() + dir1) * 0.5f).Normalized();
+            }
 
-                Vector3 n0 = uAxis * Mathf.Cos(a0) + vAxis * Mathf.Sin(a0);
-                Vector3 n1 = uAxis * Mathf.Cos(a1) + vAxis * Mathf.Sin(a1);
+            Vector3 m0 = dir0 * len;
+            Vector3 m1 = dir1 * len;
 
-                Vector3 b0 = p0 + n0 * r0;
-                Vector3 b1 = p0 + n1 * r0;
-                Vector3 t0 = p1 + n0 * r1;
-                Vector3 t1 = p1 + n1 * r1;
+            for (int sub = 0; sub < subSegs; sub++)
+            {
+                float t0 = (float)sub / subSegs;
+                float t1 = (float)(sub + 1) / subSegs;
 
-                float ux0 = (float)s / sides;
-                float ux1 = (float)(s + 1) / sides;
+                Vector3 aPos = EvalHermite(p0, p1, m0, m1, t0);
+                Vector3 bPos = EvalHermite(p0, p1, m0, m1, t1);
+                Vector3 tanA = EvalHermiteTangent(p0, p1, m0, m1, t0).Normalized();
+                Vector3 tanB = EvalHermiteTangent(p0, p1, m0, m1, t1).Normalized();
 
-                // Tri 1
-                _st.SetNormal(n0); _st.SetColor(c0); _st.SetUV(new Vector2(ux0, vStart)); _st.AddVertex(b0);
-                _st.SetNormal(n1); _st.SetColor(c0); _st.SetUV(new Vector2(ux1, vStart)); _st.AddVertex(b1);
-                _st.SetNormal(n1); _st.SetColor(c1); _st.SetUV(new Vector2(ux1, vEnd)); _st.AddVertex(t1);
+                float ra = Mathf.Lerp(rBase, rTip, t0);
+                float rb = Mathf.Lerp(rBase, rTip, t1);
+                float va = Mathf.Lerp(vStart, vEnd, t0);
+                float vb = Mathf.Lerp(vStart, vEnd, t1);
 
-                // Tri 2
-                _st.SetNormal(n0); _st.SetColor(c0); _st.SetUV(new Vector2(ux0, vStart)); _st.AddVertex(b0);
-                _st.SetNormal(n1); _st.SetColor(c1); _st.SetUV(new Vector2(ux1, vEnd)); _st.AddVertex(t1);
-                _st.SetNormal(n0); _st.SetColor(c1); _st.SetUV(new Vector2(ux0, vEnd)); _st.AddVertex(t0);
+                Color ca = new(Mathf.Lerp(n.Lignification, Mathf.Max(0f, n.Lignification - 0.1f), t0), 0f, 0f, 1f);
+                Color cb = new(Mathf.Lerp(n.Lignification, Mathf.Max(0f, n.Lignification - 0.1f), t1), 0f, 0f, 1f);
+
+                GetBasis(tanA, out var uA, out var vA);
+                GetBasis(tanB, out var uB, out var vB);
+
+                for (int s = 0; s < sides; s++)
+                {
+                    float ang0 = (float)s / sides * Mathf.Tau;
+                    float ang1 = (float)(s + 1) / sides * Mathf.Tau;
+
+                    Vector3 na0 = uA * Mathf.Cos(ang0) + vA * Mathf.Sin(ang0);
+                    Vector3 na1 = uA * Mathf.Cos(ang1) + vA * Mathf.Sin(ang1);
+                    Vector3 nb0 = uB * Mathf.Cos(ang0) + vB * Mathf.Sin(ang0);
+                    Vector3 nb1 = uB * Mathf.Cos(ang1) + vB * Mathf.Sin(ang1);
+
+                    float ux0 = (float)s / sides;
+                    float ux1 = (float)(s + 1) / sides;
+
+                    _st.SetNormal(na0); _st.SetColor(ca); _st.SetUV(new Vector2(ux0, va)); _st.AddVertex(aPos + na0 * ra);
+                    _st.SetNormal(na1); _st.SetColor(ca); _st.SetUV(new Vector2(ux1, va)); _st.AddVertex(aPos + na1 * ra);
+                    _st.SetNormal(nb1); _st.SetColor(cb); _st.SetUV(new Vector2(ux1, vb)); _st.AddVertex(bPos + nb1 * rb);
+
+                    _st.SetNormal(na0); _st.SetColor(ca); _st.SetUV(new Vector2(ux0, va)); _st.AddVertex(aPos + na0 * ra);
+                    _st.SetNormal(nb1); _st.SetColor(cb); _st.SetUV(new Vector2(ux1, vb)); _st.AddVertex(bPos + nb1 * rb);
+                    _st.SetNormal(nb0); _st.SetColor(cb); _st.SetUV(new Vector2(ux0, vb)); _st.AddVertex(bPos + nb0 * rb);
+                }
             }
         }
 
         return _st.Commit();
+    }
+
+    private static Vector3 EvalHermite(Vector3 p0, Vector3 p1, Vector3 m0, Vector3 m1, float t)
+    {
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return (2f * t3 - 3f * t2 + 1f) * p0
+             + (t3 - 2f * t2 + t) * m0
+             + (-2f * t3 + 3f * t2) * p1
+             + (t3 - t2) * m1;
+    }
+
+    private static Vector3 EvalHermiteTangent(Vector3 p0, Vector3 p1, Vector3 m0, Vector3 m1, float t)
+    {
+        float t2 = t * t;
+        return (6f * t2 - 6f * t) * p0
+             + (3f * t2 - 4f * t + 1f) * m0
+             + (-6f * t2 + 6f * t) * p1
+             + (3f * t2 - 2f * t) * m1;
+    }
+
+    private static void GetBasis(Vector3 dir, out Vector3 uAxis, out Vector3 vAxis)
+    {
+        Vector3 refUp = Mathf.Abs(dir.Y) < 0.92f ? Vector3.Up : Vector3.Right;
+        uAxis = refUp.Cross(dir).Normalized();
+        vAxis = dir.Cross(uAxis).Normalized();
     }
 }

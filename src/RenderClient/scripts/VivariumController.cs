@@ -50,7 +50,7 @@ public partial class VivariumController : Node3D
     private Image _overlayImg = null!;
     private ImageTexture _overlayTex = null!;
 
-    private float _speedMultiplier = 10.0f; // Start at 10x so smooth growth is immediately observable
+    private float _speedMultiplier = 1.0f; // Calm real-time observation by default
     private float _tickAccumulator;
     private const float SimTickRealInterval = 0.5f; // 2 Hz ecological clock
     private float _ambientWetness = 0.28f;
@@ -109,44 +109,74 @@ public partial class VivariumController : Node3D
     private void SetupEnvironmentAndLights()
     {
         var worldEnv = new WorldEnvironment();
+        string hdrPath = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "textures", "env_studio.hdr");
+        var skyTex = ImageTexture.CreateFromImage(Image.LoadFromFile(hdrPath));
+        var skyMat = new PanoramaSkyMaterial { Panorama = skyTex };
         var env = new Godot.Environment
         {
-            BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = new Color(0.025f, 0.030f, 0.028f),
-            AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color(0.26f, 0.32f, 0.28f),
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Sky { SkyMaterial = skyMat },
+            BackgroundEnergyMultiplier = 0.16f,
+            AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+            AmbientLightSkyContribution = 0.75f,
             AmbientLightEnergy = 0.55f,
             TonemapMode = Godot.Environment.ToneMapper.Agx,
-            TonemapExposure = 1.08f,
+            TonemapExposure = 1.05f,
             SsaoEnabled = true,
             SsaoIntensity = 1.35f,
             SsilEnabled = true,
             SsilIntensity = 0.85f,
             GlowEnabled = true,
-            GlowIntensity = 0.35f,
-            GlowBloom = 0.12f
+            GlowIntensity = 0.30f,
+            GlowBloom = 0.10f
         };
         worldEnv.Environment = env;
         AddChild(worldEnv);
 
-        // Overhead rectangular grow-light bar (dual soft OmniLights + emissive fixture bar)
+        // Overhead anodized aluminum LED grow-light bar at y = 0.445m
+        var fixtureMat = new StandardMaterial3D { AlbedoColor = new Color(0.08f, 0.09f, 0.09f), Metallic = 0.75f, Roughness = 0.35f };
+        AddChild(new MeshInstance3D
+        {
+            Name = "GrowLightHousing",
+            Mesh = new BoxMesh { Size = new Vector3(0.46f, 0.016f, 0.10f) },
+            Position = new Vector3(0.30f, 0.452f, 0.30f),
+            MaterialOverride = fixtureMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+        var diffuserMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(1.0f, 0.96f, 0.88f),
+            EmissionEnabled = true,
+            Emission = new Color(1.0f, 0.95f, 0.84f),
+            EmissionEnergyMultiplier = 2.2f
+        };
+        AddChild(new MeshInstance3D
+        {
+            Name = "GrowLightDiffuser",
+            Mesh = new BoxMesh { Size = new Vector3(0.42f, 0.004f, 0.07f) },
+            Position = new Vector3(0.30f, 0.443f, 0.30f),
+            MaterialOverride = diffuserMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+
         _growLightMain = new OmniLight3D
         {
-            Position = new Vector3(0.30f, 0.43f, 0.30f),
+            Position = new Vector3(0.30f, 0.42f, 0.30f),
             LightColor = new Color(1.0f, 0.96f, 0.88f),
-            LightEnergy = 2.4f,
-            OmniRange = 1.8f,
+            LightEnergy = 1.85f,
+            OmniRange = 1.9f,
             ShadowEnabled = true,
             ShadowBias = 0.008f
         };
         AddChild(_growLightMain);
 
+        // Soft front-fill bounce light so the layered soil cross-section & aerators read clearly
         _growLightFill = new OmniLight3D
         {
-            Position = new Vector3(0.22f, 0.38f, 0.48f),
-            LightColor = new Color(0.80f, 0.92f, 0.85f),
-            LightEnergy = 0.65f,
-            OmniRange = 1.6f,
+            Position = new Vector3(0.28f, 0.24f, 0.72f),
+            LightColor = new Color(0.84f, 0.93f, 0.88f),
+            LightEnergy = 0.42f,
+            OmniRange = 1.5f,
             ShadowEnabled = false
         };
         AddChild(_growLightFill);
@@ -156,7 +186,7 @@ public partial class VivariumController : Node3D
         {
             RotationDegrees = new Vector3(-42f, 155f, 0f),
             LightColor = new Color(0.92f, 0.98f, 0.86f),
-            LightEnergy = 0.75f,
+            LightEnergy = 0.65f,
             ShadowEnabled = false
         };
         AddChild(rimLight);
@@ -198,6 +228,45 @@ public partial class VivariumController : Node3D
         Mesh m = meshInst?.Mesh ?? throw new InvalidOperationException($"No mesh in {full}");
         root.QueueFree();
         return m;
+    }
+
+    private void PlacePhotogrammetryProp(string assetDirName, string gltfFileName, Vector3 posM, Vector3 rotDeg, float scale)
+    {
+        string full = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "photogrammetry", assetDirName, gltfFileName);
+        var gltf = new GltfDocument();
+        var state = new GltfState();
+        Error err = gltf.AppendFromFile(full, state);
+        if (err != Error.Ok)
+        {
+            GD.PrintErr($"Failed to load photogrammetry prop {full}: {err}");
+            return;
+        }
+        var sceneRoot = gltf.GenerateScene(state);
+        var meshInst = FindFirstMeshInstance(sceneRoot);
+        if (meshInst?.Mesh == null)
+        {
+            sceneRoot.QueueFree();
+            return;
+        }
+
+        // Center the mesh AABB horizontally & rest its bottom at local y=0 so multi-object glTFs never overhang the tank
+        Aabb aabb = meshInst.Mesh.GetAabb();
+        Vector3 localOffset = new(-aabb.GetCenter().X, -aabb.Position.Y, -aabb.GetCenter().Z);
+
+        var holder = new Node3D
+        {
+            Position = posM,
+            RotationDegrees = rotDeg,
+            Scale = new Vector3(scale, scale, scale)
+        };
+        var mi = new MeshInstance3D
+        {
+            Mesh = meshInst.Mesh,
+            Position = localOffset
+        };
+        holder.AddChild(mi);
+        AddChild(holder);
+        sceneRoot.QueueFree();
     }
 
     private static MeshInstance3D? FindFirstMeshInstance(Node node)
@@ -259,26 +328,18 @@ public partial class VivariumController : Node3D
         };
         AddChild(driftwoodInst);
 
-        // 3. River stones
-        _rockMat = new ShaderMaterial { Shader = surfaceShader };
-        _rockMat.SetShaderParameter("base_albedo", LoadTextureFile("rock_albedo.jpg"));
-        _rockMat.SetShaderParameter("base_normal", LoadTextureFile("rock_normal.jpg"));
-        _rockMat.SetShaderParameter("base_roughness", LoadTextureFile("rock_roughness.jpg"));
-        _rockMat.SetShaderParameter("moss_albedo", mossAlb);
-        _rockMat.SetShaderParameter("moss_normal", mossNrm);
-        _rockMat.SetShaderParameter("colony_field_tex", _colonyTex);
-        _rockMat.SetShaderParameter("physarum_tex", _physarumTex);
-        _rockMat.SetShaderParameter("overlay_field_tex", _overlayTex);
-        _rockMat.SetShaderParameter("uv_scale", 2.0f);
-        _rockMat.SetShaderParameter("enable_colonies", true);
-
-        var stonesInst = new MeshInstance3D
-        {
-            Name = "RiverStones",
-            Mesh = LoadGlbMesh("hardscape/river_stones.glb"),
-            MaterialOverride = _rockMat
-        };
-        AddChild(stonesInst);
+        // 3. Real Poly Haven CC0 Photogrammetry Props (creek rocks, pebbles, root buttresses, bark debris, moss)
+        _rockMat = new ShaderMaterial { Shader = surfaceShader }; // kept for uniform compatibility
+        PlacePhotogrammetryProp("rock_moss_set_01", "rock_moss_set_01_1k.gltf", new Vector3(0.22f, 0.042f, 0.24f), new Vector3(0f, 25f, 0f), 0.075f);
+        PlacePhotogrammetryProp("rock_moss_set_01", "rock_moss_set_01_1k.gltf", new Vector3(0.41f, 0.044f, 0.37f), new Vector3(0f, 130f, 0f), 0.085f);
+        PlacePhotogrammetryProp("sand_rocks_small_01", "sand_rocks_small_01_1k.gltf", new Vector3(0.29f, 0.036f, 0.28f), new Vector3(0f, 40f, 0f), 0.10f);
+        PlacePhotogrammetryProp("sand_rocks_small_01", "sand_rocks_small_01_1k.gltf", new Vector3(0.36f, 0.038f, 0.34f), new Vector3(0f, 195f, 0f), 0.09f);
+        PlacePhotogrammetryProp("root_cluster_01", "root_cluster_01_1k.gltf", new Vector3(0.11f, 0.072f, 0.43f), new Vector3(0f, -35f, 0f), 0.07f);
+        PlacePhotogrammetryProp("root_cluster_01", "root_cluster_01_1k.gltf", new Vector3(0.49f, 0.080f, 0.14f), new Vector3(0f, 145f, 0f), 0.065f);
+        PlacePhotogrammetryProp("bark_debris_01", "bark_debris_01_1k.gltf", new Vector3(0.16f, 0.082f, 0.21f), new Vector3(4f, 65f, -3f), 0.08f);
+        PlacePhotogrammetryProp("bark_debris_01", "bark_debris_01_1k.gltf", new Vector3(0.44f, 0.086f, 0.45f), new Vector3(-3f, 210f, 4f), 0.075f);
+        PlacePhotogrammetryProp("moss_01", "moss_01_1k.gltf", new Vector3(0.25f, 0.056f, 0.22f), new Vector3(0f, 15f, 0f), 0.08f);
+        PlacePhotogrammetryProp("moss_01", "moss_01_1k.gltf", new Vector3(0.38f, 0.054f, 0.39f), new Vector3(0f, 110f, 0f), 0.08f);
 
         // 4. Shallow Creek Water plane at y = 0.0465m (4.65 cm)
         _waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/shallow_water.gdshader") };
@@ -306,12 +367,18 @@ public partial class VivariumController : Node3D
         };
         AddChild(_stemMeshInst);
 
-        // 6. Rimless Glass Terrarium Enclosure (60x45x60 cm) + Dark Slate Base
+        // 6. Rimless Glass Terrarium Enclosure (60x45x60 cm) + Silicone Corner Seams + Dark Slate Base
         _glassMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/glass_enclosure.gdshader") };
         AddGlassWall("GlassBack", new Vector3(0.30f, 0.225f, 0.001f), new Vector2(0.60f, 0.45f), Vector3.Zero);
         AddGlassWall("GlassLeft", new Vector3(0.001f, 0.225f, 0.30f), new Vector2(0.60f, 0.45f), new Vector3(0f, 90f, 0f));
         AddGlassWall("GlassRight", new Vector3(0.599f, 0.225f, 0.30f), new Vector2(0.60f, 0.45f), new Vector3(0f, -90f, 0f));
         AddGlassWall("GlassFront", new Vector3(0.30f, 0.225f, 0.599f), new Vector2(0.60f, 0.45f), new Vector3(0f, 180f, 0f));
+
+        var seamMat = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.04f, 0.045f), Roughness = 0.55f };
+        var seamMesh = new BoxMesh { Size = new Vector3(0.0035f, 0.45f, 0.0035f) };
+        Vector3[] corners = [new(0.001f, 0.225f, 0.001f), new(0.599f, 0.225f, 0.001f), new(0.001f, 0.225f, 0.599f), new(0.599f, 0.225f, 0.599f)];
+        foreach (var c in corners)
+            AddChild(new MeshInstance3D { Mesh = seamMesh, Position = c, MaterialOverride = seamMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
         // Base plinth
         var plinthMat = new StandardMaterial3D { AlbedoColor = new Color(0.06f, 0.065f, 0.06f), Roughness = 0.72f };
@@ -425,14 +492,14 @@ public partial class VivariumController : Node3D
             AddChild(new MultiMeshInstance3D { Name = $"Fauna_{faunaGlbs[i]}", Multimesh = mm, MaterialOverride = mat });
         }
 
-        // Litter tokens MultiMesh
-        var litterMat = new StandardMaterial3D { AlbedoColor = new Color(0.30f, 0.22f, 0.11f), Roughness = 0.75f };
+        // Curled fallen leaf litter tokens MultiMesh
+        var litterMat = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.22f, 0.11f), Roughness = 0.72f };
         _litterMultiMesh = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             InstanceCount = 512,
             VisibleInstanceCount = 0,
-            Mesh = new SphereMesh { Radius = 0.5f, Height = 0.3f, RadialSegments = 8, Rings = 4 }
+            Mesh = LoadGlbMesh("organs/fallen_leaf_litter.glb")
         };
         AddChild(new MultiMeshInstance3D { Name = "LitterTokens", Multimesh = _litterMultiMesh, MaterialOverride = litterMat });
     }
@@ -475,8 +542,8 @@ public partial class VivariumController : Node3D
     private void ToggleDayNight()
     {
         _sim.IsDaylight = !_sim.IsDaylight;
-        _growLightMain.LightEnergy = _sim.IsDaylight ? 2.4f : 0.18f;
-        _growLightFill.LightEnergy = _sim.IsDaylight ? 0.65f : 0.08f;
+        _growLightMain.LightEnergy = _sim.IsDaylight ? 1.85f : 0.16f;
+        _growLightFill.LightEnergy = _sim.IsDaylight ? 0.42f : 0.08f;
     }
 
     private void SetOverlayMode(int mode)
@@ -506,7 +573,7 @@ public partial class VivariumController : Node3D
             while (_tickAccumulator >= SimTickRealInterval && steps < 6)
             {
                 _tickAccumulator -= SimTickRealInterval;
-                _sim.Step(0.18f, SimTickRealInterval);
+                _sim.Step(0.06f, SimTickRealInterval);
                 _bridge.PushSnapshot(_sim.CaptureSnapshot);
                 UpdateDynamicFieldTextures();
                 steps++;

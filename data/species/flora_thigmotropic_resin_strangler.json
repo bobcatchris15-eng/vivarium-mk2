@@ -25,8 +25,8 @@
     "archetype_id": "resin_strangler_frond",
     "archetype_mesh": "organs/resin_strangler_frond.glb",
     "morph_stages": ["bud", "unfurl", "mature", "senescent"],
-    "lifespan_days": 34.0,
-    "organ_scale_cm": 5.2,
+    "lifespan_days": 54.0,
+    "organ_scale_cm": 5.6,
     "litter_n_ratio": 0.05,
     "litter_ca_ratio": 0.04
   }

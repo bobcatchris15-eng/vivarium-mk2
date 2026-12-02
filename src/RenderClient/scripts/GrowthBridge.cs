@@ -106,6 +106,7 @@ public sealed class GrowthBridge
 
             var posCm = c.PositionCm;
             var upDir = c.UpDir;
+            float yaw = c.YawRad;
             float scaleCm = c.ScaleCm;
             float mat = c.Maturity;
             float tur = c.Turgor;
@@ -117,11 +118,16 @@ public sealed class GrowthBridge
                 var p = Prev.Organs[pi];
                 posCm = VivariumMk2.SimCore.Math.Vec3.Lerp(p.PositionCm, c.PositionCm, t);
                 upDir = VivariumMk2.SimCore.Math.Vec3.Lerp(p.UpDir, c.UpDir, t).Normalized();
+                yaw = Mathf.LerpAngle(p.YawRad, c.YawRad, t);
                 scaleCm = Mathf.Lerp(p.ScaleCm, c.ScaleCm, t);
                 mat = Mathf.Lerp(p.Maturity, c.Maturity, t);
                 tur = Mathf.Lerp(p.Turgor, c.Turgor, t);
                 chl = Mathf.Lerp(p.Chlorophyll, c.Chlorophyll, t);
                 sen = Mathf.Lerp(p.Senescence, c.Senescence, t);
+            }
+            else
+            {
+                mat *= t;
             }
 
             Vector3 posM = new(posCm.X * 0.01f, posCm.Y * 0.01f, posCm.Z * 0.01f);
@@ -132,7 +138,7 @@ public sealed class GrowthBridge
             Vector3 refAxis = Mathf.Abs(up.Y) < 0.92f ? Vector3.Up : Vector3.Right;
             Vector3 right = refAxis.Cross(up).Normalized();
             Vector3 forward = up.Cross(right).Normalized();
-            Basis basis = new Basis(right, up, forward).Rotated(up, c.YawRad);
+            Basis basis = new Basis(right, up, forward).Rotated(up, yaw);
             float sM = scaleCm * 0.01f;
             basis = basis.Scaled(new Vector3(sM, sM, sM));
 
@@ -184,9 +190,15 @@ public sealed class GrowthBridge
         {
             var l = Curr.Litter[i];
             Vector3 posM = new(l.PositionCm.X * 0.01f, l.PositionCm.Y * 0.01f, l.PositionCm.Z * 0.01f);
-            float sM = l.ScaleCm * 0.01f;
+            float sM = l.ScaleCm * 0.022f;
             float yaw = (l.LitterId * 1.618f) % Mathf.Tau;
-            Basis basis = Basis.Identity.Rotated(Vector3.Up, yaw).Scaled(new Vector3(sM * 1.3f, sM * 0.35f, sM * 0.7f));
+            float pitch = ((l.LitterId * 37) % 10 - 5) * 0.03f;
+            float roll = ((l.LitterId * 73) % 10 - 5) * 0.04f;
+            Basis basis = Basis.Identity
+                .Rotated(Vector3.Up, yaw)
+                .Rotated(Vector3.Right, pitch)
+                .Rotated(Vector3.Forward, roll)
+                .Scaled(new Vector3(sM, sM, sM));
             litterMm.SetInstanceTransform(i, new Transform3D(basis, posM));
         }
         litterMm.VisibleInstanceCount = count;

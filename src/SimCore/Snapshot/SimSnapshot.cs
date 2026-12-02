@@ -232,8 +232,8 @@ public sealed class VivariumSimulation
                 snap.Internodes[iCount++] = new InternodeSnap
                 {
                     PlantId = plant.PlantId,
-                    NodeId = node.Id,
-                    ParentId = node.ParentId,
+                    NodeId = plant.PlantId * 10000 + node.Id,
+                    ParentId = node.ParentId > 0 ? plant.PlantId * 10000 + node.ParentId : -1,
                     BasePosCm = node.BasePosCm,
                     TipPosCm = node.TipPosCm,
                     RadiusCm = node.RadiusCm,
@@ -250,7 +250,7 @@ public sealed class VivariumSimulation
 
                 snap.Organs[oCount++] = new OrganSnap
                 {
-                    OrganId = org.Id,
+                    OrganId = plant.PlantId * 10000 + org.Id,
                     ArchetypeIndex = archIdx,
                     PositionCm = node.TipPosCm + org.LocalOffsetDir * (node.RadiusCm * 0.9f),
                     UpDir = (node.Direction * 0.5f + org.LocalOffsetDir * 0.5f).Normalized(),
@@ -270,7 +270,7 @@ public sealed class VivariumSimulation
             var t = Colonies.MossTufts[m];
             snap.Organs[oCount++] = new OrganSnap
             {
-                OrganId = 100000 + m,
+                OrganId = 1_000_000 + t.CellIndex,
                 ArchetypeIndex = 2,
                 PositionCm = t.PositionCm,
                 UpDir = t.Normal,
@@ -288,7 +288,7 @@ public sealed class VivariumSimulation
             var b = Colonies.LichenBlisters[l];
             snap.Organs[oCount++] = new OrganSnap
             {
-                OrganId = 200000 + l,
+                OrganId = 2_000_000 + b.CellIndex,
                 ArchetypeIndex = 3,
                 PositionCm = b.PositionCm,
                 UpDir = b.Normal,

@@ -120,6 +120,14 @@ public class SimCoreTests
         Assert.Equal(snapA.TotalWaterVolumeCm3, snapB.TotalWaterVolumeCm3);
         Assert.Equal(snapA.MeanNitrogen, snapB.MeanNitrogen);
         Assert.Equal(snapA.PhysarumTrail[5000], snapB.PhysarumTrail[5000]);
+
+        // Verify global NodeId and OrganId uniqueness across all plants & colonies
+        var nodeIds = new HashSet<int>();
+        for (int i = 0; i < snapA.InternodeCount; i++)
+            Assert.True(nodeIds.Add(snapA.Internodes[i].NodeId), $"Duplicate NodeId {snapA.Internodes[i].NodeId}");
+        var organIds = new HashSet<int>();
+        for (int i = 0; i < snapA.OrganCount; i++)
+            Assert.True(organIds.Add(snapA.Organs[i].OrganId), $"Duplicate OrganId {snapA.Organs[i].OrganId}");
     }
 
     [Fact]

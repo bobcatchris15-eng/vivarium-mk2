@@ -43,8 +43,8 @@ Measured via `Godot 4.7.1 Forward+ (.NET 8)` at `1600×900` (MSAA 4x, SSIL, SSAO
 | Metric | Measured Value | Target |
 | :--- | :--- | :--- |
 | **GPU** | NVIDIA GeForce GTX 1080 | GTX 1660+ |
-| **Average Frame Time** | **28.37 ms** (**35.3 FPS**) | ≤ 33.3 ms (≥ 30 FPS) |
-| **Day 90 Vascular Internodes** | 223 | Smooth Pipe-Model stems |
-| **Day 90 Modular Organs** | 81 | 4-stage VAT instanced |
+| **Average Frame Time** | **29.87 ms** (**33.5 FPS**) | ≤ 33.3 ms (≥ 30 FPS) |
+| **Day 90 Vascular Internodes** | 223 | Smooth Hermite-curved Pipe-Model stems |
+| **Day 90 Modular Organs** | 299 | 4-stage VAT instanced |
 | **Day 90 Drip-Moss Coverage** | 4.1% | Active creek-margin colony |
 | **SimCore Headless Tests** | 4/4 Passed (incl. 1,000-day soak) | Zero GC / deterministic |
