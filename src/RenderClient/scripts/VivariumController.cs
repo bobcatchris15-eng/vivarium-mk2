@@ -37,8 +37,10 @@ public partial class VivariumController : Node3D
     private MeshInstance3D _waterInst = null!;
     private MeshInstance3D _pilotWoodInst = null!;
     private MultiMeshInstance3D _pilotCanopyInst = null!;
-    private StandardMaterial3D _pilotWoodMat = null!;
-    private StandardMaterial3D _pilotCanopyMat = null!;
+    private ShaderMaterial _pilotWoodMat = null!;
+    private ShaderMaterial _pilotCanopyMat = null!;
+    private ShaderMaterial _voidSkyMat = null!;
+    private readonly Dictionary<PilotSprigType, Mesh> _pilotSprigMeshes = new();
     private MeshInstance3D _stemMeshInst = null!;
     private bool _stemsDirty = true;
 
@@ -47,6 +49,7 @@ public partial class VivariumController : Node3D
     private ShaderMaterial _waterMat = null!;
     private DirectionalLight3D _sunLight = null!;
     private DirectionalLight3D _skyFill = null!;
+    private DirectionalLight3D _rimLight = null!;
     private Node3D _propsRoot = null!;
 
     private readonly MultiMesh[] _organMultiMeshes = new MultiMesh[18];
@@ -148,19 +151,39 @@ public partial class VivariumController : Node3D
     private void RebuildPilotTreeVisuals()
     {
         var tree = _sim.PilotTree;
-        var (woodMesh, leafTransforms) = PilotTreeBuilder.BuildPilotTree(tree);
-        _pilotWoodInst.Mesh = woodMesh;
-        _pilotWoodMat.AlbedoColor = new Color(
-            Mathf.Clamp(tree.Def.BarkColor.X * 2.1f, 0.35f, 1.0f),
-            Mathf.Clamp(tree.Def.BarkColor.Y * 2.1f, 0.30f, 1.0f),
-            Mathf.Clamp(tree.Def.BarkColor.Z * 2.1f, 0.25f, 1.0f));
-        _pilotCanopyMat.AlbedoColor = new Color(tree.Def.FoliageColor.X, tree.Def.FoliageColor.Y, tree.Def.FoliageColor.Z);
+        float SampleGroundM(float xM, float zM)
+        {
+            var simPt = HexDomain.WorldXZToSim(xM, zM);
+            return _sim.Microclimate.SampleTerrainHeightCm(simPt.X, simPt.Y) * S;
+        }
+
+        var res = PilotTreeBuilder.BuildPilotTree(tree, SampleGroundM, _sim.Microclimate.Hex);
+        _pilotWoodInst.Mesh = res.WoodMesh;
+
+        Color barkTint = new(
+            Mathf.Clamp(tree.Def.BarkColor.X * 1.15f, 0.22f, 0.85f),
+            Mathf.Clamp(tree.Def.BarkColor.Y * 1.15f, 0.18f, 0.80f),
+            Mathf.Clamp(tree.Def.BarkColor.Z * 1.15f, 0.14f, 0.72f));
+        Color foliageCol = new(tree.Def.FoliageColor.X, tree.Def.FoliageColor.Y, tree.Def.FoliageColor.Z);
+
+        _pilotWoodMat.SetShaderParameter("bark_tint", barkTint);
+        _pilotWoodMat.SetShaderParameter("moss_amount", res.MossAmount);
+        _pilotWoodMat.SetShaderParameter("hex_apothem", _sim.Microclimate.Hex.ApothemM);
+
+        _pilotCanopyMat.SetShaderParameter("foliage_color", foliageCol);
+        _pilotCanopyMat.SetShaderParameter("bark_color", barkTint);
 
         var mm = _pilotCanopyInst.Multimesh;
-        mm.InstanceCount = leafTransforms.Count;
-        mm.VisibleInstanceCount = leafTransforms.Count;
-        for (int i = 0; i < leafTransforms.Count; i++)
-            mm.SetInstanceTransform(i, leafTransforms[i]);
+        mm.Mesh = _pilotSprigMeshes[res.SprigType];
+        mm.InstanceCount = res.Sprigs.Count;
+        mm.VisibleInstanceCount = res.Sprigs.Count;
+        for (int i = 0; i < res.Sprigs.Count; i++)
+        {
+            mm.SetInstanceTransform(i, res.Sprigs[i].Transform);
+            mm.SetInstanceCustomData(i, res.Sprigs[i].CustomData);
+        }
+
+        _cameraRig?.SetPilotTreeCorner(new Vector3(tree.AnchorM.X, tree.BaseHeightM, tree.AnchorM.Y));
     }
 
     private void BuildSpeciesOpticalLut()
@@ -193,25 +216,25 @@ public partial class VivariumController : Node3D
     private void SetupEnvironmentAndLights()
     {
         var worldEnv = new WorldEnvironment();
-        string hdrPath = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "textures", "env_studio.hdr");
-        var skyTex = ImageTexture.CreateFromImage(Image.LoadFromFile(hdrPath));
-        var skyMat = new PanoramaSkyMaterial { Panorama = skyTex };
+        _voidSkyMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/void_sky.gdshader") };
+        _voidSkyMat.SetShaderParameter("daylight", 1.0f);
+
         var env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = skyMat },
-            BackgroundEnergyMultiplier = 0.58f,
+            Sky = new Sky { SkyMaterial = _voidSkyMat, ProcessMode = Sky.ProcessModeEnum.Incremental },
+            BackgroundEnergyMultiplier = 1.0f,
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightSkyContribution = 0.85f,
-            AmbientLightEnergy = 0.65f,
+            AmbientLightSkyContribution = 0.88f,
+            AmbientLightEnergy = 0.72f,
             TonemapMode = Godot.Environment.ToneMapper.Agx,
-            TonemapExposure = 1.02f,
+            TonemapExposure = 1.05f,
             SsaoEnabled = true,
-            SsaoIntensity = 1.25f,
+            SsaoIntensity = 1.35f,
             SsilEnabled = false,
             GlowEnabled = true,
-            GlowIntensity = 0.22f,
-            GlowBloom = 0.04f
+            GlowIntensity = 0.18f,
+            GlowBloom = 0.03f
         };
         worldEnv.Environment = env;
         AddChild(worldEnv);
@@ -219,24 +242,40 @@ public partial class VivariumController : Node3D
         // Warm Sunlight casting soft shadows from the Corner Pilot Tree across the 8.0m floating island
         _sunLight = new DirectionalLight3D
         {
-            RotationDegrees = new Vector3(-48f, 38f, 0f),
+            RotationDegrees = new Vector3(-44f, 42f, 0f),
             LightColor = new Color(1.0f, 0.95f, 0.86f),
-            LightEnergy = 1.85f,
+            LightEnergy = 2.05f,
             ShadowEnabled = true,
-            ShadowBias = 0.03f,
-            DirectionalShadowMaxDistance = 28.0f
+            ShadowBias = 0.025f,
+            ShadowNormalBias = 1.2f,
+            DirectionalShadowMaxDistance = 26.0f,
+            DirectionalShadowSplit1 = 0.15f,
+            DirectionalShadowSplit2 = 0.35f,
+            DirectionalShadowSplit3 = 0.65f,
+            DirectionalShadowBlendSplits = true
         };
         AddChild(_sunLight);
+        _voidSkyMat.SetShaderParameter("sun_dir", _sunLight.GlobalTransform.Basis.Z);
 
         // Cool atmospheric hemisphere fill light
         _skyFill = new DirectionalLight3D
         {
             RotationDegrees = new Vector3(-35f, -135f, 0f),
             LightColor = new Color(0.76f, 0.86f, 0.96f),
-            LightEnergy = 0.55f,
+            LightEnergy = 0.52f,
             ShadowEnabled = false
         };
         AddChild(_skyFill);
+
+        // Subtle cool rim light separating island underside & tree crown from the void
+        _rimLight = new DirectionalLight3D
+        {
+            RotationDegrees = new Vector3(-22f, -148f, 0f),
+            LightColor = new Color(0.85f, 0.91f, 1.0f),
+            LightEnergy = 0.42f,
+            ShadowEnabled = false
+        };
+        AddChild(_rimLight);
     }
 
     private void SetupDynamicTextures()
@@ -350,29 +389,33 @@ public partial class VivariumController : Node3D
         };
         AddChild(_undersideInst);
 
-        // Corner Pilot Tree (wood + canopy foliage MultiMesh)
-        _pilotWoodMat = new StandardMaterial3D
-        {
-            AlbedoTexture = LoadTextureFile("bark_albedo.jpg"),
-            NormalEnabled = true,
-            NormalTexture = LoadTextureFile("bark_normal.jpg"),
-            RoughnessTexture = LoadTextureFile("bark_roughness.jpg"),
-            Roughness = 0.85f
-        };
+        // Corner Pilot Tree (sculpted bole/roots/boughs + 3D botanical sprig MultiMesh)
+        _pilotSprigMeshes[PilotSprigType.Hemlock] = LoadGlbMesh("pilot/pilot_sprig_conifer_hemlock.glb");
+        _pilotSprigMeshes[PilotSprigType.Spruce] = LoadGlbMesh("pilot/pilot_sprig_conifer_spruce.glb");
+        _pilotSprigMeshes[PilotSprigType.Broadleaf] = LoadGlbMesh("pilot/pilot_sprig_broadleaf.glb");
+        _pilotSprigMeshes[PilotSprigType.Weeping] = LoadGlbMesh("pilot/pilot_sprig_weeping.glb");
+        _pilotSprigMeshes[PilotSprigType.RosetteFrond] = LoadGlbMesh("pilot/pilot_sprig_rosette_frond.glb");
+
+        _pilotWoodMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/pilot_tree_wood.gdshader") };
+        _pilotWoodMat.SetShaderParameter("bark_albedo", LoadTextureFile("bark_albedo.jpg"));
+        _pilotWoodMat.SetShaderParameter("bark_normal", LoadTextureFile("bark_normal.jpg"));
+        _pilotWoodMat.SetShaderParameter("bark_roughness", LoadTextureFile("bark_roughness.jpg"));
+        _pilotWoodMat.SetShaderParameter("moss_albedo", mossAlb);
+        _pilotWoodMat.SetShaderParameter("moss_normal", mossNrm);
+        _pilotWoodMat.SetShaderParameter("hex_apothem", _sim.Microclimate.Hex.ApothemM);
+
         _pilotWoodInst = new MeshInstance3D { Name = "PilotTreeWood", MaterialOverride = _pilotWoodMat };
         AddChild(_pilotWoodInst);
 
-        _pilotCanopyMat = new StandardMaterial3D
-        {
-            Roughness = 0.58f,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
+        _pilotCanopyMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/pilot_tree_canopy.gdshader") };
         var canopyMm = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            InstanceCount = 200,
+            UseCustomData = true,
+            UseColors = false,
+            InstanceCount = 256,
             VisibleInstanceCount = 0,
-            Mesh = LoadGlbMesh("organs/canopy_broadleaf_simple.glb")
+            Mesh = _pilotSprigMeshes[PilotSprigType.Hemlock]
         };
         _pilotCanopyInst = new MultiMeshInstance3D
         {
@@ -513,6 +556,7 @@ public partial class VivariumController : Node3D
     private void SetupCameraAndHud()
     {
         _cameraRig = new CameraRig { Name = "CameraRig" };
+        _cameraRig.SetPilotTreeCorner(new Vector3(_sim.PilotTree.AnchorM.X, _sim.PilotTree.BaseHeightM, _sim.PilotTree.AnchorM.Y));
         _cameraRig.AddChild(new Camera3D
         {
             Name = "Camera3D",
@@ -684,8 +728,10 @@ public partial class VivariumController : Node3D
     private void ToggleDayNight()
     {
         _sim.IsDaylight = !_sim.IsDaylight;
-        _sunLight.LightEnergy = _sim.IsDaylight ? 1.85f : 0.14f;
-        _skyFill.LightEnergy = _sim.IsDaylight ? 0.55f : 0.10f;
+        _sunLight.LightEnergy = _sim.IsDaylight ? 2.05f : 0.14f;
+        _skyFill.LightEnergy = _sim.IsDaylight ? 0.52f : 0.10f;
+        _rimLight.LightEnergy = _sim.IsDaylight ? 0.42f : 0.14f;
+        _voidSkyMat.SetShaderParameter("daylight", _sim.IsDaylight ? 1.0f : 0.08f);
     }
 
     private void SetOverlayMode(int mode)
@@ -732,6 +778,8 @@ public partial class VivariumController : Node3D
     {
         _terrainMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         _stemMat.SetShaderParameter("ambient_wetness", _ambientWetness);
+        _pilotWoodMat.SetShaderParameter("ambient_wetness", _ambientWetness);
+        _pilotCanopyMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         for (int i = 0; i < _organMats.Length; i++)
             _organMats[i].SetShaderParameter("ambient_wetness", _ambientWetness);
     }
@@ -797,31 +845,38 @@ public partial class VivariumController : Node3D
             case 0:
                 AdvanceSimDays(60.0f);
                 SaveShot(Path.Combine(capDir, "island_default_day60.png"));
-                _cameraRig.ApplyPresetImmediate(2);
+                _cameraRig.ApplyPresetImmediate(3);
                 break;
             case 1:
+                SaveShot(Path.Combine(capDir, "pilot_tree_closeup.png"));
+                _cameraRig.ApplyPresetImmediate(2);
+                break;
+            case 2:
                 SaveShot(Path.Combine(capDir, "island_macro_creek.png"));
                 _cameraRig.ApplyPresetImmediate(4);
                 break;
-            case 2:
+            case 3:
                 SaveShot(Path.Combine(capDir, "island_rim_underside.png"));
                 SwitchBiomePreset("cascading_falls");
-                AdvanceSimDays(45.0f);
-                _cameraRig.ApplyPresetImmediate(1);
-                break;
-            case 3:
-                SaveShot(Path.Combine(capDir, "island_cascading_falls.png"));
-                SwitchBiomePreset("misty_cloud_forest");
+                SwitchPilotTree("silkcascade");
                 AdvanceSimDays(45.0f);
                 _cameraRig.ApplyPresetImmediate(1);
                 break;
             case 4:
-                SaveShot(Path.Combine(capDir, "island_misty_cloud_forest.png"));
-                SwitchBiomePreset("arid_canyon");
+                SaveShot(Path.Combine(capDir, "island_cascading_falls.png"));
+                SwitchBiomePreset("misty_cloud_forest");
+                SwitchPilotTree("rootcloister");
                 AdvanceSimDays(45.0f);
                 _cameraRig.ApplyPresetImmediate(1);
                 break;
             case 5:
+                SaveShot(Path.Combine(capDir, "island_misty_cloud_forest.png"));
+                SwitchBiomePreset("arid_canyon");
+                SwitchPilotTree("cinnabarcrest");
+                AdvanceSimDays(45.0f);
+                _cameraRig.ApplyPresetImmediate(1);
+                break;
+            case 6:
                 SaveShot(Path.Combine(capDir, "island_arid_canyon.png"));
                 WritePerfReport(Path.Combine(capDir, "perf_report.json"));
                 GD.Print("[CaptureVerify] Complete. Exiting.");

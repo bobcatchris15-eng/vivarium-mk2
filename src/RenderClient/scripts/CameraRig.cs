@@ -9,15 +9,18 @@ public partial class CameraRig : Node3D
 {
     public Camera3D Camera { get; private set; } = null!;
 
-    private Vector3 _targetFocus = new(0f, 2.2f, 0f);
-    private Vector3 _desiredFocus = new(0f, 2.2f, 0f);
-    private float _yaw = 0.85f;
-    private float _desiredYaw = 0.85f;
-    private float _pitch = 0.28f;
-    private float _desiredPitch = 0.28f;
-    private float _distance = 16.5f;
-    private float _desiredDistance = 16.5f;
+    private Vector3 _targetFocus = new(0f, 2.35f, 0f);
+    private Vector3 _desiredFocus = new(0f, 2.35f, 0f);
+    private float _yaw = 0.78f;
+    private float _desiredYaw = 0.78f;
+    private float _pitch = 0.24f;
+    private float _desiredPitch = 0.24f;
+    private float _distance = 15.8f;
+    private float _desiredDistance = 15.8f;
     private bool _dragging;
+    private Vector3 _pilotAnchorM = new(4f, 1.2f, 0f);
+
+    public void SetPilotTreeCorner(Vector3 anchorM) => _pilotAnchorM = anchorM;
 
     public override void _Ready()
     {
@@ -30,10 +33,10 @@ public partial class CameraRig : Node3D
         switch (presetIndex)
         {
             case 1: // Full 8.0m Floating Hexagonal Island & Corner Pilot Tree Overview
-                _desiredFocus = new Vector3(0f, 2.2f, 0f);
-                _desiredYaw = 0.85f;
-                _desiredPitch = 0.28f;
-                _desiredDistance = 16.5f;
+                _desiredFocus = new Vector3(0f, 2.35f, 0f);
+                _desiredYaw = 0.78f;
+                _desiredPitch = 0.24f;
+                _desiredDistance = 15.8f;
                 break;
             case 2: // Creek, Moss & Understory Flora Macro
                 _desiredFocus = new Vector3(0.2f, 1.35f, 0.2f);
@@ -41,12 +44,15 @@ public partial class CameraRig : Node3D
                 _desiredPitch = 0.42f;
                 _desiredDistance = 4.6f;
                 break;
-            case 3: // Corner Pilot Tree Trunk, Buttress Roots & Canopy
-                _desiredFocus = new Vector3(0.0f, 3.2f, 0.0f);
-                _desiredYaw = -0.55f;
-                _desiredPitch = 0.20f;
-                _desiredDistance = 8.5f;
+            case 3: // Corner Pilot Tree Trunk, Buttress Roots & Canopy Hero Close-Up
+            {
+                Vector3 inward = new Vector3(-_pilotAnchorM.X, 0f, -_pilotAnchorM.Z).Normalized();
+                _desiredFocus = new Vector3(_pilotAnchorM.X * 0.68f, _pilotAnchorM.Y + 1.85f, _pilotAnchorM.Z * 0.68f);
+                _desiredYaw = Mathf.Atan2(inward.X, inward.Z) + 0.35f;
+                _desiredPitch = 0.16f;
+                _desiredDistance = 6.5f;
                 break;
+            }
             case 4: // Floating Island Rim, Strata & Craggy Underside
                 _desiredFocus = new Vector3(0f, -0.6f, 0f);
                 _desiredYaw = 0.25f;
