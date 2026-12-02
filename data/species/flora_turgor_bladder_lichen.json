@@ -1,0 +1,33 @@
+{
+  "species_id": "turgor_bladder_lichen",
+  "display_name": "Turgor Bladder-Lichen",
+  "guild": "epiphytic_colony",
+  "niche_envelope": {
+    "par_light_range": [0.10, 0.45],
+    "moisture_range": [0.50, 0.95],
+    "temp_c_range": [15.0, 25.0],
+    "substrate_affinity": ["driftwood", "shaded_bark"]
+  },
+  "morphogenesis": {
+    "growth_mode": "surface_colony",
+    "max_rate_mm_per_day": 1.3,
+    "pipe_exponent": 2.0,
+    "lignification_days": 0.0,
+    "phototropism_weight": 0.15,
+    "thigmotropism_weight": 0.95,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.0,
+    "branch_probability": 0.0,
+    "internode_length_cm": 0.0,
+    "light_compensation_point": 0.08
+  },
+  "organs": {
+    "archetype_id": "bladder_lichen_blister",
+    "archetype_mesh": "organs/bladder_lichen_blister.glb",
+    "morph_stages": ["bud", "unfurl", "mature", "senescent"],
+    "lifespan_days": 38.0,
+    "organ_scale_cm": 1.8,
+    "litter_n_ratio": 0.04,
+    "litter_ca_ratio": 0.03
+  }
+}

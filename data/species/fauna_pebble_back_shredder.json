@@ -1,0 +1,16 @@
+{
+  "species_id": "pebble_back_shredder",
+  "display_name": "Pebble-Back Shredder",
+  "utility_class": "litter_shredder",
+  "archetype_mesh": "fauna/pebble_back_shredder.glb",
+  "body_scale_cm": 1.6,
+  "speed_cm_per_sec": 0.85,
+  "preferred_moisture": [0.55, 0.92],
+  "preferred_par": [0.00, 0.45],
+  "hunger_rate_per_day": 0.35,
+  "litter_shred_rate_per_day": 0.48,
+  "n_release_efficiency": 0.82,
+  "aeration_boost": 0.04,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 1
+}

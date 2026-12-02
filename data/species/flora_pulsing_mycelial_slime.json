@@ -1,0 +1,33 @@
+{
+  "species_id": "pulsing_mycelial_slime",
+  "display_name": "Pulsing Mycelial Vein-Slime",
+  "guild": "plasmodial_network",
+  "niche_envelope": {
+    "par_light_range": [0.00, 0.38],
+    "moisture_range": [0.58, 0.98],
+    "temp_c_range": [16.0, 25.0],
+    "substrate_affinity": ["humus", "rotting_wood", "driftwood"]
+  },
+  "morphogenesis": {
+    "growth_mode": "physarum_network",
+    "max_rate_mm_per_day": 12.0,
+    "pipe_exponent": 2.0,
+    "lignification_days": 0.0,
+    "phototropism_weight": -0.35,
+    "thigmotropism_weight": 0.85,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.0,
+    "branch_probability": 0.0,
+    "internode_length_cm": 0.0,
+    "light_compensation_point": 0.0
+  },
+  "organs": {
+    "archetype_id": "none",
+    "archetype_mesh": "",
+    "morph_stages": ["bud", "unfurl", "mature", "senescent"],
+    "lifespan_days": 999.0,
+    "organ_scale_cm": 1.0,
+    "litter_n_ratio": 0.03,
+    "litter_ca_ratio": 0.01
+  }
+}

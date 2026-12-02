@@ -1,0 +1,33 @@
+{
+  "species_id": "calcifying_drip_moss",
+  "display_name": "Calcifying Drip-Moss",
+  "guild": "bryophyte_colony",
+  "niche_envelope": {
+    "par_light_range": [0.04, 0.72],
+    "moisture_range": [0.65, 1.00],
+    "temp_c_range": [16.0, 24.0],
+    "substrate_affinity": ["wet_rock", "creek_margin", "driftwood"]
+  },
+  "morphogenesis": {
+    "growth_mode": "surface_colony",
+    "max_rate_mm_per_day": 1.8,
+    "pipe_exponent": 2.2,
+    "lignification_days": 0.0,
+    "phototropism_weight": 0.25,
+    "thigmotropism_weight": 0.90,
+    "mineral_crust_rate": 0.14,
+    "apical_dominance": 0.0,
+    "branch_probability": 0.0,
+    "internode_length_cm": 0.0,
+    "light_compensation_point": 0.12
+  },
+  "organs": {
+    "archetype_id": "drip_moss_tuft",
+    "archetype_mesh": "organs/drip_moss_tuft.glb",
+    "morph_stages": ["bud", "unfurl", "mature", "senescent"],
+    "lifespan_days": 45.0,
+    "organ_scale_cm": 1.6,
+    "litter_n_ratio": 0.02,
+    "litter_ca_ratio": 0.18
+  }
+}

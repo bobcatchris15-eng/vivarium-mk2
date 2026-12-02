@@ -1,0 +1,16 @@
+{
+  "species_id": "lichen_fringe_grazer",
+  "display_name": "Lichen-Fringe Grazer",
+  "utility_class": "canopy_pruner_courier",
+  "archetype_mesh": "fauna/lichen_fringe_grazer.glb",
+  "body_scale_cm": 1.4,
+  "speed_cm_per_sec": 0.72,
+  "preferred_moisture": [0.45, 0.85],
+  "preferred_par": [0.20, 0.85],
+  "hunger_rate_per_day": 0.30,
+  "litter_shred_rate_per_day": 0.05,
+  "n_release_efficiency": 0.55,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.22,
+  "spore_carry_capacity": 4
+}

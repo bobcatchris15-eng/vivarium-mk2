@@ -1,0 +1,15 @@
+# Build / IDE / Tooling
+.tools/
+**/bin/
+**/obj/
+**/.vs/
+.vscode/
+*.user
+*.suo
+
+# Godot 4
+src/RenderClient/.godot/
+src/RenderClient/mono_crash.*.json
+
+# Verification captures
+captures/

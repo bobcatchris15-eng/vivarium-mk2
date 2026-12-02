@@ -1,0 +1,33 @@
+{
+  "species_id": "thigmotropic_resin_strangler",
+  "display_name": "Thigmotropic Resin-Strangler",
+  "guild": "vascular_climber",
+  "niche_envelope": {
+    "par_light_range": [0.25, 1.00],
+    "moisture_range": [0.38, 0.88],
+    "temp_c_range": [18.0, 28.0],
+    "substrate_affinity": ["humus", "driftwood"]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 6.5,
+    "pipe_exponent": 2.35,
+    "lignification_days": 14.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.78,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.62,
+    "branch_probability": 0.42,
+    "internode_length_cm": 2.6,
+    "light_compensation_point": 0.16
+  },
+  "organs": {
+    "archetype_id": "resin_strangler_frond",
+    "archetype_mesh": "organs/resin_strangler_frond.glb",
+    "morph_stages": ["bud", "unfurl", "mature", "senescent"],
+    "lifespan_days": 34.0,
+    "organ_scale_cm": 5.2,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  }
+}
