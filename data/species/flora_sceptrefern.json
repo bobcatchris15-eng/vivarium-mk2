@@ -1,0 +1,81 @@
+{
+  "species_id": "sceptrefern",
+  "display_name": "Sceptrefern",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "plant_terrestrial",
+  "role": "Tall separated-pinnae crown of wet woodland.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.25,
+      0.85
+    ],
+    "moisture_range": [
+      0.67,
+      1.0
+    ],
+    "hard_min_moisture": 0.5,
+    "max_water_depth_cm": 0.8,
+    "min_suitability": 0.2,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "water"
+    ],
+    "refuse_substrates": []
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 3.96,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 3.2,
+    "light_compensation_point": 0.28,
+    "crowding_limit": 1.8,
+    "spread_interval_days": 8.0,
+    "spread_radius_cm": 10.8,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "frond_bipinnate_fern",
+    "archetype_mesh": "organs/frond_bipinnate_fern.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 240.0,
+    "organ_scale_cm": 9.35,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.243,
+      0.431,
+      0.267
+    ],
+    "color2": [
+      0.498,
+      0.627,
+      0.439
+    ],
+    "color_variance": 0.06,
+    "cab": 54.2,
+    "car": 7.9,
+    "thickness_lamina_mm": 0.14,
+    "roughness_front": 0.561,
+    "roughness_wax": 0.441,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

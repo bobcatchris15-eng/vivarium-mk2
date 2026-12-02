@@ -1,0 +1,30 @@
+{
+  "species_id": "glasscoil",
+  "display_name": "Glasscoil",
+  "medium": "aquatic",
+  "utility_class": "aquatic_grazer_detritivore",
+  "archetype_mesh": "fauna/fauna_aquatic_crawler.glb",
+  "mesh_id": "fauna_aquatic_crawler",
+  "color": [
+    0.32,
+    0.28,
+    0.22
+  ],
+  "body_scale_cm": 2.18,
+  "speed_cm_per_sec": 0.5,
+  "preferred_moisture": [
+    0.85,
+    1.0
+  ],
+  "preferred_par": [
+    0.0,
+    0.85
+  ],
+  "min_water_depth_cm": 0.48,
+  "hunger_rate_per_day": 0.3,
+  "litter_shred_rate_per_day": 0.15,
+  "n_release_efficiency": 0.78,
+  "aeration_boost": 0.03,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

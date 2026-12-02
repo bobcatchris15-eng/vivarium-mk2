@@ -1,0 +1,84 @@
+{
+  "species_id": "starsplit",
+  "display_name": "Starsplit",
+  "archetype": "fungus",
+  "placement_group": "decomposer",
+  "guild": "fungus_decomposer",
+  "role": "Star-crowned puffball of open soil.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.0,
+      1.2
+    ],
+    "moisture_range": [
+      0.3,
+      0.8
+    ],
+    "hard_min_moisture": 0.1,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.15,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "wood"
+    ],
+    "refuse_substrates": [
+      "water",
+      "rock"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "modular_stalk",
+    "max_rate_mm_per_day": 3.96,
+    "pipe_exponent": 2.05,
+    "lignification_days": 0.0,
+    "phototropism_weight": 0.25,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.12,
+    "internode_length_cm": 0.7,
+    "light_compensation_point": 0.02,
+    "crowding_limit": 1.8,
+    "spread_interval_days": 8.0,
+    "spread_radius_cm": 3.84,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "fungus_cap_parasol",
+    "archetype_mesh": "organs/fungus_cap_parasol.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 70.0,
+    "organ_scale_cm": 1.4,
+    "litter_n_ratio": 0.08,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.702,
+      0.604,
+      0.455
+    ],
+    "color2": [
+      0.878,
+      0.827,
+      0.722
+    ],
+    "color_variance": 0.07,
+    "cab": 45.0,
+    "car": 9.0,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.45,
+    "roughness_wax": 0.25,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

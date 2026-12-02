@@ -1,0 +1,85 @@
+{
+  "species_id": "tidebell",
+  "display_name": "Tidebell",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Bioluminescent emergent herb of shallow pond shelves.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.25,
+      0.95
+    ],
+    "moisture_range": [
+      0.88,
+      1.0
+    ],
+    "hard_min_moisture": 0.62,
+    "max_water_depth_cm": 7.2,
+    "min_suitability": 0.15,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel",
+      "water"
+    ],
+    "refuse_substrates": [
+      "rock",
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 3.6,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.285,
+    "crowding_limit": 2.2,
+    "spread_interval_days": 5.0,
+    "spread_radius_cm": 5.76,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "canopy_broadleaf_simple",
+    "archetype_mesh": "organs/canopy_broadleaf_simple.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 160.0,
+    "organ_scale_cm": 4.62,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.22,
+      0.39,
+      0.34
+    ],
+    "color2": [
+      0.72,
+      0.65,
+      0.34
+    ],
+    "color_variance": 0.05,
+    "cab": 30.0,
+    "car": 6.5,
+    "thickness_lamina_mm": 2.4,
+    "roughness_front": 0.25,
+    "roughness_wax": 0.15,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

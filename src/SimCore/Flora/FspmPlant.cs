@@ -1,3 +1,5 @@
+using VivariumMk2.SimCore.Ecology;
+using VivariumMk2.SimCore.Genetics;
 using VivariumMk2.SimCore.Layout;
 using VivariumMk2.SimCore.Math;
 using VivariumMk2.SimCore.Microclimate;
@@ -58,8 +60,10 @@ public sealed class FspmPlant
 {
     public int PlantId { get; }
     public FloraSpeciesDef Species { get; }
+    public Genome Genome { get; }
     public Vec3 RootPosCm { get; }
     public float CarbonPool { get; private set; } = 1.8f;
+    private float _spreadTimerDays;
 
     public readonly List<Internode> Internodes = new(64);
     public readonly List<Bud> Buds = new(32);
@@ -69,10 +73,11 @@ public sealed class FspmPlant
     private int _nextBudId = 1;
     private int _nextOrganId = 1;
 
-    public FspmPlant(int plantId, FloraSpeciesDef species, Vec3 rootPosCm, Vec3 initialDir)
+    public FspmPlant(int plantId, FloraSpeciesDef species, Vec3 rootPosCm, Vec3 initialDir, Genome? genome = null)
     {
         PlantId = plantId;
         Species = species;
+        Genome = genome ?? Genome.Default();
         RootPosCm = rootPosCm;
 
         var rootNode = new Internode
@@ -106,7 +111,8 @@ public sealed class FspmPlant
         VivariumLayout layout,
         SubstrateField substrate,
         DeterministicRng rng,
-        int maxInternodes = 140)
+        int maxInternodes = 140,
+        PropaguleBank? propagules = null)
     {
         // 1. Photosynthesis & organ physiology
         float nitrogen = substrate.SampleNitrogen(RootPosCm);
@@ -155,12 +161,25 @@ public sealed class FspmPlant
             if (lifeFrac >= 1.0f)
             {
                 org.Attached = false;
-                float floorY = VivariumLayout.EvaluateTerrainHeightCm(worldPos.X, worldPos.Z);
-                var dropPos = new Vec3(
-                    System.Math.Clamp(worldPos.X + rng.Range(-1.5f, 1.5f), 2f, 58f),
-                    floorY + 0.15f,
-                    System.Math.Clamp(worldPos.Z + rng.Range(-1.5f, 1.5f), 2f, 58f));
+                float lx = System.Math.Clamp(worldPos.X + rng.Range(-1.5f, 1.5f), 2f, 58f);
+                float lz = System.Math.Clamp(worldPos.Z + rng.Range(-1.5f, 1.5f), 2f, 58f);
+                float floorY = grid.SampleTerrainHeightCm(lx, lz);
+                var dropPos = new Vec3(lx, floorY + 0.15f, lz);
                 substrate.SpawnLitterToken(dropPos, 4.5f, Species.Organs.LitterNRatio, Species.Organs.LitterCaRatio);
+            }
+        }
+
+        if (propagules != null && Internodes.Count >= 4)
+        {
+            _spreadTimerDays += dtDays;
+            if (_spreadTimerDays >= Species.Morphogenesis.SpreadIntervalDays)
+            {
+                _spreadTimerDays = 0f;
+                float r = Species.Morphogenesis.SpreadRadiusCm;
+                float sx = System.Math.Clamp(RootPosCm.X + rng.Range(-r, r), 3f, 57f);
+                float sz = System.Math.Clamp(RootPosCm.Z + rng.Range(-r, r), 3f, 57f);
+                float sy = grid.SampleTerrainHeightCm(sx, sz);
+                propagules.Deposit(Species.SpeciesId, new Vec3(sx, sy, sz), Genome.Mutate(rng));
             }
         }
 

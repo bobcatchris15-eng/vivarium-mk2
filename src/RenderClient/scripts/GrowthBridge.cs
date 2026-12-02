@@ -7,26 +7,33 @@ namespace VivariumMk2.RenderClient;
 
 /// <summary>
 /// Layer 2: Continuous Morphological Interpolator.
-/// Eliminates discrete SimCore tick popping by smoothly interpolating internodes, Pipe Model radii,
-/// organ physiology vectors, and fauna positions at render framerate (24-30+ Hz).
+/// Smoothly interpolates internodes, Pipe Model radii, 18-family organ physiology + Species Optical LUT
+/// indices, and 8-mesh fauna positions/colors at render framerate (24-30+ Hz).
 /// </summary>
 public sealed class GrowthBridge
 {
     public SimSnapshot Prev { get; } = new();
     public SimSnapshot Curr { get; } = new();
 
-    private readonly Dictionary<int, int> _prevInternodeLookup = new(1024);
-    private readonly Dictionary<int, int> _prevOrganLookup = new(2048);
+    private readonly Dictionary<int, int> _prevInternodeLookup = new(2048);
+    private readonly Dictionary<int, int> _prevOrganLookup = new(4096);
     private readonly Dictionary<int, int> _prevFaunaLookup = new(64);
 
-    public InternodeSnap[] InterpInternodes { get; } = new InternodeSnap[1024];
+    public InternodeSnap[] InterpInternodes { get; } = new InternodeSnap[2048];
     public int InterpInternodeCount { get; private set; }
 
     public bool HasBothSnapshots { get; private set; }
 
+    public void Reset()
+    {
+        HasBothSnapshots = false;
+        _prevInternodeLookup.Clear();
+        _prevOrganLookup.Clear();
+        _prevFaunaLookup.Clear();
+    }
+
     public void PushSnapshot(Action<SimSnapshot> captureAction)
     {
-        // Swap Prev <- Curr without reallocating arrays
         CopySnapshotData(Curr, Prev);
         captureAction(Curr);
 
@@ -74,7 +81,6 @@ public sealed class GrowthBridge
             }
             else
             {
-                // Newly sprouted internode: smoothly emerge from base
                 InterpInternodes[i] = new InternodeSnap
                 {
                     PlantId = c.PlantId,
@@ -144,6 +150,12 @@ public sealed class GrowthBridge
 
             archetypeMeshes[arch].SetInstanceTransform(instIdx, new Transform3D(basis, posM));
             archetypeMeshes[arch].SetInstanceCustomData(instIdx, new Color(mat, tur, chl, sen));
+            int lutIdx = Mathf.Clamp(c.SpeciesLutIndex, 0, 255);
+            archetypeMeshes[arch].SetInstanceColor(instIdx, new Color(
+                (lutIdx + 0.5f) / 256.0f,
+                c.PigmentShift,
+                c.IsAquatic ? 1.0f : 0.0f,
+                1.0f));
         }
 
         for (int a = 0; a < archetypeMeshes.Length; a++)
@@ -177,6 +189,8 @@ public sealed class GrowthBridge
             float sM = c.ScaleCm * 0.01f;
             Basis basis = Basis.Identity.Rotated(Vector3.Up, yaw).Scaled(new Vector3(sM, sM, sM));
             guildMeshes[g].SetInstanceTransform(instIdx, new Transform3D(basis, posM));
+            guildMeshes[g].SetInstanceColor(instIdx, new Color(c.ColorR, c.ColorG, c.ColorB, 1.0f));
+            guildMeshes[g].SetInstanceCustomData(instIdx, new Color(c.GaitPhase, 0f, 0f, 1f));
         }
 
         for (int g = 0; g < guildMeshes.Length; g++)
@@ -208,6 +222,7 @@ public sealed class GrowthBridge
     {
         dst.TickNumber = src.TickNumber;
         dst.SimulatedDays = src.SimulatedDays;
+        dst.ActivePresetId = src.ActivePresetId;
         dst.InternodeCount = src.InternodeCount;
         dst.OrganCount = src.OrganCount;
         dst.FaunaCount = src.FaunaCount;

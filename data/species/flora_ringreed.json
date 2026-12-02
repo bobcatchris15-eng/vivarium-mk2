@@ -1,0 +1,85 @@
+{
+  "species_id": "ringreed",
+  "display_name": "Ringreed",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Jointed rhizomatous wet-margin herb filling the horsetail-like structural niche.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.35,
+      0.95
+    ],
+    "moisture_range": [
+      0.76,
+      1.0
+    ],
+    "hard_min_moisture": 0.62,
+    "max_water_depth_cm": 2.2,
+    "min_suitability": 0.2,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel",
+      "water"
+    ],
+    "refuse_substrates": [
+      "rock",
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 5.04,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.82,
+    "light_compensation_point": 0.38,
+    "crowding_limit": 2.4,
+    "spread_interval_days": 6.0,
+    "spread_radius_cm": 8.4,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "blade_strap_sedge",
+    "archetype_mesh": "organs/blade_strap_sedge.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 150.0,
+    "organ_scale_cm": 5.28,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.182,
+      0.46,
+      0.252
+    ],
+    "color2": [
+      0.62,
+      0.72,
+      0.34
+    ],
+    "color_variance": 0.06,
+    "cab": 53.4,
+    "car": 7.5,
+    "thickness_lamina_mm": 0.2,
+    "roughness_front": 0.507,
+    "roughness_wax": 0.387,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

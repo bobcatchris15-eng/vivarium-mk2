@@ -1,0 +1,83 @@
+{
+  "species_id": "veilblade",
+  "display_name": "Veilblade",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Tall wet-ground ribbon plant that closes into a soft visual curtain.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.22,
+      0.9
+    ],
+    "moisture_range": [
+      0.68,
+      1.0
+    ],
+    "hard_min_moisture": 0.48,
+    "max_water_depth_cm": 0.72,
+    "min_suitability": 0.18,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel"
+    ],
+    "refuse_substrates": [
+      "rock"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 3.96,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 3.2,
+    "light_compensation_point": 0.254,
+    "crowding_limit": 2.1,
+    "spread_interval_days": 5.0,
+    "spread_radius_cm": 10.8,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "blade_strap_sedge",
+    "archetype_mesh": "organs/blade_strap_sedge.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 300.0,
+    "organ_scale_cm": 9.5,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.2,
+      0.5,
+      0.27
+    ],
+    "color2": [
+      0.48,
+      0.72,
+      0.36
+    ],
+    "color_variance": 0.055,
+    "cab": 52.4,
+    "car": 7.6,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.494,
+    "roughness_wax": 0.374,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

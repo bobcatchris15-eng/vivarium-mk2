@@ -77,7 +77,7 @@ public sealed class SurfaceColonyField
         ShallowHydrologySolver hydro,
         bool depositCrust)
     {
-        float rate = (def.Morphogenesis.MaxRateMmPerDay * 0.04f) * dtDays;
+        float rate = (def.Morphogenesis.MaxRateMmPerDay * 0.14f) * dtDays;
         float mMin = def.NicheEnvelope.MoistureRange[0];
         float mMax = def.NicheEnvelope.MoistureRange[1];
         float pMin = def.NicheEnvelope.ParLightRange[0];
@@ -144,7 +144,7 @@ public sealed class SurfaceColonyField
                 int i = z * Nx + x;
                 float xCm = (x + 0.5f) * cellX;
                 float zCm = (z + 0.5f) * cellZ;
-                float yCm = VivariumLayout.EvaluateTerrainHeightCm(xCm, zCm) + hydro.MineralDamCm[i];
+                float yCm = grid.TerrainHeightCm[i] + hydro.MineralDamCm[i];
                 float yaw = ((x * 73 + z * 139) % 360) * (MathF.PI / 180f);
 
                 float mc = MossCoverage[i];

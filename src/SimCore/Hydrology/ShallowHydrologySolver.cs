@@ -16,6 +16,7 @@ public sealed class ShallowHydrologySolver
     public readonly float[] MineralDamCm = new float[Count];
     public readonly float[] WaterDepthCm = new float[Count];
     public readonly float[] CapillaryMoisture = new float[Count];
+    public readonly float[] FlowFlux = new float[Count];
 
     // Virtual pipe outflow fluxes: Left, Right, Down, Up
     private readonly float[] _fluxL = new float[Count];
@@ -100,6 +101,7 @@ public sealed class ShallowHydrologySolver
                     if (z < Nz - 1) inflow += _fluxD[i + Nx];
 
                     float outflow = _fluxL[i] + _fluxR[i] + _fluxD[i] + _fluxU[i];
+                    FlowFlux[i] = outflow;
                     WaterDepthCm[i] = MathF.Max(0f, WaterDepthCm[i] + (inflow - outflow) * subDt);
                 }
             }

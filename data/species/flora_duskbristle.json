@@ -1,0 +1,83 @@
+{
+  "species_id": "duskbristle",
+  "display_name": "Duskbristle",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "plant_terrestrial",
+  "role": "Shaggy tuft of shaded woodland floors.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.07,
+      0.63
+    ],
+    "moisture_range": [
+      0.25,
+      0.75
+    ],
+    "hard_min_moisture": 0.1,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.18,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "wood"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 3.96,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.14,
+    "light_compensation_point": 0.098,
+    "crowding_limit": 1.8,
+    "spread_interval_days": 7.0,
+    "spread_radius_cm": 7.2,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "forb_bell_inflorescence",
+    "archetype_mesh": "organs/forb_bell_inflorescence.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 360.0,
+    "organ_scale_cm": 3.3,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.29,
+      0.361,
+      0.227
+    ],
+    "color2": [
+      0.498,
+      0.561,
+      0.416
+    ],
+    "color_variance": 0.08,
+    "cab": 56.1,
+    "car": 8.3,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.684,
+    "roughness_wax": 0.55,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

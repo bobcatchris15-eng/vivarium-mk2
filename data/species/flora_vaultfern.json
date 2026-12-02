@@ -1,0 +1,85 @@
+{
+  "species_id": "vaultfern",
+  "display_name": "Vaultfern",
+  "archetype": "plant",
+  "placement_group": "woody",
+  "guild": "plant_woody",
+  "role": "Short trunked tree-fern analogue bearing arching fronds as a humid elevated microcanopy.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.05,
+      0.65
+    ],
+    "moisture_range": [
+      0.54,
+      1.0
+    ],
+    "hard_min_moisture": 0.32000000000000006,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.18,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel",
+      "rock"
+    ],
+    "refuse_substrates": [
+      "water",
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 1.22,
+    "pipe_exponent": 2.25,
+    "lignification_days": 14.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.62,
+    "branch_probability": 0.44,
+    "internode_length_cm": 3.2,
+    "light_compensation_point": 0.08,
+    "crowding_limit": 4.4,
+    "spread_interval_days": 24.0,
+    "spread_radius_cm": 16.2,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "frond_bipinnate_fern",
+    "archetype_mesh": "organs/frond_bipinnate_fern.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 900.0,
+    "organ_scale_cm": 9.5,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.123,
+      0.34,
+      0.236
+    ],
+    "color2": [
+      0.39,
+      0.63,
+      0.38
+    ],
+    "color_variance": 0.095,
+    "cab": 45.0,
+    "car": 9.0,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.45,
+    "roughness_wax": 0.25,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

@@ -43,8 +43,9 @@ Measured via `Godot 4.7.1 Forward+ (.NET 8)` at `1600×900` (MSAA 4x, SSIL, SSAO
 | Metric | Measured Value | Target |
 | :--- | :--- | :--- |
 | **GPU** | NVIDIA GeForce GTX 1080 | GTX 1660+ |
-| **Average Frame Time** | **29.87 ms** (**33.5 FPS**) | ≤ 33.3 ms (≥ 30 FPS) |
-| **Day 90 Vascular Internodes** | 223 | Smooth Hermite-curved Pipe-Model stems |
-| **Day 90 Modular Organs** | 299 | 4-stage VAT instanced |
-| **Day 90 Drip-Moss Coverage** | 4.1% | Active creek-margin colony |
-| **SimCore Headless Tests** | 4/4 Passed (incl. 1,000-day soak) | Zero GC / deterministic |
+| **Average Frame Time** | **12.80 ms** (**78.1 FPS**, P95: **18.17 ms**) | ≤ 33.3 ms (≥ 30 FPS) |
+| **Catalog Scale** | **19** presets, **130** flora (18 VAT families), **20** non-guardian fauna (4 guilds) | Full Mk 1 variety (0 Guardians) |
+| **Day 90 Vascular Internodes** | 365 | Smooth Hermite-curved Pipe-Model stems |
+| **Day 90 Modular Organs** | 705 | 4-stage VAT + Species Optical LUT |
+| **Day 90 Drip-Moss Coverage** | 10.5% | Active creek-margin colony |
+| **SimCore Headless Tests** | 6/6 Passed (all 19 presets, save/load, 1,000-day soak) | Zero GC / deterministic |

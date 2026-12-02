@@ -1,0 +1,85 @@
+{
+  "species_id": "glasslily",
+  "display_name": "Glasslily",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Rooted floating-leaf lily of still, sheltered pond water.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.32,
+      0.92
+    ],
+    "moisture_range": [
+      0.9,
+      1.0
+    ],
+    "hard_min_moisture": 0.88,
+    "max_water_depth_cm": 24.0,
+    "min_suitability": 0.16,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel",
+      "water"
+    ],
+    "refuse_substrates": [
+      "rock",
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "aquatic_vascular",
+    "max_rate_mm_per_day": 5.4,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.22,
+    "light_compensation_point": 0.35,
+    "crowding_limit": 2.4,
+    "spread_interval_days": 7.0,
+    "spread_radius_cm": 5.4,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "aquatic_floating_pad",
+    "archetype_mesh": "organs/aquatic_floating_pad.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 220.0,
+    "organ_scale_cm": 3.52,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.16,
+      0.36,
+      0.3
+    ],
+    "color2": [
+      0.5,
+      0.74,
+      0.58
+    ],
+    "color_variance": 0.05,
+    "cab": 56.2,
+    "car": 7.3,
+    "thickness_lamina_mm": 0.28,
+    "roughness_front": 0.418,
+    "roughness_wax": 0.298,
+    "clearcoat": 0.72,
+    "trichome": 0.15
+  }
+}

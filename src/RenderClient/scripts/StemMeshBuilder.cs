@@ -5,17 +5,24 @@ using VivariumMk2.SimCore.Snapshot;
 namespace VivariumMk2.RenderClient;
 
 /// <summary>
-/// Builds smooth 3-subdivision Hermite/Catmull-Rom tubular meshes for FSPM vascular stems
-/// with fixed-anchor cumulative arc-length V UVs so bark textures never slide during growth.
+/// Builds smooth 3-subdivision Hermite tubular meshes for FSPM vascular stems with fixed-anchor
+/// cumulative arc-length V UVs, plus dirty-hash caching so static frames skip mesh rebuilds.
 /// </summary>
 public sealed class StemMeshBuilder
 {
     private readonly SurfaceTool _st = new();
     private readonly Dictionary<int, float> _cumulativeArcLen = new(1024);
     private readonly Dictionary<int, InternodeSnap> _nodeById = new(1024);
+    private ArrayMesh? _cachedMesh;
+    private long _lastSignature = long.MinValue;
 
     public ArrayMesh BuildStemMesh(InternodeSnap[] nodes, int count)
     {
+        long sig = ComputeSignature(nodes, count);
+        if (_cachedMesh != null && sig == _lastSignature)
+            return _cachedMesh;
+        _lastSignature = sig;
+
         _st.Clear();
         _st.Begin(Mesh.PrimitiveType.Triangles);
         _cumulativeArcLen.Clear();
@@ -24,7 +31,7 @@ public sealed class StemMeshBuilder
         for (int i = 0; i < count; i++)
             _nodeById[nodes[i].NodeId] = nodes[i];
 
-        const int sides = 8;
+        const int sides = 7;
         const int subSegs = 3;
 
         for (int i = 0; i < count; i++)
@@ -99,7 +106,23 @@ public sealed class StemMeshBuilder
             }
         }
 
-        return _st.Commit();
+        _cachedMesh = _st.Commit();
+        return _cachedMesh;
+    }
+
+    private static long ComputeSignature(InternodeSnap[] nodes, int count)
+    {
+        unchecked
+        {
+            long h = count * 397L;
+            for (int i = 0; i < count; i++)
+            {
+                ref readonly var n = ref nodes[i];
+                h = h * 31L + n.NodeId;
+                h = h * 31L + (long)(n.TipPosCm.X * 100f + n.TipPosCm.Y * 1000f + n.RadiusCm * 10000f);
+            }
+            return h;
+        }
     }
 
     private static Vector3 EvalHermite(Vector3 p0, Vector3 p1, Vector3 m0, Vector3 m1, float t)

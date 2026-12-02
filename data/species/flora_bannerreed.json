@@ -1,0 +1,83 @@
+{
+  "species_id": "bannerreed",
+  "display_name": "Bannerreed",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Tall vigorous reed-grass of rich marsh.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.47,
+      1.03
+    ],
+    "moisture_range": [
+      0.58,
+      1.0
+    ],
+    "hard_min_moisture": 0.1,
+    "max_water_depth_cm": 10.0,
+    "min_suitability": 0.2,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "water"
+    ],
+    "refuse_substrates": [
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 4.68,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 3.2,
+    "light_compensation_point": 0.498,
+    "crowding_limit": 3.0,
+    "spread_interval_days": 10.0,
+    "spread_radius_cm": 15.6,
+    "propagules_per_spread": 3
+  },
+  "organs": {
+    "archetype_id": "blade_strap_sedge",
+    "archetype_mesh": "organs/blade_strap_sedge.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 340.0,
+    "organ_scale_cm": 9.5,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.306,
+      0.431,
+      0.243
+    ],
+    "color2": [
+      0.78,
+      0.66,
+      0.48
+    ],
+    "color_variance": 0.06,
+    "cab": 54.2,
+    "car": 8.4,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.494,
+    "roughness_wax": 0.374,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

@@ -10,9 +10,16 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 HEADERS = {"User-Agent": "VivariumMk2AssetFetcher/1.0"}
 ASSETS = [
     "rock_moss_set_01",
+    "rock_moss_set_02",
     "sand_rocks_small_01",
+    "coast_rocks_01",
+    "namaqualand_boulder_02",
     "bark_debris_01",
     "root_cluster_01",
+    "root_cluster_02",
+    "dead_quiver_branch_01",
+    "tree_stump_01",
+    "dry_branches_medium_01",
     "moss_01",
 ]
 
@@ -52,8 +59,8 @@ def main():
         credit_lines.append(f"- **{aid}**: https://polyhaven.com/a/{aid} (CC0)")
 
     existing = CREDITS_PATH.read_text(encoding="utf-8") if CREDITS_PATH.exists() else ""
-    if "## CC0 3D Photogrammetry Models" not in existing:
-        CREDITS_PATH.write_text(existing.rstrip() + "\n" + "\n".join(credit_lines) + "\n", encoding="utf-8")
+    base = existing.split("## CC0 3D Photogrammetry Models")[0].rstrip()
+    CREDITS_PATH.write_text(base + "\n" + "\n".join(credit_lines) + "\n", encoding="utf-8")
     print("All Poly Haven CC0 3D models fetched.")
 
 

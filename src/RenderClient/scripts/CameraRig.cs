@@ -66,7 +66,7 @@ public partial class CameraRig : Node3D
     {
         if (@event is InputEventMouseButton mb)
         {
-            if (mb.ButtonIndex == MouseButton.Left || mb.ButtonIndex == MouseButton.Right)
+            if (mb.ButtonIndex == MouseButton.Right || mb.ButtonIndex == MouseButton.Middle)
                 _dragging = mb.Pressed;
             else if (mb.ButtonIndex == MouseButton.WheelUp && mb.Pressed)
                 _desiredDistance = Mathf.Clamp(_desiredDistance * 0.9f, 0.18f, 1.6f);

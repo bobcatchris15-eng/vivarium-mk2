@@ -1,0 +1,84 @@
+{
+  "species_id": "bogfringe",
+  "display_name": "Bogfringe",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Trifoliate rafts with fringed white flowers.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.35,
+      0.95
+    ],
+    "moisture_range": [
+      0.94,
+      1.0
+    ],
+    "hard_min_moisture": 0.92,
+    "max_water_depth_cm": 24.0,
+    "min_suitability": 0.16,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "water",
+      "soil"
+    ],
+    "refuse_substrates": [
+      "rock",
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "aquatic_vascular",
+    "max_rate_mm_per_day": 5.4,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 0.7,
+    "light_compensation_point": 0.38,
+    "crowding_limit": 2.4,
+    "spread_interval_days": 7.0,
+    "spread_radius_cm": 5.4,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "aquatic_submerged_ribbon",
+    "archetype_mesh": "organs/aquatic_submerged_ribbon.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 220.0,
+    "organ_scale_cm": 1.54,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.31,
+      0.48,
+      0.29
+    ],
+    "color2": [
+      0.94,
+      0.94,
+      0.91
+    ],
+    "color_variance": 0.05,
+    "cab": 52.9,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.2,
+    "roughness_front": 0.553,
+    "roughness_wax": 0.433,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

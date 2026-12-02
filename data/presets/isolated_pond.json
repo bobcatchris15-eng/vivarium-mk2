@@ -1,0 +1,287 @@
+{
+  "preset_id": "isolated_pond",
+  "name": "Sunken Caldera",
+  "seed": 20485,
+  "world_diameter_m": 7.0,
+  "enclosure_shape": "hex",
+  "base_height_cm": 8.6,
+  "relief_cm": 1.56,
+  "slope_x": 0.003,
+  "slope_z": -0.09,
+  "rock_exposure": 0.1,
+  "water_level_cm": 4.4,
+  "mist_frequency": 0.4,
+  "temperature_base_c": 20.0,
+  "features": [
+    {
+      "type": "hill",
+      "x_cm": 12.6,
+      "z_cm": 38.1,
+      "radius_cm": 16.5,
+      "amount_cm": 0.93,
+      "bed_height_cm": null,
+      "outline": "round",
+      "sharp": false
+    },
+    {
+      "type": "hill",
+      "x_cm": 47.4,
+      "z_cm": 36.0,
+      "radius_cm": 15.9,
+      "amount_cm": 0.86,
+      "bed_height_cm": null,
+      "outline": "round",
+      "sharp": false
+    },
+    {
+      "type": "hill",
+      "x_cm": 33.0,
+      "z_cm": 51.3,
+      "radius_cm": 13.5,
+      "amount_cm": 0.62,
+      "bed_height_cm": null,
+      "outline": "round",
+      "sharp": false
+    },
+    {
+      "type": "basin",
+      "x_cm": 33.9,
+      "z_cm": 39.0,
+      "radius_cm": 11.4,
+      "amount_cm": 0.72,
+      "bed_height_cm": 4.09,
+      "outline": "round",
+      "sharp": false
+    },
+    {
+      "type": "basin",
+      "x_cm": 26.57,
+      "z_cm": 22.29,
+      "radius_cm": 4.71,
+      "amount_cm": 0.0,
+      "bed_height_cm": 7.21,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "basin",
+      "x_cm": 30.43,
+      "z_cm": 30.43,
+      "radius_cm": 4.71,
+      "amount_cm": 0.0,
+      "bed_height_cm": 5.96,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 23.1,
+      "z_cm": 11.7,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.61,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 23.68,
+      "z_cm": 12.96,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.59,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 24.58,
+      "z_cm": 14.1,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.51,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 25.37,
+      "z_cm": 15.28,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.47,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 25.63,
+      "z_cm": 16.66,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.46,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 25.23,
+      "z_cm": 18.35,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.32,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 24.38,
+      "z_cm": 20.24,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.24,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 23.66,
+      "z_cm": 22.03,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.22,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 23.66,
+      "z_cm": 23.44,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.21,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 24.91,
+      "z_cm": 24.6,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.19,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 27.11,
+      "z_cm": 25.24,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.18,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 29.64,
+      "z_cm": 25.78,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 7.16,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 31.71,
+      "z_cm": 26.59,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 5.99,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 32.79,
+      "z_cm": 27.83,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 5.98,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 32.78,
+      "z_cm": 29.49,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 5.96,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 32.06,
+      "z_cm": 31.43,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 5.41,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 31.25,
+      "z_cm": 33.41,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 4.61,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 30.94,
+      "z_cm": 35.19,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 4.04,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 31.26,
+      "z_cm": 36.31,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 3.95,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 32.18,
+      "z_cm": 37.2,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 3.92,
+      "outline": "round",
+      "sharp": true
+    },
+    {
+      "type": "channel",
+      "x_cm": 33.23,
+      "z_cm": 38.03,
+      "radius_cm": 6.86,
+      "amount_cm": 0.99,
+      "bed_height_cm": 3.9,
+      "outline": "round",
+      "sharp": true
+    }
+  ]
+}

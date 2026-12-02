@@ -86,10 +86,11 @@ void fragment() {
         vec3 lichen_c = vec3(0.28, 0.33, 0.22);
         col = mix(col, lichen_c, lichen_cov * 0.72);
 
-        // Delicate glistening Physarum plasmodial veins
+        // Delicate glistening Physarum plasmodial veins (gated on moisture so arid soil stays dry)
         float slime = texture(physarum_tex, sim_uv).r;
         float fine_vein = 0.75 + 0.25 * sin(sim_uv.x * 180.0 + sin(sim_uv.y * 140.0) * 2.5);
-        float slime_mask = smoothstep(0.22, 0.62, slime * fine_vein);
+        float slime_wet_gate = smoothstep(0.45, 0.72, moisture);
+        float slime_mask = smoothstep(0.24, 0.65, slime * fine_vein) * slime_wet_gate;
         float pulse = 0.86 + 0.14 * sin(TIME * 2.2 + sim_uv.x * 22.0 + sim_uv.y * 16.0);
         vec3 slime_col = vec3(0.52, 0.30, 0.04) * pulse;
         col = mix(col, slime_col, slime_mask * 0.58);

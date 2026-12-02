@@ -1,0 +1,83 @@
+{
+  "species_id": "swanfrond",
+  "display_name": "Swanfrond",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "plant_terrestrial",
+  "role": "Soft bipinnate shuttlecock of rich moist shade.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.14,
+      0.7
+    ],
+    "moisture_range": [
+      0.5,
+      0.94
+    ],
+    "hard_min_moisture": 0.35,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.2,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "wood"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 3.96,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 2.09,
+    "light_compensation_point": 0.168,
+    "crowding_limit": 1.8,
+    "spread_interval_days": 8.0,
+    "spread_radius_cm": 10.8,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "frond_bipinnate_fern",
+    "archetype_mesh": "organs/frond_bipinnate_fern.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 240.0,
+    "organ_scale_cm": 6.05,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.306,
+      0.478,
+      0.227
+    ],
+    "color2": [
+      0.561,
+      0.69,
+      0.478
+    ],
+    "color_variance": 0.07,
+    "cab": 53.0,
+    "car": 8.4,
+    "thickness_lamina_mm": 0.14,
+    "roughness_front": 0.553,
+    "roughness_wax": 0.433,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

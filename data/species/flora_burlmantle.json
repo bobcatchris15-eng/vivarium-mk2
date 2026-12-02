@@ -1,0 +1,82 @@
+{
+  "species_id": "burlmantle",
+  "display_name": "Burlmantle",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "plant_terrestrial",
+  "role": "Huge felted leaves and hooked seed-burs.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.35,
+      0.95
+    ],
+    "moisture_range": [
+      0.25,
+      0.85
+    ],
+    "hard_min_moisture": 0.4,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.2,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 1.44,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 3.2,
+    "light_compensation_point": 0.38,
+    "crowding_limit": 3.0,
+    "spread_interval_days": 10.0,
+    "spread_radius_cm": 14.4,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "canopy_broadleaf_simple",
+    "archetype_mesh": "organs/canopy_broadleaf_simple.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 450.0,
+    "organ_scale_cm": 9.5,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.35,
+      0.43,
+      0.32
+    ],
+    "color2": [
+      0.48,
+      0.35,
+      0.54
+    ],
+    "color_variance": 0.05,
+    "cab": 54.3,
+    "car": 8.8,
+    "thickness_lamina_mm": 0.2,
+    "roughness_front": 0.684,
+    "roughness_wax": 0.55,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

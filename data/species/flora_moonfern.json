@@ -1,0 +1,84 @@
+{
+  "species_id": "moonfern",
+  "display_name": "Moonfern",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "plant_terrestrial",
+  "role": "Bioluminescent fern for humid, shaded woodland.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.1,
+      0.6
+    ],
+    "moisture_range": [
+      0.52,
+      0.92
+    ],
+    "hard_min_moisture": 0.3,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.2,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "wood",
+      "rock"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 3.96,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.75,
+    "light_compensation_point": 0.125,
+    "crowding_limit": 1.8,
+    "spread_interval_days": 8.0,
+    "spread_radius_cm": 10.8,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "frond_bipinnate_fern",
+    "archetype_mesh": "organs/frond_bipinnate_fern.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 240.0,
+    "organ_scale_cm": 5.06,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.19,
+      0.34,
+      0.39
+    ],
+    "color2": [
+      0.46,
+      0.67,
+      0.72
+    ],
+    "color_variance": 0.07,
+    "cab": 56.7,
+    "car": 7.5,
+    "thickness_lamina_mm": 0.14,
+    "roughness_front": 0.553,
+    "roughness_wax": 0.433,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

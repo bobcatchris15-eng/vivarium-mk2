@@ -1,0 +1,85 @@
+{
+  "species_id": "fencomb",
+  "display_name": "Fencomb",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Feathery whorled milfoil forming dense submerged thickets in quiet deep water.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.3,
+      0.9
+    ],
+    "moisture_range": [
+      0.95,
+      1.0
+    ],
+    "hard_min_moisture": 0.9,
+    "max_water_depth_cm": 44.0,
+    "min_suitability": 0.16,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel",
+      "water"
+    ],
+    "refuse_substrates": [
+      "rock",
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "aquatic_vascular",
+    "max_rate_mm_per_day": 6.84,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.33,
+    "crowding_limit": 2.8,
+    "spread_interval_days": 4.0,
+    "spread_radius_cm": 4.8,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "aquatic_submerged_ribbon",
+    "archetype_mesh": "organs/aquatic_submerged_ribbon.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 120.0,
+    "organ_scale_cm": 4.62,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.22,
+      0.48,
+      0.25
+    ],
+    "color2": [
+      0.55,
+      0.295,
+      0.2
+    ],
+    "color_variance": 0.06,
+    "cab": 52.9,
+    "car": 7.8,
+    "thickness_lamina_mm": 0.2,
+    "roughness_front": 0.486,
+    "roughness_wax": 0.366,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

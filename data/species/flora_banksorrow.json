@@ -1,0 +1,81 @@
+{
+  "species_id": "banksorrow",
+  "display_name": "Banksorrow",
+  "archetype": "plant",
+  "placement_group": "woody",
+  "guild": "plant_woody",
+  "role": "Leaning silky-leaved tree of stream banks.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.47,
+      1.03
+    ],
+    "moisture_range": [
+      0.6,
+      1.0
+    ],
+    "hard_min_moisture": 0.45,
+    "max_water_depth_cm": 2.0,
+    "min_suitability": 0.18,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "water"
+    ],
+    "refuse_substrates": []
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 1.2,
+    "pipe_exponent": 2.25,
+    "lignification_days": 14.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.62,
+    "branch_probability": 0.44,
+    "internode_length_cm": 3.2,
+    "light_compensation_point": 0.498,
+    "crowding_limit": 1.5,
+    "spread_interval_days": 35.0,
+    "spread_radius_cm": 16.8,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "canopy_broadleaf_simple",
+    "archetype_mesh": "organs/canopy_broadleaf_simple.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 1800.0,
+    "organ_scale_cm": 9.5,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.369,
+      0.541,
+      0.353
+    ],
+    "color2": [
+      0.659,
+      0.784,
+      0.604
+    ],
+    "color_variance": 0.07,
+    "cab": 45.0,
+    "car": 9.0,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.45,
+    "roughness_wax": 0.25,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

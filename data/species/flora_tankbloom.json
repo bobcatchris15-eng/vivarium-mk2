@@ -1,0 +1,84 @@
+{
+  "species_id": "tankbloom",
+  "display_name": "Tankbloom",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "plant_terrestrial",
+  "role": "Tank-forming rosette of humid, bright ground.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.48,
+      1.0
+    ],
+    "moisture_range": [
+      0.44,
+      0.92
+    ],
+    "hard_min_moisture": 0.28,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.2,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel",
+      "rock"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 3.24,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 2.2,
+    "light_compensation_point": 0.506,
+    "crowding_limit": 2.2,
+    "spread_interval_days": 13.0,
+    "spread_radius_cm": 5.28,
+    "propagules_per_spread": 3
+  },
+  "organs": {
+    "archetype_id": "forb_bell_inflorescence",
+    "archetype_mesh": "organs/forb_bell_inflorescence.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 320.0,
+    "organ_scale_cm": 6.38,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.19,
+      0.35,
+      0.22
+    ],
+    "color2": [
+      0.52,
+      0.68,
+      0.42
+    ],
+    "color_variance": 0.06,
+    "cab": 38.0,
+    "car": 9.0,
+    "thickness_lamina_mm": 2.5,
+    "roughness_front": 0.26,
+    "roughness_wax": 0.16,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

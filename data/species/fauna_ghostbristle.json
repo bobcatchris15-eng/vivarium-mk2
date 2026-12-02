@@ -1,0 +1,30 @@
+{
+  "species_id": "ghostbristle",
+  "display_name": "Ghostbristle",
+  "medium": "terrestrial",
+  "utility_class": "terrestrial_grazer_detritivore",
+  "archetype_mesh": "fauna/fauna_shredder.glb",
+  "mesh_id": "fauna_shredder",
+  "color": [
+    0.32,
+    0.28,
+    0.22
+  ],
+  "body_scale_cm": 1.49,
+  "speed_cm_per_sec": 3.5,
+  "preferred_moisture": [
+    0.4,
+    0.92
+  ],
+  "preferred_par": [
+    0.0,
+    0.85
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.3,
+  "litter_shred_rate_per_day": 0.45,
+  "n_release_efficiency": 0.78,
+  "aeration_boost": 0.03,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 2
+}

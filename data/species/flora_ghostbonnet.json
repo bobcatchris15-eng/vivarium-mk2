@@ -1,0 +1,85 @@
+{
+  "species_id": "ghostbonnet",
+  "display_name": "Ghostbonnet",
+  "archetype": "fungus",
+  "placement_group": "decomposer",
+  "guild": "fungus_decomposer",
+  "role": "Bioluminescent detritus-feeding fungus of damp, shaded litter.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.0,
+      1.2
+    ],
+    "moisture_range": [
+      0.55,
+      0.95
+    ],
+    "hard_min_moisture": 0.35,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.25,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "wood",
+      "gravel"
+    ],
+    "refuse_substrates": [
+      "water",
+      "rock"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "modular_stalk",
+    "max_rate_mm_per_day": 14.4,
+    "pipe_exponent": 2.05,
+    "lignification_days": 0.0,
+    "phototropism_weight": 0.25,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.12,
+    "internode_length_cm": 0.7,
+    "light_compensation_point": 0.02,
+    "crowding_limit": 2.0,
+    "spread_interval_days": 3.0,
+    "spread_radius_cm": 8.4,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "fungus_cap_parasol",
+    "archetype_mesh": "organs/fungus_cap_parasol.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 9.0,
+    "organ_scale_cm": 1.4,
+    "litter_n_ratio": 0.08,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.34,
+      0.39,
+      0.48
+    ],
+    "color2": [
+      0.67,
+      0.74,
+      0.82
+    ],
+    "color_variance": 0.08,
+    "cab": 45.0,
+    "car": 9.0,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.45,
+    "roughness_wax": 0.25,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

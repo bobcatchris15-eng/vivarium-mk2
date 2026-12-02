@@ -1,0 +1,84 @@
+{
+  "species_id": "mirepocket",
+  "display_name": "Mirepocket",
+  "archetype": "plant",
+  "placement_group": "waterside_aquatic",
+  "guild": "plant_waterside_aquatic",
+  "role": "Carnivorous floater with pocketed stems.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.4,
+      1.0
+    ],
+    "moisture_range": [
+      0.94,
+      1.0
+    ],
+    "hard_min_moisture": 0.95,
+    "max_water_depth_cm": 36.0,
+    "min_suitability": 0.18,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "water",
+      "soil"
+    ],
+    "refuse_substrates": [
+      "rock",
+      "wood"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "aquatic_vascular",
+    "max_rate_mm_per_day": 6.12,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.14,
+    "light_compensation_point": 0.43,
+    "crowding_limit": 3.0,
+    "spread_interval_days": 6.0,
+    "spread_radius_cm": 4.32,
+    "propagules_per_spread": 3
+  },
+  "organs": {
+    "archetype_id": "aquatic_submerged_ribbon",
+    "archetype_mesh": "organs/aquatic_submerged_ribbon.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 3.3,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.29,
+      0.48,
+      0.24
+    ],
+    "color2": [
+      0.94,
+      0.86,
+      0.298
+    ],
+    "color_variance": 0.06,
+    "cab": 52.9,
+    "car": 8.3,
+    "thickness_lamina_mm": 0.2,
+    "roughness_front": 0.46,
+    "roughness_wax": 0.34,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "species_id": "trumpetbind",
+  "display_name": "Trumpetbind",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "plant_terrestrial",
+  "role": "Wood-edge twiner with tubular flowers.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.25,
+      0.85
+    ],
+    "moisture_range": [
+      0.27,
+      0.83
+    ],
+    "hard_min_moisture": 0.1,
+    "max_water_depth_cm": 0.72,
+    "min_suitability": 0.18,
+    "temp_c_range": [
+      10.0,
+      30.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "wood"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 5.58,
+    "pipe_exponent": 2.05,
+    "lignification_days": 4.0,
+    "phototropism_weight": 0.65,
+    "thigmotropism_weight": 0.25,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.78,
+    "branch_probability": 0.28,
+    "internode_length_cm": 1.14,
+    "light_compensation_point": 0.28,
+    "crowding_limit": 4.0,
+    "spread_interval_days": 5.0,
+    "spread_radius_cm": 7.2,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "forb_bell_inflorescence",
+    "archetype_mesh": "organs/forb_bell_inflorescence.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 320.0,
+    "organ_scale_cm": 3.3,
+    "litter_n_ratio": 0.05,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.31,
+      0.48,
+      0.29
+    ],
+    "color2": [
+      0.94,
+      0.88,
+      0.82
+    ],
+    "color_variance": 0.07,
+    "cab": 45.0,
+    "car": 9.0,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.45,
+    "roughness_wax": 0.25,
+    "clearcoat": 0.35,
+    "trichome": 0.15
+  }
+}
