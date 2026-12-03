@@ -2,7 +2,7 @@
 
 **Scale:** 8.0 m seed-generated floating hexagonal island anchored by 1 of 7 randomly selected, non-plantable Overstory Pilot Trees (`4–7 m+` canopy), with flowing `5–10 cm` creek channels, standing water basins/hollows, rotting deadwood, and overlapping light/moisture gradients.
 
-**Counts:** 7 Pilot Trees + 39 Plantable Flora (Strata 2–6) + 7 Utility Fauna = **53 Species** (Zero Guardian animals).
+**Counts:** 7 Pilot Trees + 38 Plantable Flora (Strata 2–6) + 7 Utility Fauna = **52 Species** (Zero Guardian animals).
 
 ---
 
@@ -62,7 +62,6 @@
 - `turgor_bladder_lichen` (Wave 2)
 - `beard_skein_epiphyte` (Wave 2)
 - `tank_cradle_rosette` (Wave 3)
-- `pulsing_mycelial_vein_slime` (Wave 1)
 - `glass_bead_mist_lichen` (Wave 3)
 - `rust_comb_bark_moss` (Wave 3)
 - `siphon_bulb_air_vine` (Wave 3)

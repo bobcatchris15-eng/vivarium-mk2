@@ -265,8 +265,7 @@ public sealed class VivariumSimulation
             "wire_stitch_runner",
             "ribbon_vein_current_weed",
             "coin_pelt_floating_mat",
-            "calcifying_drip_moss",
-            "pulsing_mycelial_vein_slime"
+            "calcifying_drip_moss"
         ];
         int seeded = 0;
         foreach (string wId in wave1Ids)
@@ -704,7 +703,6 @@ public sealed class VivariumSimulation
         var mossDef = Species.GetFlora("calcifying_drip_moss");
         var lichenDef = Species.GetFlora("turgor_bladder_lichen");
         Colonies.Step(dtDays, mossDef, lichenDef, Microclimate, Hydrology, _rng);
-        Physarum.Step(dtDays, Substrate, Hydrology.CapillaryMoisture, _rng);
         Substrate.StepDecomposition(dtDays, Hydrology.CapillaryMoisture);
         Fauna.Step(dtDays, dtRealSec, Microclimate, Hydrology, Substrate, VascularPlants, Colonies, Propagules, _rng);
 

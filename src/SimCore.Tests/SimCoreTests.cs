@@ -33,7 +33,7 @@ public class SimCoreTests
         var presets = PresetRegistry.LoadFromDirectory(FindDataDir("presets"));
 
         Assert.Equal(19, presets.All.Count);
-        Assert.Equal(39, species.FloraList.Count);
+        Assert.Equal(38, species.FloraList.Count);
         Assert.Equal(7, species.FaunaList.Count);
 
         foreach (var fa in species.FaunaList)

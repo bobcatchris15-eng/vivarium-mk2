@@ -149,7 +149,7 @@ public partial class Windows : Control
 
     private void BuildCatalog()
     {
-        var (_, body) = Add("Catalog", "Species catalog (39 flora · 7 fauna)", new Vector2(680, 580));
+        var (_, body) = Add("Catalog", "Species catalog (38 flora · 7 fauna)", new Vector2(680, 580));
         body.AddChild(UiKit.Label("Choose any species to introduce onto the island. Hover terrain after selecting to check habitat suitability.", 13, UiKit.Muted, wrap: true));
 
         _catalogSearch = new LineEdit

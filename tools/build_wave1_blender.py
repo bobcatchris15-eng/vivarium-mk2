@@ -546,7 +546,6 @@ if __name__ == "__main__":
         build_cleft_ear_herb(st)
         build_wire_stitch_runner(st)
         build_calcifying_drip_moss(st)
-        build_pulsing_mycelial_slime(st)
         build_ribbon_vein_current_weed(st)
         build_coin_pelt_floating_mat(st)
     build_wave1_fauna()

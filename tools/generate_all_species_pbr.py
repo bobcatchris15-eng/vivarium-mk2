@@ -247,7 +247,6 @@ def main() -> None:
         ("chalk_plate_shelf_cluster", rock_alb, (0.84, 0.82, 0.75), (0.48, 0.52, 0.40), "rings", 0.72, 0.28),
         ("pebble_toe_succulent", rock_alb, (0.46, 0.52, 0.38), (0.68, 0.42, 0.34), "cells", 0.42, 0.56),
         ("turgor_bladder_lichen", moss_alb, (0.48, 0.58, 0.44), (0.72, 0.76, 0.62), "cells", 0.46, 0.58),
-        ("pulsing_mycelial_vein_slime", humus_alb, (0.78, 0.64, 0.22), (0.94, 0.80, 0.26), "veins", 0.24, 0.68),
         ("glass_bead_mist_lichen", moss_alb, (0.54, 0.64, 0.56), (0.82, 0.90, 0.88), "cells", 0.28, 0.72),
         ("rust_comb_bark_moss", moss_alb, (0.56, 0.32, 0.16), (0.32, 0.44, 0.22), "combs", 0.74, 0.34),
     ]

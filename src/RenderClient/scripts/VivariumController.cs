@@ -1561,7 +1561,7 @@ public partial class VivariumController : Node3D
         mat.SetShaderParameter("is_aquatic", speciesId is
             "ribbon_vein_current_weed" or "coin_pelt_floating_mat" or "pebble_clasp_river_pod" or
             "bubble_comb_creek_moss" or "lantern_bladder_wort" or "chimney_spore_bog_lotus" or "silt_curtain_horn_alga");
-        mat.SetShaderParameter("is_slime", speciesId == "pulsing_mycelial_vein_slime");
+        mat.SetShaderParameter("is_slime", false);
         mat.SetShaderParameter("stem_color", speciesId switch
         {
             "wire_stitch_runner" or "rust_comb_bark_moss" => new Color(0.42f, 0.22f, 0.12f),
