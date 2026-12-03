@@ -53,6 +53,22 @@ public struct FaunaSnap
     public float ColorB;
 }
 
+public struct PlantSnap
+{
+    public int PlantId;
+    public string SpeciesId;
+    public int SpeciesLutIndex;
+    public Vec3 RootPosCm;
+    public float YawRad;
+    public float Maturity;
+    public float SizeScale;
+    public float Turgor;
+    public float Chlorophyll;
+    public float Senescence;
+    public float PigmentShift;
+    public bool IsAquatic;
+}
+
 public struct LitterSnap
 {
     public int LitterId;
@@ -80,6 +96,9 @@ public sealed class SimSnapshot
 
     public LitterSnap[] Litter = new LitterSnap[512];
     public int LitterCount;
+
+    public PlantSnap[] Plants = new PlantSnap[256];
+    public int PlantCount;
 
     public float[] TerrainHeightCm = new float[ShallowHydrologySolver.Count];
     public float[] WaterDepthCm = new float[ShallowHydrologySolver.Count];
@@ -189,7 +208,7 @@ public sealed class VivariumSimulation
         LoadPreset(ActivePreset.PresetId, seed);
     }
 
-    public void LoadPreset(string presetId, ulong? newSeed = null)
+    public void LoadPreset(string presetId, ulong? newSeed = null, string? pilotTreeId = null)
     {
         var preset = Presets.TryGet(presetId) ?? ActivePreset;
         ActivePreset = preset;
@@ -210,7 +229,7 @@ public sealed class VivariumSimulation
         Physarum = new PhysarumField(900, _rng);
         Fauna = new UtilityFaunaSystem();
 
-        CreatePilotTree(null, effectiveSeed);
+        CreatePilotTree(pilotTreeId, effectiveSeed);
         SeedInitialEcosystem();
         TerrainDirty = true;
     }
@@ -286,14 +305,49 @@ public sealed class VivariumSimulation
         if (!Species.Flora.TryGetValue(speciesId, out var spec)) return false;
         if (spec.Morphogenesis.GrowthMode == "surface_colony")
         {
-            int x = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
-            int z = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
-            int idx = z * MicroclimateGrid.Nx + x;
-            if (spec.Archetype == "lichen") Colonies.LichenCoverage[idx] = MathF.Max(Colonies.LichenCoverage[idx], 0.45f);
-            else Colonies.MossCoverage[idx] = MathF.Max(Colonies.MossCoverage[idx], 0.45f);
+            int cx = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+            int cz = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+            bool isLichen = spec.Archetype == "lichen";
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                int z = cz + dz;
+                if (z < 0 || z >= MicroclimateGrid.Nz) continue;
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = cx + dx;
+                    if (x < 0 || x >= MicroclimateGrid.Nx) continue;
+                    int idx = z * MicroclimateGrid.Nx + x;
+                    if (!Microclimate.InHexMask[idx]) continue;
+                    float falloff = dx == 0 && dz == 0 ? 0.55f : 0.34f;
+                    if (isLichen) Colonies.LichenCoverage[idx] = MathF.Max(Colonies.LichenCoverage[idx], falloff);
+                    else Colonies.MossCoverage[idx] = MathF.Max(Colonies.MossCoverage[idx], falloff);
+                }
+            }
             return true;
         }
-        if (VascularPlants.Count >= 40) return false;
+        if (spec.Morphogenesis.GrowthMode == "physarum_network")
+        {
+            int px = System.Math.Clamp((int)(posCm.X / Microclimate.WidthCm * PhysarumField.Size), 0, PhysarumField.Size - 1);
+            int pz = System.Math.Clamp((int)(posCm.Z / Microclimate.DepthCm * PhysarumField.Size), 0, PhysarumField.Size - 1);
+            for (int dz = -3; dz <= 3; dz++)
+            {
+                int z = pz + dz;
+                if (z < 0 || z >= PhysarumField.Size) continue;
+                for (int dx = -3; dx <= 3; dx++)
+                {
+                    int x = px + dx;
+                    if (x < 0 || x >= PhysarumField.Size) continue;
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 > 10f) continue;
+                    float val = 0.85f * (1f - d2 / 11f);
+                    int pIdx = z * PhysarumField.Size + x;
+                    Physarum.TrailMap[pIdx] = MathF.Max(Physarum.TrailMap[pIdx], val);
+                }
+            }
+            Substrate.AddCoarseLitterAt(posCm, 0.25f);
+            return true;
+        }
+        if (VascularPlants.Count >= 80) return false;
         var clamped = new Vec3(System.Math.Clamp(posCm.X, 3f, 57f), Microclimate.SampleTerrainHeightCm(posCm.X, posCm.Z), System.Math.Clamp(posCm.Z, 3f, 57f));
         VascularPlants.Add(new FspmPlant(_nextPlantId++, spec, clamped, Vec3.Up, Genome.RandomInitial(_rng)));
         return true;
@@ -311,6 +365,257 @@ public sealed class VivariumSimulation
         }
         Fauna.SpawnAgent(spec, posCm, _rng);
         return true;
+    }
+
+    public string? PreviewFlora(string speciesId, Vec3 posCm, out float suitability)
+    {
+        suitability = 0f;
+        if (!Species.Flora.TryGetValue(speciesId, out var spec))
+            return "pick a plant species";
+        if (!Microclimate.Hex.ContainsSim(posCm.X, posCm.Z, 1.0f))
+            return "outside the island";
+
+        suitability = PropaguleBank.EvaluateSuitability(spec, posCm, Genome.Default(), Microclimate, Hydrology);
+
+        int x = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+        int z = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+        int fIdx = z * MicroclimateGrid.Nx + x;
+
+        string sub = Microclimate.GetSubstrateNameAt(posCm.X, posCm.Z);
+        if (spec.NicheEnvelope.RefuseSubstrates.Contains(sub))
+            return $"cannot grow on {sub}";
+
+        float waterDepth = Hydrology.WaterDepthCm[fIdx];
+        if (spec.Morphogenesis.GrowthMode == "aquatic_vascular" && waterDepth < 0.8f)
+            return "needs deeper water (>= 0.8 cm)";
+        if (spec.Morphogenesis.GrowthMode != "aquatic_vascular" && waterDepth > spec.NicheEnvelope.MaxWaterDepthCm + 0.25f)
+            return "too deep in water";
+
+        if (Hydrology.CapillaryMoisture[fIdx] < spec.NicheEnvelope.HardMinMoisture)
+            return "soil is too dry — try misting or pouring water";
+
+        bool isColony = spec.Morphogenesis.GrowthMode is "surface_colony" or "physarum_network";
+        if (!isColony && VascularPlants.Count >= 80)
+            return "plant capacity reached (80)";
+
+        if (!isColony && suitability < spec.NicheEnvelope.MinSuitability)
+            return $"unsuitable habitat ({suitability * 100f:0}%)";
+
+        return null;
+    }
+
+    public string? PreviewFauna(string speciesId, Vec3 posCm)
+    {
+        if (!Species.Fauna.TryGetValue(speciesId, out var spec))
+            return "pick an animal species";
+        if (!Microclimate.Hex.ContainsSim(posCm.X, posCm.Z, 1.0f))
+            return "outside the island";
+        if (Fauna.Agents.Count(a => a.Alive) >= 64)
+            return "fauna capacity reached (64)";
+        if (spec.UtilityClass == "aquatic_grazer_detritivore")
+        {
+            int x = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+            int z = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+            if (Hydrology.WaterDepthCm[z * MicroclimateGrid.Nx + x] < 0.8f)
+                return "aquatic species needs deeper water";
+        }
+        return null;
+    }
+
+    public bool RemoveFloraNear(Vec3 posCm, float radiusCm, out string removedName)
+    {
+        removedName = string.Empty;
+        float bestDistSq = radiusCm * radiusCm;
+        int bestIdx = -1;
+        for (int i = 0; i < VascularPlants.Count; i++)
+        {
+            var p = VascularPlants[i];
+            float dx = p.RootPosCm.X - posCm.X;
+            float dz = p.RootPosCm.Z - posCm.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestDistSq)
+            {
+                bestDistSq = d2;
+                bestIdx = i;
+            }
+            for (int n = 0; n < p.Internodes.Count; n++)
+            {
+                var node = p.Internodes[n];
+                if (!node.Alive) continue;
+                var tip = node.TipPosCm;
+                float ndx = tip.X - posCm.X;
+                float ndz = tip.Z - posCm.Z;
+                float nd2 = ndx * ndx + ndz * ndz;
+                if (nd2 < bestDistSq)
+                {
+                    bestDistSq = nd2;
+                    bestIdx = i;
+                }
+            }
+        }
+        if (bestIdx >= 0)
+        {
+            removedName = VascularPlants[bestIdx].Species.DisplayName;
+            VascularPlants.RemoveAt(bestIdx);
+            return true;
+        }
+
+        int cx = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+        int cz = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+        int cIdx = cz * MicroclimateGrid.Nx + cx;
+        if (Colonies.MossCoverage[cIdx] > 0.1f || Colonies.LichenCoverage[cIdx] > 0.1f)
+        {
+            float r2 = 2.5f * 2.5f;
+            for (int z = 0; z < MicroclimateGrid.Nz; z++)
+            {
+                float zc = (z + 0.5f) * Microclimate.CellZCm;
+                for (int x = 0; x < MicroclimateGrid.Nx; x++)
+                {
+                    float xc = (x + 0.5f) * Microclimate.CellXCm;
+                    if ((xc - posCm.X) * (xc - posCm.X) + (zc - posCm.Z) * (zc - posCm.Z) <= r2)
+                    {
+                        int idx = z * MicroclimateGrid.Nx + x;
+                        Colonies.MossCoverage[idx] = 0f;
+                        Colonies.LichenCoverage[idx] = 0f;
+                    }
+                }
+            }
+            removedName = "surface moss / lichen";
+            return true;
+        }
+        return false;
+    }
+
+    public void AddNutrients(float xCm, float zCm, float radiusCm, float amount = 0.28f)
+    {
+        float rSq = MathF.Max(1.0f, radiusCm * radiusCm);
+        for (int z = 0; z < MicroclimateGrid.Nz; z++)
+        {
+            float cz = (z + 0.5f) * Microclimate.CellZCm;
+            for (int x = 0; x < MicroclimateGrid.Nx; x++)
+            {
+                int idx = z * MicroclimateGrid.Nx + x;
+                if (!Microclimate.InHexMask[idx]) continue;
+                float cx = (x + 0.5f) * Microclimate.CellXCm;
+                float dSq = (cx - xCm) * (cx - xCm) + (cz - zCm) * (cz - zCm);
+                if (dSq > rSq) continue;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                Substrate.DissolvedNitrogen[idx] = System.Math.Clamp(Substrate.DissolvedNitrogen[idx] + amount * w, 0f, 3f);
+                Substrate.FaecalHumus[idx] = System.Math.Clamp(Substrate.FaecalHumus[idx] + amount * 0.5f * w, 0f, 5f);
+            }
+        }
+    }
+
+    public void PourWater(float xCm, float zCm, float radiusCm, float amountCm = 0.45f)
+    {
+        float rSq = MathF.Max(1.0f, radiusCm * radiusCm);
+        for (int z = 0; z < MicroclimateGrid.Nz; z++)
+        {
+            float cz = (z + 0.5f) * Microclimate.CellZCm;
+            for (int x = 0; x < MicroclimateGrid.Nx; x++)
+            {
+                int idx = z * MicroclimateGrid.Nx + x;
+                if (!Microclimate.InHexMask[idx]) continue;
+                float cx = (x + 0.5f) * Microclimate.CellXCm;
+                float dSq = (cx - xCm) * (cx - xCm) + (cz - zCm) * (cz - zCm);
+                if (dSq > rSq) continue;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                Hydrology.WaterDepthCm[idx] = System.Math.Clamp(Hydrology.WaterDepthCm[idx] + amountCm * w, 0f, 18f);
+                Hydrology.CapillaryMoisture[idx] = System.Math.Clamp(Hydrology.CapillaryMoisture[idx] + amountCm * 0.6f * w, 0f, 1f);
+            }
+        }
+    }
+
+    public bool DrainWater(float xCm, float zCm, float radiusCm, float amountCm = 0.55f)
+    {
+        bool drained = false;
+        float rSq = MathF.Max(1.0f, radiusCm * radiusCm);
+        for (int z = 0; z < MicroclimateGrid.Nz; z++)
+        {
+            float cz = (z + 0.5f) * Microclimate.CellZCm;
+            for (int x = 0; x < MicroclimateGrid.Nx; x++)
+            {
+                int idx = z * MicroclimateGrid.Nx + x;
+                if (!Microclimate.InHexMask[idx] || Hydrology.WaterDepthCm[idx] <= 0.001f) continue;
+                float cx = (x + 0.5f) * Microclimate.CellXCm;
+                float dSq = (cx - xCm) * (cx - xCm) + (cz - zCm) * (cz - zCm);
+                if (dSq > rSq) continue;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                Hydrology.WaterDepthCm[idx] = MathF.Max(0f, Hydrology.WaterDepthCm[idx] - amountCm * w);
+                drained = true;
+            }
+        }
+        return drained;
+    }
+
+    public int PokeAt(Vec3 posCm, float radiusCm = 6.0f)
+    {
+        int startled = 0;
+        float rSq = radiusCm * radiusCm;
+        for (int i = 0; i < Fauna.Agents.Count; i++)
+        {
+            var a = Fauna.Agents[i];
+            if (!a.Alive) continue;
+            float dx = a.PositionCm.X - posCm.X;
+            float dz = a.PositionCm.Z - posCm.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 > rSq) continue;
+            float dist = MathF.Sqrt(MathF.Max(0.01f, d2));
+            float nx = dx / dist;
+            float nz = dz / dist;
+            if (d2 < 0.01f) { nx = 1f; nz = 0f; }
+            var flee = Microclimate.Hex.ClampInsideSim(a.PositionCm.X + nx * 7.5f, a.PositionCm.Z + nz * 7.5f, 2.0f);
+            float y = a.Species.UtilityClass == "aquatic_grazer_detritivore"
+                ? a.PositionCm.Y
+                : Microclimate.SampleTerrainHeightCm(flee.X, flee.Y) + 0.25f;
+            a.TargetPosCm = new Vec3(flee.X, y, flee.Y);
+            var step = Microclimate.Hex.ClampInsideSim(a.PositionCm.X + nx * 1.4f, a.PositionCm.Z + nz * 1.4f, 1.8f);
+            a.PositionCm = new Vec3(step.X, a.Species.UtilityClass == "aquatic_grazer_detritivore" ? a.PositionCm.Y : Microclimate.SampleTerrainHeightCm(step.X, step.Y) + 0.25f, step.Y);
+            a.StateTimerDays = 0f;
+            startled++;
+        }
+        return startled;
+    }
+
+    public FspmPlant? FindNearestPlant(Vec3 posCm, float maxDistCm = 3.2f)
+    {
+        FspmPlant? best = null;
+        float bestSq = maxDistCm * maxDistCm;
+        for (int i = 0; i < VascularPlants.Count; i++)
+        {
+            var p = VascularPlants[i];
+            float dx = p.RootPosCm.X - posCm.X;
+            float dz = p.RootPosCm.Z - posCm.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestSq) { bestSq = d2; best = p; }
+            for (int n = 0; n < p.Internodes.Count; n++)
+            {
+                var node = p.Internodes[n];
+                if (!node.Alive) continue;
+                var tip = node.TipPosCm;
+                float ndx = tip.X - posCm.X;
+                float ndz = tip.Z - posCm.Z;
+                float nd2 = ndx * ndx + ndz * ndz;
+                if (nd2 < bestSq) { bestSq = nd2; best = p; }
+            }
+        }
+        return best;
+    }
+
+    public FaunaAgent? FindNearestFauna(Vec3 posCm, float maxDistCm = 3.0f)
+    {
+        FaunaAgent? best = null;
+        float bestSq = maxDistCm * maxDistCm;
+        for (int i = 0; i < Fauna.Agents.Count; i++)
+        {
+            var a = Fauna.Agents[i];
+            if (!a.Alive) continue;
+            float dx = a.PositionCm.X - posCm.X;
+            float dz = a.PositionCm.Z - posCm.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestSq) { bestSq = d2; best = a; }
+        }
+        return best;
     }
 
     public void SculptTerrain(float xCm, float zCm, float radiusCm, float deltaCm, int mode)
@@ -389,12 +694,46 @@ public sealed class VivariumSimulation
 
         int iCount = 0;
         int oCount = 0;
+        int pCount = 0;
         for (int p = 0; p < VascularPlants.Count; p++)
         {
             var plant = VascularPlants[p];
             int archIdx = plant.Species.OrganFamilyIndex;
             int lutIdx = plant.Species.LutIndex;
             bool isAquatic = plant.Species.Morphogenesis.GrowthMode == "aquatic_vascular";
+
+            float sumMat = 0f, sumTur = 0f, sumChl = 0f, sumSen = 0f;
+            int attachedCount = 0;
+            for (int o = 0; o < plant.Organs.Count; o++)
+            {
+                var org = plant.Organs[o];
+                if (!org.Attached) continue;
+                sumMat += org.Maturity;
+                sumTur += org.Turgor;
+                sumChl += org.Chlorophyll;
+                sumSen += org.Senescence;
+                attachedCount++;
+            }
+            if (pCount < snap.Plants.Length)
+            {
+                float meanMat = attachedCount > 0 ? sumMat / attachedCount : 0.45f;
+                float dev = System.Math.Clamp(0.20f + (plant.Internodes.Count / 18f) * 0.55f + meanMat * 0.25f, 0.20f, 1.0f);
+                snap.Plants[pCount++] = new PlantSnap
+                {
+                    PlantId = plant.PlantId,
+                    SpeciesId = plant.Species.SpeciesId,
+                    SpeciesLutIndex = lutIdx,
+                    RootPosCm = plant.RootPosCm,
+                    YawRad = (plant.PlantId * 2.399963f) % (MathF.PI * 2f),
+                    Maturity = dev,
+                    SizeScale = System.Math.Clamp(plant.Genome.ScaleFactor, 0.72f, 1.32f),
+                    Turgor = attachedCount > 0 ? sumTur / attachedCount : 0.95f,
+                    Chlorophyll = attachedCount > 0 ? sumChl / attachedCount : 0.85f,
+                    Senescence = attachedCount > 0 ? sumSen / attachedCount : 0f,
+                    PigmentShift = plant.Genome.PigmentShift,
+                    IsAquatic = isAquatic
+                };
+            }
 
             for (int n = 0; n < plant.Internodes.Count && iCount < snap.Internodes.Length; n++)
             {
@@ -481,6 +820,7 @@ public sealed class VivariumSimulation
 
         snap.InternodeCount = iCount;
         snap.OrganCount = oCount;
+        snap.PlantCount = pCount;
 
         int fCount = 0;
         for (int f = 0; f < Fauna.Agents.Count && fCount < snap.Fauna.Length; f++)

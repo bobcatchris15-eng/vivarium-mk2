@@ -1,13 +1,19 @@
+using System;
 using Godot;
 
 namespace VivariumMk2.RenderClient;
 
 /// <summary>
-/// Smooth orbit/zoom camera rig framed for the 8.0 m Floating Hexagonal Island & Pilot Tree (1-4 presets).
+/// Smooth orbit/zoom camera rig framed for the 8.0 m Floating Hexagonal Island & Pilot Tree.
+/// Splits RMB into quick tap (opens radial tool wheel) vs drag (orbit), and supports F5-F8 / Home presets
+/// plus target focus orbiting.
 /// </summary>
 public partial class CameraRig : Node3D
 {
     public Camera3D Camera { get; private set; } = null!;
+
+    public event Action<Vector2>? RightClicked;
+    public bool KeyboardBlocked { get; set; }
 
     private Vector3 _targetFocus = new(0f, 2.35f, 0f);
     private Vector3 _desiredFocus = new(0f, 2.35f, 0f);
@@ -17,8 +23,17 @@ public partial class CameraRig : Node3D
     private float _desiredPitch = 0.24f;
     private float _distance = 15.8f;
     private float _desiredDistance = 15.8f;
+
     private bool _dragging;
+    private bool _rmbDown;
+    private Vector2 _rmbPressPos;
+    private float _rmbDrag;
+    private ulong _rmbPressMs;
+
+    private Func<Vector3>? _focusProvider;
     private Vector3 _pilotAnchorM = new(4f, 1.2f, 0f);
+
+    public bool IsFocused => _focusProvider != null;
 
     public void SetPilotTreeCorner(Vector3 anchorM) => _pilotAnchorM = anchorM;
 
@@ -28,8 +43,20 @@ public partial class CameraRig : Node3D
         ApplyTransformImmediate();
     }
 
+    public void FocusOn(Func<Vector3> targetProvider, float distance = 2.6f)
+    {
+        _focusProvider = targetProvider;
+        _desiredDistance = Mathf.Clamp(distance, 1.4f, 18.0f);
+    }
+
+    public void ClearFocus()
+    {
+        _focusProvider = null;
+    }
+
     public void SetPreset(int presetIndex)
     {
+        ClearFocus();
         switch (presetIndex)
         {
             case 1: // Full 8.0m Floating Hexagonal Island & Corner Pilot Tree Overview
@@ -39,10 +66,10 @@ public partial class CameraRig : Node3D
                 _desiredDistance = 15.8f;
                 break;
             case 2: // Creek, Moss & Understory Flora Macro
-                _desiredFocus = new Vector3(0.2f, 1.35f, 0.2f);
-                _desiredYaw = 0.45f;
-                _desiredPitch = 0.42f;
-                _desiredDistance = 4.6f;
+                _desiredFocus = new Vector3(-0.3f, 1.35f, -0.2f);
+                _desiredYaw = -0.65f;
+                _desiredPitch = 0.36f;
+                _desiredDistance = 4.4f;
                 break;
             case 3: // Corner Pilot Tree Trunk, Buttress Roots & Canopy Hero Close-Up
             {
@@ -72,29 +99,66 @@ public partial class CameraRig : Node3D
     {
         if (@event is InputEventMouseButton mb)
         {
-            if (mb.ButtonIndex == MouseButton.Right || mb.ButtonIndex == MouseButton.Middle)
+            if (mb.ButtonIndex == MouseButton.Right)
+            {
+                if (mb.Pressed)
+                {
+                    _rmbDown = true;
+                    _rmbDrag = 0f;
+                    _rmbPressPos = mb.Position;
+                    _rmbPressMs = Time.GetTicksMsec();
+                }
+                else
+                {
+                    bool tap = _rmbDown && !_dragging && (Time.GetTicksMsec() - _rmbPressMs < 450);
+                    _rmbDown = false;
+                    _dragging = false;
+                    if (tap) RightClicked?.Invoke(_rmbPressPos);
+                }
+            }
+            else if (mb.ButtonIndex == MouseButton.Middle)
+            {
                 _dragging = mb.Pressed;
-            else if (mb.ButtonIndex == MouseButton.WheelUp && mb.Pressed)
-                _desiredDistance = Mathf.Clamp(_desiredDistance * 0.9f, 2.2f, 24.0f);
-            else if (mb.ButtonIndex == MouseButton.WheelDown && mb.Pressed)
-                _desiredDistance = Mathf.Clamp(_desiredDistance * 1.11f, 2.2f, 24.0f);
+            }
+            else if ((mb.ButtonIndex == MouseButton.WheelUp || mb.ButtonIndex == MouseButton.WheelDown) && mb.Pressed)
+            {
+                if (mb.CtrlPressed || mb.ShiftPressed) return; // tool sizing uses modified wheel
+                float factor = mb.ButtonIndex == MouseButton.WheelUp ? 0.9f : 1.11f;
+                _desiredDistance = Mathf.Clamp(_desiredDistance * factor, 1.4f, 24.0f);
+            }
         }
-        else if (@event is InputEventMouseMotion mm && _dragging)
+        else if (@event is InputEventMouseMotion mm)
         {
-            _desiredYaw -= mm.Relative.X * 0.006f;
-            _desiredPitch = Mathf.Clamp(_desiredPitch + mm.Relative.Y * 0.006f, -0.25f, 1.35f);
+            if (_rmbDown && !_dragging)
+            {
+                _rmbDrag += mm.Relative.Length();
+                if (_rmbDrag > 6f) _dragging = true;
+            }
+            if (_dragging)
+            {
+                _desiredYaw -= mm.Relative.X * 0.006f;
+                _desiredPitch = Mathf.Clamp(_desiredPitch + mm.Relative.Y * 0.006f, -0.25f, 1.35f);
+            }
         }
-        else if (@event is InputEventKey key && key.Pressed && !key.Echo)
+        else if (@event is InputEventKey key && key.Pressed && !key.Echo && !KeyboardBlocked)
         {
-            if (key.Keycode == Key.Key1) SetPreset(1);
-            else if (key.Keycode == Key.Key2) SetPreset(2);
-            else if (key.Keycode == Key.Key3) SetPreset(3);
-            else if (key.Keycode == Key.Key4) SetPreset(4);
+            switch (key.Keycode)
+            {
+                case Key.F5: SetPreset(1); break;
+                case Key.F6: SetPreset(2); break;
+                case Key.F7: SetPreset(3); break;
+                case Key.F8: SetPreset(4); break;
+                case Key.Home: SetPreset(1); break;
+                case Key.Escape when IsFocused: ClearFocus(); GetViewport().SetInputAsHandled(); break;
+            }
         }
     }
 
     public override void _Process(double delta)
     {
+        if (_focusProvider != null)
+            _desiredFocus = _focusProvider();
+
         float k = Mathf.Clamp((float)delta * 7.0f, 0f, 1f);
         _targetFocus = _targetFocus.Lerp(_desiredFocus, k);
         _yaw = Mathf.Lerp(_yaw, _desiredYaw, k);

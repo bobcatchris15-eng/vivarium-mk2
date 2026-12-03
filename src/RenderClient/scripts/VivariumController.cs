@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Godot;
+using VivariumMk2.RenderClient.UI;
 using VivariumMk2.SimCore;
 using VivariumMk2.SimCore.Ecology;
 using VivariumMk2.SimCore.Flora;
@@ -31,7 +32,10 @@ public partial class VivariumController : Node3D
     private readonly StemMeshBuilder _stemBuilder = new();
 
     private CameraRig _cameraRig = null!;
-    private HudInspector _hud = null!;
+    private CanvasLayer _uiLayer = null!;
+    private UiRoot _ui = null!;
+    private ToolOverlayRenderer _overlay = null!;
+    private Godot.Environment _worldEnv = null!;
     private MeshInstance3D _terrainInst = null!;
     private MeshInstance3D _undersideInst = null!;
     private MeshInstance3D _waterInst = null!;
@@ -56,6 +60,9 @@ public partial class VivariumController : Node3D
     private readonly ShaderMaterial[] _organMats = new ShaderMaterial[18];
     private readonly MultiMesh[] _faunaMultiMeshes = new MultiMesh[8];
     private MultiMesh _litterMultiMesh = null!;
+    private Node3D _speciesFloraRoot = null!;
+    private ShaderMaterial _speciesFloraMat = null!;
+    private readonly Dictionary<string, MultiMesh> _speciesFloraMeshes = new(StringComparer.Ordinal);
 
     private ImageTexture _speciesLutTex = null!;
     private Image _colonyImg = null!;
@@ -73,20 +80,74 @@ public partial class VivariumController : Node3D
     private readonly byte[] _physarumBytes = new byte[PhysarumField.Size * PhysarumField.Size];
 
     private float _speedMultiplier = 1.0f;
+    private bool _paused;
     private float _tickAccumulator;
     private const float SimTickRealInterval = 0.5f;
     private float _ambientWetness = 0.28f;
 
-    private CaretakerToolMode _toolMode = CaretakerToolMode.Inspect;
+    private CaretakerToolKind _toolMode = CaretakerToolKind.Inspect;
     private string _selectedFloraId = "thigmotropic_resin_strangler";
     private string _selectedFaunaId = "pebble_back_shredder";
-    private Vector2 _mouseDownPos;
+    private float _sculptRadiusM = 0.65f;
+    private float _waterRadiusM = 0.45f;
+    private float _nutrientRadiusM = 0.50f;
+    private float _rockScale = 0.70f;
+    private float _rockHeadingRad;
+    private int _overlayMode;
+    private string? _currentSaveName;
+    private bool _ssaoEnabled = true;
+    private bool _glowEnabled = true;
+    private int _maxFps = 60;
+
+    private WorldHit _hoverHit = WorldHit.None;
+    private WorldHit _selectedHit = WorldHit.None;
+    private string? _hoverPreviewError;
+    private float _hoverSuitability;
+    private bool _strokeActive;
+    private double _strokeAccum;
+    private Mesh? _rockGhostMesh;
+    private readonly List<PlacedPropRecord> _placedRocks = new();
+    private int _nextRockId = 1;
+    private readonly List<EcoHistoryPoint> _history = new();
+    private double _lastHistoryDay = -1.0;
+
+    private static readonly float[] SpeedSteps = [1f, 10f, 50f, 100f];
+    private int _speedIndex;
 
     private bool _captureVerify;
     private readonly List<double> _frameTimesMs = new(512);
     private int _captureStage;
     private int _settleFrames;
     private string _repoRoot = string.Empty;
+
+    public VivariumSimulation Sim => _sim;
+    public CameraRig CameraRig => _cameraRig;
+    public GrowthBridge Bridge => _bridge;
+    public List<EcoHistoryPoint> History => _history;
+    public CaretakerToolKind ActiveTool => _toolMode;
+    public string SelectedFloraId => _selectedFloraId;
+    public string SelectedFaunaId => _selectedFaunaId;
+    public WorldHit HoverHit => _hoverHit;
+    public WorldHit SelectedHit => _selectedHit;
+    public string? HoverPreviewError => _hoverPreviewError;
+    public float HoverSuitability => _hoverSuitability;
+    public float SculptRadiusM => _sculptRadiusM;
+    public float WaterRadiusM => _waterRadiusM;
+    public float NutrientRadiusM => _nutrientRadiusM;
+    public float RockScale => _rockScale;
+    public float RockHeadingRad => _rockHeadingRad;
+    public float SpeedMultiplier => _speedMultiplier;
+    public bool Paused => _paused;
+    public int OverlayMode => _overlayMode;
+    public string? CurrentSaveName => _currentSaveName;
+    public string RepoRoot => _repoRoot;
+    public bool SsaoEnabled => _ssaoEnabled;
+    public bool GlowEnabled => _glowEnabled;
+    public int MaxFps => _maxFps;
+
+    public event Action<CaretakerToolKind>? ToolChanged;
+    public event Action<WorldHit>? SelectionChanged;
+    public event Action? WorldChanged;
 
     public override void _Ready()
     {
@@ -108,11 +169,13 @@ public partial class VivariumController : Node3D
 
         for (int i = 0; i < 8; i++) _sim.Step(0.25f, 0.5f);
         SyncTerrainAndPresetState();
+        RecordHistory(force: true);
 
         if (_captureVerify)
         {
             GD.Print("[CaptureVerify] Mode enabled. Running 8m Floating Island multi-preset & GTX 1080 perf benchmark...");
-            _hud.Visible = false;
+            _uiLayer.Visible = false;
+            _overlay.HideCursor();
             _cameraRig.ApplyPresetImmediate(1);
         }
     }
@@ -236,6 +299,7 @@ public partial class VivariumController : Node3D
             GlowIntensity = 0.18f,
             GlowBloom = 0.03f
         };
+        _worldEnv = env;
         worldEnv.Environment = env;
         AddChild(worldEnv);
 
@@ -312,16 +376,16 @@ public partial class VivariumController : Node3D
         return m;
     }
 
-    private void PlacePhotogrammetryProp(string assetDirName, string gltfFileName, Vector3 posM, Vector3 rotDeg, float scale)
+    private Node3D? PlacePhotogrammetryProp(string assetDirName, string gltfFileName, Vector3 posM, Vector3 rotDeg, float scale)
     {
         string full = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "photogrammetry", assetDirName, gltfFileName);
-        if (!File.Exists(full)) return;
+        if (!File.Exists(full)) return null;
         var gltf = new GltfDocument();
         var state = new GltfState();
-        if (gltf.AppendFromFile(full, state) != Error.Ok) return;
+        if (gltf.AppendFromFile(full, state) != Error.Ok) return null;
         var sceneRoot = gltf.GenerateScene(state);
         var meshInst = FindFirstMeshInstance(sceneRoot);
-        if (meshInst?.Mesh == null) { sceneRoot.QueueFree(); return; }
+        if (meshInst?.Mesh == null) { sceneRoot.QueueFree(); return null; }
 
         Aabb aabb = meshInst.Mesh.GetAabb();
         Vector3 localOffset = new(-aabb.GetCenter().X, -aabb.Position.Y, -aabb.GetCenter().Z);
@@ -330,6 +394,7 @@ public partial class VivariumController : Node3D
         holder.AddChild(new MeshInstance3D { Mesh = meshInst.Mesh, Position = localOffset });
         _propsRoot.AddChild(holder);
         sceneRoot.QueueFree();
+        return holder;
     }
 
     private static MeshInstance3D? FindFirstMeshInstance(Node node)
@@ -445,12 +510,18 @@ public partial class VivariumController : Node3D
         _stemMat.SetShaderParameter("bark_albedo", LoadTextureFile("bark_albedo.jpg"));
         _stemMat.SetShaderParameter("bark_normal", LoadTextureFile("bark_normal.jpg"));
         _stemMat.SetShaderParameter("bark_roughness", LoadTextureFile("bark_roughness.jpg"));
-        _stemMeshInst = new MeshInstance3D { Name = "VascularStems", MaterialOverride = _stemMat };
+        _stemMeshInst = new MeshInstance3D { Name = "VascularStems", MaterialOverride = _stemMat, Visible = false };
         AddChild(_stemMeshInst);
+
+        _speciesFloraMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/species_flora.gdshader") };
+        _speciesFloraMat.SetShaderParameter("hex_apothem", _sim.Microclimate.Hex.ApothemM);
+        _speciesFloraRoot = new Node3D { Name = "SpeciesFlora" };
+        AddChild(_speciesFloraRoot);
     }
 
     private void PopulateBiomeProps(string presetId)
     {
+        _placedRocks.Clear();
         foreach (Node c in _propsRoot.GetChildren())
             c.QueueFree();
 
@@ -519,7 +590,7 @@ public partial class VivariumController : Node3D
                 Mesh = mesh
             };
             _organMultiMeshes[i] = mm;
-            AddChild(new MultiMeshInstance3D { Name = $"Organs_{arch}", Multimesh = mm, MaterialOverride = mat });
+            AddChild(new MultiMeshInstance3D { Name = $"Organs_{arch}", Multimesh = mm, MaterialOverride = mat, Visible = false });
         }
 
         var faunaShader = GD.Load<Shader>("res://assets/shaders/fauna_utility.gdshader");
@@ -566,92 +637,289 @@ public partial class VivariumController : Node3D
         });
         AddChild(_cameraRig);
 
-        _hud = new HudInspector { Name = "HudInspector" };
-        AddChild(_hud);
-        _hud.PopulateCatalogs(_sim.Presets.All, _sim.Species, PilotTreeCatalog.All, _sim.PilotTree.Def.Id);
-        _hud.SpeedChanged += s => _speedMultiplier = s;
-        _hud.MistRequested += TriggerMistEvent;
-        _hud.DayNightToggled += ToggleDayNight;
-        _hud.OverlayModeChanged += SetOverlayMode;
-        _hud.CameraPresetRequested += p => _cameraRig.SetPreset(p);
-        _hud.PresetSelected += SwitchBiomePreset;
-        _hud.PilotTreeSelected += SwitchPilotTree;
-        _hud.NewSeedRequested += GenerateNewSeedIsland;
-        _hud.ToolModeChanged += m => _toolMode = m;
-        _hud.FloraSpeciesSelected += id => _selectedFloraId = id;
-        _hud.FaunaSpeciesSelected += id => _selectedFaunaId = id;
-        _hud.SaveRequested += SaveWorld;
-        _hud.LoadRequested += LoadWorld;
+        _overlay = new ToolOverlayRenderer { Name = "ToolOverlay" };
+        AddChild(_overlay);
+
+        _uiLayer = new CanvasLayer { Name = "UiLayer", Layer = 5 };
+        AddChild(_uiLayer);
+        _ui = new UiRoot { Name = "UiRoot", Controller = this };
+        _uiLayer.AddChild(_ui);
+
+        Engine.MaxFps = _maxFps;
     }
 
-    private void SwitchBiomePreset(string presetId)
+    // ------------------------------------------------------------------ UI & Caretaker API
+
+    public void SetTool(CaretakerToolKind kind)
+    {
+        _strokeActive = false;
+        _toolMode = kind;
+        ToolChanged?.Invoke(kind);
+    }
+
+    public void ChooseSpecies(string id, bool fauna)
+    {
+        if (fauna)
+        {
+            _selectedFaunaId = id;
+            SetTool(CaretakerToolKind.IntroduceFauna);
+        }
+        else
+        {
+            _selectedFloraId = id;
+            SetTool(CaretakerToolKind.IntroduceFlora);
+        }
+    }
+
+    public void SelectHit(WorldHit hit)
+    {
+        _selectedHit = hit;
+        SelectionChanged?.Invoke(hit);
+    }
+
+    public PlacedPropRecord? FindPlacedRock(int id)
+    {
+        for (int i = 0; i < _placedRocks.Count; i++)
+            if (_placedRocks[i].Id == id) return _placedRocks[i];
+        return null;
+    }
+
+    public void ResizeTool(int dir)
+    {
+        float f = dir > 0 ? 1.15f : 1f / 1.15f;
+        switch (_toolMode)
+        {
+            case CaretakerToolKind.TerrainRaise:
+            case CaretakerToolKind.TerrainLower:
+            case CaretakerToolKind.TerrainSmooth:
+                _sculptRadiusM = Mathf.Clamp(_sculptRadiusM * f, 0.25f, 1.80f);
+                break;
+            case CaretakerToolKind.PourWater:
+            case CaretakerToolKind.DrainWater:
+                _waterRadiusM = Mathf.Clamp(_waterRadiusM * f, 0.20f, 1.50f);
+                break;
+            case CaretakerToolKind.Nutrients:
+                _nutrientRadiusM = Mathf.Clamp(_nutrientRadiusM * f, 0.20f, 1.50f);
+                break;
+            case CaretakerToolKind.PlaceRock:
+                _rockScale = Mathf.Clamp(_rockScale * f, 0.30f, 1.40f);
+                break;
+        }
+        ToolChanged?.Invoke(_toolMode);
+    }
+
+    public void RotateProp()
+    {
+        _rockHeadingRad = (_rockHeadingRad + Mathf.Pi / 8f) % Mathf.Tau;
+        ToolChanged?.Invoke(_toolMode);
+    }
+
+    public void RemoveSelected()
+    {
+        if (!_selectedHit.IsHit) return;
+        if (_selectedHit.Kind == HitKind.Flora)
+        {
+            int idx = _sim.VascularPlants.FindIndex(p => p.PlantId == _selectedHit.EntityId);
+            if (idx >= 0)
+            {
+                string name = _sim.VascularPlants[idx].Species.DisplayName;
+                _sim.VascularPlants.RemoveAt(idx);
+                _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                _stemsDirty = true;
+                SelectHit(WorldHit.None);
+                _ui.Toast($"Removed {name}", false);
+            }
+        }
+        else if (_selectedHit.Kind == HitKind.Rock)
+        {
+            int idx = _placedRocks.FindIndex(r => r.Id == _selectedHit.EntityId);
+            if (idx >= 0)
+            {
+                var rec = _placedRocks[idx];
+                _placedRocks.RemoveAt(idx);
+                if (IsInstanceValid(rec.Node)) rec.Node.QueueFree();
+                SelectHit(WorldHit.None);
+                _ui.Toast("Removed mossy boulder", false);
+            }
+        }
+    }
+
+    public void FocusSelected()
+    {
+        if (!_selectedHit.IsHit) return;
+        var hit = _selectedHit;
+        _cameraRig.FocusOn(() =>
+        {
+            if (hit.Kind == HitKind.Flora)
+            {
+                var pl = _sim.VascularPlants.FirstOrDefault(p => p.PlantId == hit.EntityId);
+                if (pl != null) return new Vector3((pl.RootPosCm.X - 30f) * S, pl.RootPosCm.Y * S + 0.15f, (pl.RootPosCm.Z - 30f) * S);
+            }
+            else if (hit.Kind == HitKind.Fauna)
+            {
+                var ag = _sim.Fauna.Agents.FirstOrDefault(a => a.Alive && a.Id == hit.EntityId);
+                if (ag != null) return new Vector3((ag.PositionCm.X - 30f) * S, ag.PositionCm.Y * S + 0.08f, (ag.PositionCm.Z - 30f) * S);
+            }
+            return hit.WorldPosM;
+        }, hit.Kind is HitKind.Flora or HitKind.Fauna ? 2.2f : 3.2f);
+    }
+
+    public void TogglePause() => _paused = !_paused;
+
+    public void Slower()
+    {
+        _paused = false;
+        _speedIndex = Math.Max(0, _speedIndex - 1);
+        _speedMultiplier = SpeedSteps[_speedIndex];
+    }
+
+    public void Faster()
+    {
+        _paused = false;
+        _speedIndex = Math.Min(SpeedSteps.Length - 1, _speedIndex + 1);
+        _speedMultiplier = SpeedSteps[_speedIndex];
+    }
+
+    public void CreateNewWorld(string presetId, ulong seed, string? pilotTreeId)
     {
         _bridge.Reset();
-        _sim.LoadPreset(presetId);
+        _sim.LoadPreset(presetId, seed, pilotTreeId);
         for (int i = 0; i < 6; i++) _sim.Step(0.25f, 0.5f);
         RebuildPilotTreeVisuals();
         PopulateBiomeProps(presetId);
         SyncTerrainAndPresetState();
-        _hud.SetInspectText($"Loaded '{_sim.ActivePreset.Name}' + Pilot Tree '{_sim.PilotTree.Def.Name}'.");
+        _history.Clear();
+        _lastHistoryDay = -1.0;
+        RecordHistory(force: true);
+        WorldChanged?.Invoke();
+    }
+
+    private void SwitchBiomePreset(string presetId)
+    {
+        CreateNewWorld(presetId, _sim.Presets.TryGet(presetId)?.Seed ?? _sim.WorldSeed, null);
     }
 
     private void SwitchPilotTree(string treeId)
     {
         _sim.SetPilotTree(treeId);
         RebuildPilotTreeVisuals();
-        _hud.SetInspectText($"Switched Corner Pilot Tree to '{_sim.PilotTree.Def.Name}'.");
     }
 
-    private void GenerateNewSeedIsland()
+    public (bool Ok, string Message) SaveWorldNamed(string name)
     {
-        ulong nextSeed = _sim.WorldSeed + 7919UL;
-        _bridge.Reset();
-        _sim.NewSeed(nextSeed);
-        for (int i = 0; i < 6; i++) _sim.Step(0.25f, 0.5f);
-        RebuildPilotTreeVisuals();
-        PopulateBiomeProps(_sim.ActivePreset.PresetId);
-        SyncTerrainAndPresetState();
-        _hud.SetInspectText($"Generated new island (Seed {nextSeed}, Pilot Tree: {_sim.PilotTree.Def.Name}).");
-    }
+        if (string.IsNullOrWhiteSpace(name))
+            name = _currentSaveName ?? _sim.ActivePreset.PresetId;
+        foreach (char c in Path.GetInvalidFileNameChars())
+            name = name.Replace(c, '_');
+        name = name.Trim();
+        if (string.IsNullOrEmpty(name)) name = "vivarium";
 
-    private void SaveWorld()
-    {
-        string savePath = Path.Combine(_repoRoot, "saves", "vivarium_save.json");
-        WorldSerializer.SaveToFile(_sim, savePath);
-        _hud.SetInspectText($"Saved island to saves/vivarium_save.json (Day {_sim.SimulatedDays:F1}).");
-    }
-
-    private void LoadWorld()
-    {
-        string savePath = Path.Combine(_repoRoot, "saves", "vivarium_save.json");
-        if (!File.Exists(savePath)) { _hud.SetInspectText("No save file found."); return; }
-        _bridge.Reset();
-        WorldSerializer.LoadFromFile(_sim, savePath);
-        RebuildPilotTreeVisuals();
-        PopulateBiomeProps(_sim.ActivePreset.PresetId);
-        SyncTerrainAndPresetState();
-        _hud.SetInspectText($"Loaded island from saves/vivarium_save.json.");
-    }
-
-    public override void _UnhandledInput(InputEvent @event)
-    {
-        if (@event is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
+        string savePath = Path.Combine(_repoRoot, "saves", name + ".json");
+        try
         {
-            if (mb.Pressed) _mouseDownPos = mb.Position;
-            else if ((mb.Position - _mouseDownPos).Length() < 6.0f)
-                HandleCaretakerClick(mb.Position);
+            WorldSerializer.SaveToFile(_sim, savePath);
+            _currentSaveName = name;
+            return (true, $"Saved '{name}' (Day {_sim.SimulatedDays:0.0})");
+        }
+        catch (Exception ex)
+        {
+            return (false, "Save failed: " + ex.Message);
         }
     }
 
-    private void HandleCaretakerClick(Vector2 screenPos)
+    public (bool Ok, string Message) LoadWorldFromPath(string path)
+    {
+        if (!File.Exists(path)) return (false, "Save file not found.");
+        try
+        {
+            _bridge.Reset();
+            WorldSerializer.LoadFromFile(_sim, path);
+            RebuildPilotTreeVisuals();
+            PopulateBiomeProps(_sim.ActivePreset.PresetId);
+            SyncTerrainAndPresetState();
+            _currentSaveName = Path.GetFileNameWithoutExtension(path);
+            _history.Clear();
+            _lastHistoryDay = -1.0;
+            RecordHistory(force: true);
+            WorldChanged?.Invoke();
+            return (true, $"Loaded '{_currentSaveName}'");
+        }
+        catch (Exception ex)
+        {
+            return (false, "Load failed: " + ex.Message);
+        }
+    }
+
+    public List<(string Path, string FileName, DateTime ModifiedUtc, string? Summary)> ListSaveFiles()
+    {
+        var result = new List<(string, string, DateTime, string?)>();
+        string dir = Path.Combine(_repoRoot, "saves");
+        if (!Directory.Exists(dir)) return result;
+
+        var files = new DirectoryInfo(dir).GetFiles("*.json").OrderByDescending(f => f.LastWriteTimeUtc);
+        foreach (var f in files)
+        {
+            string? summary = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(f.FullName));
+                var root = doc.RootElement;
+                string preset = root.TryGetProperty("PresetId", out var p) ? (p.GetString() ?? "default") : "default";
+                double day = root.TryGetProperty("SimulatedDays", out var d) ? d.GetDouble() : 0.0;
+                int plants = root.TryGetProperty("Plants", out var pl) ? pl.GetArrayLength() : 0;
+                int fauna = root.TryGetProperty("Fauna", out var fa) ? fa.GetArrayLength() : 0;
+                summary = $"{preset}, day {day:0.0}, {plants} plants / {fauna} fauna";
+            }
+            catch
+            {
+                summary = "unreadable save";
+            }
+            result.Add((f.FullName, f.Name, f.LastWriteTimeUtc, summary));
+        }
+        return result;
+    }
+
+    public void SetGraphicsOptions(bool ssao, bool glow, int maxFps)
+    {
+        _ssaoEnabled = ssao;
+        _glowEnabled = glow;
+        _maxFps = maxFps;
+        if (_worldEnv != null)
+        {
+            _worldEnv.SsaoEnabled = ssao;
+            _worldEnv.GlowEnabled = glow;
+        }
+        Engine.MaxFps = maxFps;
+    }
+
+    public void TriggerMistEvent() { _sim.TriggerMist(); _ambientWetness = 0.92f; }
+
+    public void ToggleDayNight()
+    {
+        _sim.IsDaylight = !_sim.IsDaylight;
+        _sunLight.LightEnergy = _sim.IsDaylight ? 2.05f : 0.14f;
+        _skyFill.LightEnergy = _sim.IsDaylight ? 0.52f : 0.10f;
+        _rimLight.LightEnergy = _sim.IsDaylight ? 0.42f : 0.14f;
+        _voidSkyMat.SetShaderParameter("daylight", _sim.IsDaylight ? 1.0f : 0.08f);
+    }
+
+    public void SetOverlayMode(int mode)
+    {
+        _overlayMode = mode;
+        _terrainMat.SetShaderParameter("overlay_mode", mode);
+    }
+
+    // ------------------------------------------------------------------ Raycasting, Hover & Input
+
+    private WorldHit RaycastWorld(Vector2 screenPos)
     {
         var cam = _cameraRig.Camera;
-        if (cam == null) return;
+        if (cam == null) return WorldHit.None;
         Vector3 rayOrigin = cam.ProjectRayOrigin(screenPos);
         Vector3 rayDir = cam.ProjectRayNormal(screenPos);
 
         Vector3? hitM = null;
-        for (float t = 0.2f; t < 35.0f; t += 0.06f)
+        for (float t = 0.2f; t < 35.0f; t += 0.05f)
         {
             Vector3 p = rayOrigin + rayDir * t;
             if (_sim.Microclimate.Hex.ContainsM(p.X, p.Z))
@@ -661,82 +929,370 @@ public partial class VivariumController : Node3D
                 if (p.Y <= hM) { hitM = new Vector3(p.X, hM, p.Z); break; }
             }
         }
-        if (!hitM.HasValue) return;
+        if (!hitM.HasValue) return WorldHit.None;
 
         var simXZ = HexDomain.WorldXZToSim(hitM.Value.X, hitM.Value.Z);
-        Vec3 hitCm = new(simXZ.X, hitM.Value.Y / S, simXZ.Y);
+        Vec3 simCm = new(simXZ.X, hitM.Value.Y / S, simXZ.Y);
+
+        if (_toolMode is CaretakerToolKind.Inspect or CaretakerToolKind.PickPlant)
+        {
+            var fauna = _toolMode == CaretakerToolKind.Inspect ? _sim.FindNearestFauna(simCm, 2.5f) : null;
+            if (fauna != null)
+                return new WorldHit(HitKind.Fauna, fauna.Id, new Vector3((fauna.PositionCm.X - 30f) * S, fauna.PositionCm.Y * S, (fauna.PositionCm.Z - 30f) * S), fauna.PositionCm);
+
+            var plant = _sim.FindNearestPlant(simCm, 2.8f);
+            if (plant != null)
+                return new WorldHit(HitKind.Flora, plant.PlantId, new Vector3((plant.RootPosCm.X - 30f) * S, plant.RootPosCm.Y * S, (plant.RootPosCm.Z - 30f) * S), plant.RootPosCm);
+
+            if (_toolMode == CaretakerToolKind.Inspect)
+            {
+                foreach (var r in _placedRocks)
+                {
+                    if ((new Vector2(hitM.Value.X - r.WorldPosM.X, hitM.Value.Z - r.WorldPosM.Z)).Length() <= r.RadiusM * 1.15f)
+                        return new WorldHit(HitKind.Rock, r.Id, r.WorldPosM, r.SimPosCm);
+                }
+            }
+        }
+
+        int cx = Math.Clamp((int)(simCm.X / _sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+        int cz = Math.Clamp((int)(simCm.Z / _sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+        bool wet = _sim.Hydrology.WaterDepthCm[cz * MicroclimateGrid.Nx + cx] > 0.25f;
+        return new WorldHit(wet ? HitKind.Water : HitKind.Terrain, 0, hitM.Value, simCm);
+    }
+
+    private void UpdateHoverAndOverlay()
+    {
+        if (_captureVerify) return;
+        var vp = GetViewport();
+        bool overUi = vp.GuiGetHoveredControl() != null || _ui.Radial.IsOpen || _ui.Windows.AnyOpen;
+        _hoverHit = overUi ? WorldHit.None : RaycastWorld(vp.GetMousePosition());
+
+        if (!_hoverHit.IsHit)
+        {
+            _overlay.HideCursor();
+            _hoverPreviewError = null;
+            _hoverSuitability = 0f;
+            UpdateSelectionRing();
+            return;
+        }
+
+        _hoverPreviewError = null;
+        float radiusM = 0.14f;
         switch (_toolMode)
         {
-            case CaretakerToolMode.Inspect:
+            case CaretakerToolKind.Inspect:
+                radiusM = _hoverHit.Kind is HitKind.Flora or HitKind.Fauna ? 0.18f : 0.10f;
+                break;
+            case CaretakerToolKind.PickPlant:
             {
-                int x = Mathf.Clamp((int)(hitCm.X / _sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
-                int z = Mathf.Clamp((int)(hitCm.Z / _sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                var sim = _sim;
+                int x = Math.Clamp((int)(_hoverHit.SimPosCm.X / sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int z = Math.Clamp((int)(_hoverHit.SimPosCm.Z / sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
                 int idx = z * MicroclimateGrid.Nx + x;
-                string sub = _sim.Microclimate.GetSubstrateNameAt(hitCm.X, hitCm.Z);
-                float par = _sim.Microclimate.SamplePar(hitCm);
-                float moist = _sim.Hydrology.CapillaryMoisture[idx];
-                float wd = _sim.Hydrology.WaterDepthCm[idx] * S * 100f; // real cm depth
-                float n = _sim.Substrate.DissolvedNitrogen[idx];
-                _hud.SetInspectText($"({hitM.Value.X:F1}m, {hitM.Value.Z:F1}m) [{sub}] | Depth={wd:F0}cm | PAR={par:F2} | Moist={moist:F2} | N={n:F2}");
+                bool hasTarget = _hoverHit.Kind == HitKind.Flora || sim.Colonies.MossCoverage[idx] > 0.1f || sim.Colonies.LichenCoverage[idx] > 0.1f;
+                if (!hasTarget) _hoverPreviewError = "point at a plant or moss patch";
+                radiusM = 0.22f;
                 break;
             }
-            case CaretakerToolMode.SculptRaise:
-                _sim.SculptTerrain(hitCm.X, hitCm.Z, 6.5f, 1.1f, 0);
-                SyncTerrainAndPresetState();
+            case CaretakerToolKind.Nutrients:
+                radiusM = _nutrientRadiusM;
                 break;
-            case CaretakerToolMode.SculptLower:
-                _sim.SculptTerrain(hitCm.X, hitCm.Z, 6.5f, 1.1f, 1);
-                SyncTerrainAndPresetState();
+            case CaretakerToolKind.Poke:
+                radiusM = 0.45f;
                 break;
-            case CaretakerToolMode.SculptSmooth:
-                _sim.SculptTerrain(hitCm.X, hitCm.Z, 7.5f, 1.0f, 2);
-                SyncTerrainAndPresetState();
+            case CaretakerToolKind.PlaceRock:
+                radiusM = 0.35f * _rockScale;
+                _rockGhostMesh ??= new SphereMesh { Radius = 1f, Height = 1.4f };
+                _overlay.ShowGhost(_rockGhostMesh, new Transform3D(new Basis(Vector3.Up, _rockHeadingRad) * Basis.FromScale(new Vector3(radiusM * 1.1f, radiusM * 0.7f, radiusM)), _hoverHit.WorldPosM), true);
                 break;
-            case CaretakerToolMode.PlantFlora:
+            case CaretakerToolKind.IntroduceFlora:
+                _hoverPreviewError = _sim.PreviewFlora(_selectedFloraId, _hoverHit.SimPosCm, out _hoverSuitability);
+                radiusM = 0.18f;
+                break;
+            case CaretakerToolKind.IntroduceFauna:
+                _hoverPreviewError = _sim.PreviewFauna(_selectedFaunaId, _hoverHit.SimPosCm);
+                radiusM = 0.18f;
+                break;
+            case CaretakerToolKind.TerrainRaise:
+            case CaretakerToolKind.TerrainLower:
+            case CaretakerToolKind.TerrainSmooth:
+                radiusM = _sculptRadiusM;
+                break;
+            case CaretakerToolKind.PourWater:
+                radiusM = _waterRadiusM;
+                break;
+            case CaretakerToolKind.DrainWater:
             {
-                if (_sim.Species.Flora.TryGetValue(_selectedFloraId, out var spec))
-                {
-                    float suit = PropaguleBank.EvaluateSuitability(spec, hitCm, Genome.Default(), _sim.Microclimate, _sim.Hydrology);
-                    _sim.IntroduceFlora(_selectedFloraId, hitCm);
-                    _bridge.PushSnapshot(_sim.CaptureSnapshot);
-                    _stemsDirty = true;
-                    _hud.SetInspectText($"Planted {spec.DisplayName} (suitability: {suit * 100f:F0}%).");
-                }
+                radiusM = _waterRadiusM;
+                int x = Math.Clamp((int)(_hoverHit.SimPosCm.X / _sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int z = Math.Clamp((int)(_hoverHit.SimPosCm.Z / _sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                if (_sim.Hydrology.WaterDepthCm[z * MicroclimateGrid.Nx + x] <= 0.05f)
+                    _hoverPreviewError = "no surface water here";
                 break;
             }
-            case CaretakerToolMode.AddFauna:
-                if (_sim.IntroduceFauna(_selectedFaunaId, hitCm + new Vec3(0f, 0.3f, 0f)))
+        }
+
+        if (_toolMode != CaretakerToolKind.PlaceRock)
+            _overlay.HideGhost();
+        _overlay.ShowCursor(_hoverHit.WorldPosM, radiusM, _hoverPreviewError == null);
+        UpdateSelectionRing();
+    }
+
+    private void UpdateSelectionRing()
+    {
+        if (!_selectedHit.IsHit) { _overlay.ShowSelection(null, 0.1f); return; }
+        if (_selectedHit.Kind == HitKind.Flora)
+        {
+            var pl = _sim.VascularPlants.FirstOrDefault(p => p.PlantId == _selectedHit.EntityId);
+            if (pl == null) { _overlay.ShowSelection(null, 0.1f); return; }
+            _overlay.ShowSelection(new Vector3((pl.RootPosCm.X - 30f) * S, pl.RootPosCm.Y * S, (pl.RootPosCm.Z - 30f) * S), 0.24f);
+            return;
+        }
+        if (_selectedHit.Kind == HitKind.Fauna)
+        {
+            var ag = _sim.Fauna.Agents.FirstOrDefault(a => a.Alive && a.Id == _selectedHit.EntityId);
+            if (ag == null) { _overlay.ShowSelection(null, 0.1f); return; }
+            _overlay.ShowSelection(new Vector3((ag.PositionCm.X - 30f) * S, ag.PositionCm.Y * S, (ag.PositionCm.Z - 30f) * S), 0.18f);
+            return;
+        }
+        if (_selectedHit.Kind == HitKind.Rock)
+        {
+            var rec = FindPlacedRock(_selectedHit.EntityId);
+            if (rec == null) { _overlay.ShowSelection(null, 0.1f); return; }
+            _overlay.ShowSelection(rec.WorldPosM, rec.RadiusM * 1.15f);
+            return;
+        }
+        _overlay.ShowSelection(_selectedHit.WorldPosM, 0.20f);
+    }
+
+    private static bool IsBrushTool(CaretakerToolKind k) => k is
+        CaretakerToolKind.TerrainRaise or CaretakerToolKind.TerrainLower or CaretakerToolKind.TerrainSmooth or
+        CaretakerToolKind.PourWater or CaretakerToolKind.DrainWater or CaretakerToolKind.Nutrients;
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (_captureVerify) return;
+        if (@event is InputEventMouseButton mb)
+        {
+            if (mb.ButtonIndex == MouseButton.Left)
+            {
+                if (mb.Pressed)
                 {
-                    _bridge.PushSnapshot(_sim.CaptureSnapshot);
-                    _hud.SetInspectText($"Introduced {_selectedFaunaId}.");
+                    if (_hoverHit.IsHit)
+                    {
+                        ApplyToolAt(_hoverHit);
+                        if (IsBrushTool(_toolMode))
+                        {
+                            _strokeActive = true;
+                            _strokeAccum = 0;
+                        }
+                        GetViewport().SetInputAsHandled();
+                    }
                 }
                 else
                 {
-                    _hud.SetInspectText($"Cannot place aquatic fauna {_selectedFaunaId} on dry land.");
+                    if (_strokeActive)
+                    {
+                        _strokeActive = false;
+                        SyncTerrainAndPresetState();
+                    }
+                }
+            }
+            else if (mb.Pressed && (mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown) && (mb.CtrlPressed || mb.ShiftPressed))
+            {
+                ResizeTool(mb.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
+                GetViewport().SetInputAsHandled();
+            }
+        }
+        else if (@event is InputEventKey k && k.Pressed && !k.Echo && !_cameraRig.KeyboardBlocked)
+        {
+            switch (k.Keycode)
+            {
+                case Key.Key1: SetTool(CaretakerToolKind.Inspect); break;
+                case Key.Key2: SetTool(CaretakerToolKind.PickPlant); break;
+                case Key.Key3: SetTool(CaretakerToolKind.Nutrients); break;
+                case Key.Key4: SetTool(CaretakerToolKind.Poke); break;
+                case Key.Key5: SetTool(CaretakerToolKind.PlaceRock); break;
+                case Key.Key6: SetTool(CaretakerToolKind.IntroduceFlora); break;
+                case Key.Key7: SetTool(CaretakerToolKind.IntroduceFauna); break;
+                case Key.G:
+                    SetTool(_toolMode switch
+                    {
+                        CaretakerToolKind.TerrainRaise => CaretakerToolKind.TerrainLower,
+                        CaretakerToolKind.TerrainLower => CaretakerToolKind.TerrainSmooth,
+                        _ => CaretakerToolKind.TerrainRaise
+                    });
+                    break;
+                case Key.H:
+                    SetTool(_toolMode == CaretakerToolKind.PourWater ? CaretakerToolKind.DrainWater : CaretakerToolKind.PourWater);
+                    break;
+                case Key.Bracketleft: ResizeTool(-1); break;
+                case Key.Bracketright: ResizeTool(1); break;
+                case Key.R when _toolMode == CaretakerToolKind.PlaceRock: RotateProp(); break;
+                case Key.F when _selectedHit.IsHit: FocusSelected(); break;
+                case Key.Delete when _selectedHit.Kind is HitKind.Flora or HitKind.Rock: RemoveSelected(); break;
+                default: return;
+            }
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    private void ApplyToolAt(WorldHit hit)
+    {
+        if (!hit.IsHit) return;
+        Vec3 hitCm = hit.SimPosCm;
+        switch (_toolMode)
+        {
+            case CaretakerToolKind.Inspect:
+                SelectHit(hit);
+                break;
+
+            case CaretakerToolKind.PickPlant:
+                if (_sim.RemoveFloraNear(hitCm, 3.2f, out var removed))
+                {
+                    _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                    _stemsDirty = true;
+                    UpdateDynamicFieldTextures();
+                    _ui.Toast($"Removed {removed}", false);
+                }
+                else
+                {
+                    _ui.Toast("No plant or moss patch here", true);
                 }
                 break;
-            case CaretakerToolMode.PlaceRock:
-                PlacePhotogrammetryProp("rock_moss_set_01", "rock_moss_set_01_1k.gltf", hitM.Value - new Vector3(0f, 0.05f, 0f), new Vector3(0f, (hitCm.X * 17f) % 360f, 0f), 0.70f);
-                _sim.Microclimate.AddHardscapeProp(hitCm, 3.5f);
-                _hud.SetInspectText($"Placed mossy boulder at ({hitM.Value.X:F1}m, {hitM.Value.Z:F1}m).");
+
+            case CaretakerToolKind.Nutrients:
+                _sim.AddNutrients(hitCm.X, hitCm.Z, _nutrientRadiusM * HexDomain.MetersToSimUnits, 0.30f);
+                _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                UpdateDynamicFieldTextures();
+                break;
+
+            case CaretakerToolKind.Poke:
+            {
+                int n = _sim.PokeAt(hitCm, 6.5f);
+                _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                _ui.Toast(n > 0 ? $"Startled {n} critter{(n > 1 ? "s" : "")}" : "Nothing nearby to poke", n == 0);
+                break;
+            }
+
+            case CaretakerToolKind.PlaceRock:
+            {
+                float yawDeg = Mathf.RadToDeg(_rockHeadingRad);
+                var node = PlacePhotogrammetryProp("rock_moss_set_01", "rock_moss_set_01_1k.gltf", hit.WorldPosM - new Vector3(0f, 0.05f, 0f), new Vector3(0f, yawDeg, 0f), _rockScale);
+                float radM = 0.35f * _rockScale;
+                _sim.Microclimate.AddHardscapeProp(hitCm, radM * HexDomain.MetersToSimUnits);
+                if (node != null)
+                {
+                    var rec = new PlacedPropRecord
+                    {
+                        Id = _nextRockId++,
+                        Node = node,
+                        WorldPosM = hit.WorldPosM,
+                        SimPosCm = hitCm,
+                        Scale = _rockScale,
+                        RadiusM = radM
+                    };
+                    _placedRocks.Add(rec);
+                    SelectHit(new WorldHit(HitKind.Rock, rec.Id, rec.WorldPosM, rec.SimPosCm));
+                }
+                _ui.Toast("Placed mossy boulder", false);
+                break;
+            }
+
+            case CaretakerToolKind.IntroduceFlora:
+            {
+                string? err = _sim.PreviewFlora(_selectedFloraId, hitCm, out float suit);
+                if (err != null)
+                {
+                    _ui.Toast(err, true);
+                    break;
+                }
+                if (_sim.IntroduceFlora(_selectedFloraId, hitCm))
+                {
+                    _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                    _stemsDirty = true;
+                    UpdateDynamicFieldTextures();
+                    string name = _sim.Species.Flora.TryGetValue(_selectedFloraId, out var sp) ? sp.DisplayName : _selectedFloraId;
+                    _ui.Toast($"Planted {name} ({suit * 100f:0}% suitability)", false);
+                }
+                break;
+            }
+
+            case CaretakerToolKind.IntroduceFauna:
+            {
+                string? err = _sim.PreviewFauna(_selectedFaunaId, hitCm);
+                if (err != null)
+                {
+                    _ui.Toast(err, true);
+                    break;
+                }
+                if (_sim.IntroduceFauna(_selectedFaunaId, hitCm + new Vec3(0f, 0.3f, 0f)))
+                {
+                    _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                    string name = _sim.Species.Fauna.TryGetValue(_selectedFaunaId, out var sp) ? sp.DisplayName : _selectedFaunaId;
+                    _ui.Toast($"Introduced {name}", false);
+                }
+                break;
+            }
+
+            case CaretakerToolKind.TerrainRaise:
+                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits, 0.9f, 0);
+                SyncTerrainAndPresetState();
+                break;
+
+            case CaretakerToolKind.TerrainLower:
+                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits, 0.9f, 1);
+                SyncTerrainAndPresetState();
+                break;
+
+            case CaretakerToolKind.TerrainSmooth:
+                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits, 0.9f, 2);
+                SyncTerrainAndPresetState();
+                break;
+
+            case CaretakerToolKind.PourWater:
+                _sim.PourWater(hitCm.X, hitCm.Z, _waterRadiusM * HexDomain.MetersToSimUnits, 0.50f);
+                _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                UpdateDynamicFieldTextures();
+                _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex);
+                break;
+
+            case CaretakerToolKind.DrainWater:
+                if (_sim.DrainWater(hitCm.X, hitCm.Z, _waterRadiusM * HexDomain.MetersToSimUnits, 0.60f))
+                {
+                    _bridge.PushSnapshot(_sim.CaptureSnapshot);
+                    UpdateDynamicFieldTextures();
+                    _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex);
+                }
                 break;
         }
     }
 
-    private void TriggerMistEvent() { _sim.TriggerMist(); _ambientWetness = 0.92f; }
-
-    private void ToggleDayNight()
+    private void RecordHistory(bool force = false)
     {
-        _sim.IsDaylight = !_sim.IsDaylight;
-        _sunLight.LightEnergy = _sim.IsDaylight ? 2.05f : 0.14f;
-        _skyFill.LightEnergy = _sim.IsDaylight ? 0.52f : 0.10f;
-        _rimLight.LightEnergy = _sim.IsDaylight ? 0.42f : 0.14f;
-        _voidSkyMat.SetShaderParameter("daylight", _sim.IsDaylight ? 1.0f : 0.08f);
-    }
+        if (!force && _sim.SimulatedDays - _lastHistoryDay < 0.25) return;
+        _lastHistoryDay = _sim.SimulatedDays;
 
-    private void SetOverlayMode(int mode)
-    {
-        _terrainMat.SetShaderParameter("overlay_mode", mode);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var p in _sim.VascularPlants)
+        {
+            counts.TryGetValue(p.Species.SpeciesId, out int c);
+            counts[p.Species.SpeciesId] = c + 1;
+        }
+        var snap = _bridge.Curr;
+        _history.Add(new EcoHistoryPoint
+        {
+            SimDays = _sim.SimulatedDays,
+            PlantCount = _sim.VascularPlants.Count,
+            OrganCount = snap.OrganCount,
+            FaunaCount = snap.FaunaCount,
+            MossPct = snap.MeanMossCoverage * 100f,
+            MeanNitrogen = snap.MeanNitrogen,
+            WaterVolumeCm3 = snap.TotalWaterVolumeCm3,
+            LitterCount = snap.ActiveLitterTokens,
+            SpeciesCounts = counts
+        });
+        while (_history.Count > 120) _history.RemoveAt(0);
     }
 
     public override void _Process(double delta)
@@ -744,11 +1300,31 @@ public partial class VivariumController : Node3D
         float dt = (float)delta;
         if (_captureVerify) { StepCaptureVerify(dt); return; }
 
+        UpdateHoverAndOverlay();
+
+        if (_strokeActive)
+        {
+            if (!Input.IsMouseButtonPressed(MouseButton.Left) || !IsBrushTool(_toolMode))
+            {
+                _strokeActive = false;
+                SyncTerrainAndPresetState();
+            }
+            else if (_hoverHit.IsHit)
+            {
+                _strokeAccum += delta;
+                if (_strokeAccum >= 0.07)
+                {
+                    _strokeAccum = 0;
+                    ApplyToolAt(_hoverHit);
+                }
+            }
+        }
+
         _ambientWetness = Mathf.Max(0.24f, _ambientWetness - dt * 0.04f);
         ApplyWetnessUniforms();
 
         bool stepped = false;
-        if (_speedMultiplier > 0.01f)
+        if (!_paused && _speedMultiplier > 0.01f)
         {
             _tickAccumulator += dt * _speedMultiplier;
             int steps = 0;
@@ -766,12 +1342,12 @@ public partial class VivariumController : Node3D
         {
             UpdateDynamicFieldTextures();
             _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex);
+            RecordHistory();
         }
 
-        float alpha = _speedMultiplier > 0.01f ? Mathf.Clamp(_tickAccumulator / SimTickRealInterval, 0f, 1f) : 1f;
-        if (_speedMultiplier > 0.01f || _stemsDirty)
+        float alpha = !_paused && _speedMultiplier > 0.01f ? Mathf.Clamp(_tickAccumulator / SimTickRealInterval, 0f, 1f) : 1f;
+        if ((!_paused && _speedMultiplier > 0.01f) || _stemsDirty)
             UpdateInterpolatedVisuals(alpha);
-        _hud.UpdateTelemetry(_bridge.Curr, (float)Engine.GetFramesPerSecond(), dt * 1000f, _speedMultiplier);
     }
 
     private void ApplyWetnessUniforms()
@@ -780,21 +1356,51 @@ public partial class VivariumController : Node3D
         _stemMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         _pilotWoodMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         _pilotCanopyMat.SetShaderParameter("ambient_wetness", _ambientWetness);
+        _speciesFloraMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         for (int i = 0; i < _organMats.Length; i++)
             _organMats[i].SetShaderParameter("ambient_wetness", _ambientWetness);
     }
 
+    private MultiMesh? GetOrCreateSpeciesMultiMesh(string speciesId)
+    {
+        if (_speciesFloraMeshes.TryGetValue(speciesId, out var existing))
+            return existing;
+
+        string vmeshPath = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "models", "species", $"{speciesId}.vmesh");
+        var mesh = SpeciesMeshLoader.LoadVmesh(vmeshPath);
+        if (mesh == null) return null;
+
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseCustomData = true,
+            UseColors = false,
+            InstanceCount = 64,
+            VisibleInstanceCount = 0,
+            Mesh = mesh
+        };
+        _speciesFloraMeshes[speciesId] = mm;
+        _speciesFloraRoot.AddChild(new MultiMeshInstance3D
+        {
+            Name = $"Species_{speciesId}",
+            Multimesh = mm,
+            MaterialOverride = _speciesFloraMat
+        });
+        return mm;
+    }
+
+    private void ResetSpeciesVisibleCounts()
+    {
+        foreach (var mm in _speciesFloraMeshes.Values)
+            mm.VisibleInstanceCount = 0;
+    }
+
     private void UpdateInterpolatedVisuals(float alpha)
     {
-        if (_stemsDirty || _speedMultiplier > 0.01f)
-        {
-            _bridge.InterpolateInternodes(alpha);
-            _stemMeshInst.Mesh = _stemBuilder.BuildStemMesh(_bridge.InterpInternodes, _bridge.InterpInternodeCount);
-            _stemsDirty = false;
-        }
-        _bridge.PackOrganMultiMeshes(alpha, _organMultiMeshes);
+        _bridge.PackSpeciesFloraMultiMeshes(alpha, GetOrCreateSpeciesMultiMesh, ResetSpeciesVisibleCounts);
         _bridge.PackFaunaMultiMeshes(alpha, _faunaMultiMeshes);
         _bridge.PackLitterMultiMesh(_litterMultiMesh);
+        _stemsDirty = false;
     }
 
     private void UpdateDynamicFieldTextures()

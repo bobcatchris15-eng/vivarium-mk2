@@ -86,10 +86,10 @@ void fragment() {
         // Cutaway cross-section plane: UV.x = radial distance from pith, UV.y = height
         float radius = max(v_uv.x, 0.0);
         float broad = fbm(vec2(radius * 3.0 + 1.7, v_uv.y * 0.45 + 8.2));
-        float ring_warp = (vnoise(vec2(v_uv.y * 0.85 + 1.9, radius * 2.2)) - 0.5) * 0.12;
+        float ring_warp = (vnoise(vec2(v_uv.y * 0.85 + 1.9, radius * 2.2)) - 0.5) * 0.22;
         float wood_noise = fbm(vec2(radius * 6.5 + 2.3, v_uv.y * 0.70 + 5.1));
-        float ring_phase = fract(radius * 18.0 + ring_warp + (wood_noise - 0.5) * 0.18);
-        float ring_line = 1.0 - smoothstep(0.04, 0.18, abs(ring_phase - 0.5));
+        float ring_phase = fract(radius * 12.0 + ring_warp + (wood_noise - 0.5) * 0.18);
+        float ring_line = 1.0 - smoothstep(0.05, 0.22, abs(ring_phase - 0.5));
 
         float fibre_warp = (fbm(vec2(v_uv.y * 0.55 + 4.0, radius * 4.5)) - 0.5) * 0.12;
         float fibres = fbm(vec2(radius * 26.0 + fibre_warp, v_uv.y * 1.1));
@@ -103,16 +103,16 @@ void fragment() {
         float sap = smoothstep(sap_edge - 0.10, sap_edge + 0.10, radius);
         vec3 wood_col = mix(heartwood, sapwood, sap);
 
-        wood_col *= 0.92 + (fibres - 0.5) * 0.22 + (fine_fibre - 0.5) * 0.09 + (broad - 0.5) * 0.18;
-        wood_col *= 1.0 - ring_line * (0.34 + wood_noise * 0.10);
-        wood_col *= 1.0 - rays * 0.10;
+        wood_col *= 0.92 + (fibres - 0.5) * 0.16 + (fine_fibre - 0.5) * 0.06 + (broad - 0.5) * 0.16;
+        wood_col *= 1.0 - ring_line * (0.18 + wood_noise * 0.06);
+        wood_col *= 1.0 - rays * 0.08;
         wood_col = mix(wood_col, wood_col * vec3(0.52, 0.40, 0.28), pith * 0.55);
 
         ALBEDO = wood_col;
         ROUGHNESS = clamp(0.84 + (fibres - 0.5) * 0.08 + ring_line * 0.05, 0.76, 0.95);
         SPECULAR = 0.11;
-        AO = 0.90 - ring_line * 0.12;
-        float h = ring_line * 0.008 + fine_fibre * 0.0025 - rays * 0.003;
+        AO = 0.90 - ring_line * 0.08;
+        float h = ring_line * 0.0018 + fine_fibre * 0.0006 - rays * 0.0009;
         NORMAL = bump_from_height(normalize(NORMAL), VERTEX, h);
     } else if (is_fungi_or_cone) {
         float mottle = fbm(v_world_pos.xz * 14.0 + vec2(v_world_pos.y * 2.5, -v_world_pos.y));

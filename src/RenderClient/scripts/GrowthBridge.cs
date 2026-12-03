@@ -18,6 +18,7 @@ public sealed class GrowthBridge
     private readonly Dictionary<int, int> _prevInternodeLookup = new(2048);
     private readonly Dictionary<int, int> _prevOrganLookup = new(4096);
     private readonly Dictionary<int, int> _prevFaunaLookup = new(64);
+    private readonly Dictionary<int, int> _prevPlantLookup = new(256);
 
     public InternodeSnap[] InterpInternodes { get; } = new InternodeSnap[2048];
     public int InterpInternodeCount { get; private set; }
@@ -30,6 +31,7 @@ public sealed class GrowthBridge
         _prevInternodeLookup.Clear();
         _prevOrganLookup.Clear();
         _prevFaunaLookup.Clear();
+        _prevPlantLookup.Clear();
     }
 
     public void PushSnapshot(Action<SimSnapshot> captureAction)
@@ -54,6 +56,10 @@ public sealed class GrowthBridge
         _prevFaunaLookup.Clear();
         for (int i = 0; i < Prev.FaunaCount; i++)
             _prevFaunaLookup[Prev.Fauna[i].AgentId] = i;
+
+        _prevPlantLookup.Clear();
+        for (int i = 0; i < Prev.PlantCount; i++)
+            _prevPlantLookup[Prev.Plants[i].PlantId] = i;
     }
 
     public void InterpolateInternodes(float alpha)
@@ -221,6 +227,53 @@ public sealed class GrowthBridge
         litterMm.VisibleInstanceCount = count;
     }
 
+    public void PackSpeciesFloraMultiMeshes(
+        float alpha,
+        Func<string, MultiMesh?> getOrCreateSpeciesMultiMesh,
+        Action resetVisibleCounts)
+    {
+        resetVisibleCounts();
+        float t = Mathf.Clamp(alpha, 0f, 1f);
+        const float S = VivariumMk2.SimCore.World.HexDomain.SimUnitsToMeters;
+
+        for (int i = 0; i < Curr.PlantCount; i++)
+        {
+            var c = Curr.Plants[i];
+            if (string.IsNullOrEmpty(c.SpeciesId)) continue;
+            var mm = getOrCreateSpeciesMultiMesh(c.SpeciesId);
+            if (mm == null) continue;
+
+            int instIdx = mm.VisibleInstanceCount;
+            if (instIdx >= mm.InstanceCount) continue;
+
+            var posCm = c.RootPosCm;
+            float maturity = c.Maturity;
+            float turgor = c.Turgor;
+            float senescence = c.Senescence;
+
+            if (_prevPlantLookup.TryGetValue(c.PlantId, out int pi))
+            {
+                var p = Prev.Plants[pi];
+                posCm = VivariumMk2.SimCore.Math.Vec3.Lerp(p.RootPosCm, c.RootPosCm, t);
+                maturity = Mathf.Lerp(p.Maturity, c.Maturity, t);
+                turgor = Mathf.Lerp(p.Turgor, c.Turgor, t);
+                senescence = Mathf.Lerp(p.Senescence, c.Senescence, t);
+            }
+            else
+            {
+                maturity *= t;
+            }
+
+            Vector3 posM = new((posCm.X - 30f) * S, posCm.Y * S - 0.015f, (posCm.Z - 30f) * S);
+            float scale = Mathf.Lerp(0.24f, 1.0f, maturity) * c.SizeScale;
+            Basis basis = Basis.Identity.Rotated(Vector3.Up, c.YawRad).Scaled(new Vector3(scale, scale, scale));
+
+            mm.SetInstanceTransform(instIdx, new Transform3D(basis, posM));
+            mm.SetInstanceCustomData(instIdx, new Color(maturity, turgor, senescence, c.PigmentShift));
+            mm.VisibleInstanceCount = instIdx + 1;
+        }
+    }
+
     private static void CopySnapshotData(SimSnapshot src, SimSnapshot dst)
     {
         dst.TickNumber = src.TickNumber;
@@ -230,9 +283,11 @@ public sealed class GrowthBridge
         dst.OrganCount = src.OrganCount;
         dst.FaunaCount = src.FaunaCount;
         dst.LitterCount = src.LitterCount;
+        dst.PlantCount = src.PlantCount;
         Array.Copy(src.Internodes, dst.Internodes, src.InternodeCount);
         Array.Copy(src.Organs, dst.Organs, src.OrganCount);
         Array.Copy(src.Fauna, dst.Fauna, src.FaunaCount);
         Array.Copy(src.Litter, dst.Litter, src.LitterCount);
+        Array.Copy(src.Plants, dst.Plants, src.PlantCount);
     }
 }

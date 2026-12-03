@@ -1,0 +1,1045 @@
+{
+  "count": 130,
+  "species": [
+    {
+      "species_id": "antlerlace_lichen",
+      "shape": "fruticose",
+      "verts": 9164,
+      "tris": 11598,
+      "scale_xz": 0.187,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "ashcomb",
+      "shape": "ashcomb",
+      "verts": 2224,
+      "tris": 3480,
+      "scale_xz": 0.187,
+      "scale_y": 0.128
+    },
+    {
+      "species_id": "ashfingers_lichen",
+      "shape": "ashfingers_lichen",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.14,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "ashwire",
+      "shape": "ashwire",
+      "verts": 4934,
+      "tris": 6256,
+      "scale_xz": 0.19,
+      "scale_y": 0.118
+    },
+    {
+      "species_id": "banksorrow",
+      "shape": "banksorrow",
+      "verts": 38251,
+      "tris": 42588,
+      "scale_xz": 0.534,
+      "scale_y": 1.918
+    },
+    {
+      "species_id": "bannerreed",
+      "shape": "bannerreed",
+      "verts": 21578,
+      "tris": 27376,
+      "scale_xz": 0.489,
+      "scale_y": 1.071
+    },
+    {
+      "species_id": "barbarrow",
+      "shape": "barbarrow",
+      "verts": 6108,
+      "tris": 8924,
+      "scale_xz": 0.226,
+      "scale_y": 0.425
+    },
+    {
+      "species_id": "barrowbole",
+      "shape": "barrowbole",
+      "verts": 424,
+      "tris": 718,
+      "scale_xz": 0.187,
+      "scale_y": 0.16
+    },
+    {
+      "species_id": "bitterbine",
+      "shape": "bitterbine",
+      "verts": 30183,
+      "tris": 46436,
+      "scale_xz": 0.38,
+      "scale_y": 0.266
+    },
+    {
+      "species_id": "blackneedle",
+      "shape": "blackneedle_thistle",
+      "verts": 34602,
+      "tris": 44472,
+      "scale_xz": 0.463,
+      "scale_y": 0.817
+    },
+    {
+      "species_id": "blue_sundew",
+      "shape": "sundew_mat",
+      "verts": 5337,
+      "tris": 9844,
+      "scale_xz": 0.228,
+      "scale_y": 0.054
+    },
+    {
+      "species_id": "bogfringe",
+      "shape": "bogfringe",
+      "verts": 19249,
+      "tris": 25400,
+      "scale_xz": 0.315,
+      "scale_y": 0.007
+    },
+    {
+      "species_id": "bogglass_moss",
+      "shape": "capitula",
+      "verts": 32810,
+      "tris": 43546,
+      "scale_xz": 0.17,
+      "scale_y": 0.089
+    },
+    {
+      "species_id": "bonecup",
+      "shape": "bonecup_fungus",
+      "verts": 33200,
+      "tris": 50116,
+      "scale_xz": 0.171,
+      "scale_y": 0.072
+    },
+    {
+      "species_id": "brightknot",
+      "shape": "brightknot",
+      "verts": 30082,
+      "tris": 46564,
+      "scale_xz": 0.166,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "brooklace",
+      "shape": "roundleaf",
+      "verts": 1736,
+      "tris": 1862,
+      "scale_xz": 0.124,
+      "scale_y": 0.105
+    },
+    {
+      "species_id": "burlmantle",
+      "shape": "burlmantle",
+      "verts": 22209,
+      "tris": 32924,
+      "scale_xz": 0.76,
+      "scale_y": 0.957
+    },
+    {
+      "species_id": "burrflag",
+      "shape": "burrflag",
+      "verts": 14320,
+      "tris": 20204,
+      "scale_xz": 0.2,
+      "scale_y": 0.62
+    },
+    {
+      "species_id": "butterglint",
+      "shape": "butterglint",
+      "verts": 8278,
+      "tris": 12962,
+      "scale_xz": 0.196,
+      "scale_y": 0.317
+    },
+    {
+      "species_id": "calcifying_drip_moss",
+      "shape": "capitula",
+      "verts": 37857,
+      "tris": 50126,
+      "scale_xz": 0.204,
+      "scale_y": 0.114
+    },
+    {
+      "species_id": "candlecoral",
+      "shape": "candlecoral",
+      "verts": 2926,
+      "tris": 4064,
+      "scale_xz": 0.187,
+      "scale_y": 0.082
+    },
+    {
+      "species_id": "capstar_moss",
+      "shape": "capstar_moss",
+      "verts": 4114,
+      "tris": 3880,
+      "scale_xz": 0.194,
+      "scale_y": 0.19
+    },
+    {
+      "species_id": "carrion_bell",
+      "shape": "carrion_bell",
+      "verts": 6638,
+      "tris": 11356,
+      "scale_xz": 0.241,
+      "scale_y": 0.247
+    },
+    {
+      "species_id": "cinderberry",
+      "shape": "cinderberry",
+      "verts": 2664,
+      "tris": 2994,
+      "scale_xz": 0.34,
+      "scale_y": 0.082
+    },
+    {
+      "species_id": "clinglace",
+      "shape": "vine_clinglace",
+      "verts": 107502,
+      "tris": 166560,
+      "scale_xz": 0.38,
+      "scale_y": 0.17
+    },
+    {
+      "species_id": "cloudtuft",
+      "shape": "cloudtuft",
+      "verts": 1917,
+      "tris": 1938,
+      "scale_xz": 0.173,
+      "scale_y": 0.488
+    },
+    {
+      "species_id": "coalspike",
+      "shape": "coalspike_cattail",
+      "verts": 26658,
+      "tris": 24430,
+      "scale_xz": 0.532,
+      "scale_y": 1.347
+    },
+    {
+      "species_id": "coinrunner",
+      "shape": "creeper",
+      "verts": 2893,
+      "tris": 3942,
+      "scale_xz": 0.266,
+      "scale_y": 0.089
+    },
+    {
+      "species_id": "cradlecup",
+      "shape": "cradlecup",
+      "verts": 2292,
+      "tris": 3472,
+      "scale_xz": 0.165,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "cragparasol",
+      "shape": "microcanopy_cragparasol",
+      "verts": 42830,
+      "tris": 58856,
+      "scale_xz": 0.873,
+      "scale_y": 1.559
+    },
+    {
+      "species_id": "cragset",
+      "shape": "cragset",
+      "verts": 16944,
+      "tris": 26840,
+      "scale_xz": 0.153,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "deepquill",
+      "shape": "deepquill",
+      "verts": 51044,
+      "tris": 65820,
+      "scale_xz": 0.195,
+      "scale_y": 0.08
+    },
+    {
+      "species_id": "dewbonnet",
+      "shape": "mushroom_cluster",
+      "verts": 67799,
+      "tris": 118832,
+      "scale_xz": 0.136,
+      "scale_y": 0.086
+    },
+    {
+      "species_id": "duskbristle",
+      "shape": "duskbristle",
+      "verts": 23986,
+      "tris": 32766,
+      "scale_xz": 0.188,
+      "scale_y": 0.38
+    },
+    {
+      "species_id": "duskpuff",
+      "shape": "duskpuff",
+      "verts": 1549,
+      "tris": 2060,
+      "scale_xz": 0.187,
+      "scale_y": 0.116
+    },
+    {
+      "species_id": "emberbracken",
+      "shape": "emberbracken",
+      "verts": 52071,
+      "tris": 45836,
+      "scale_xz": 0.733,
+      "scale_y": 0.625
+    },
+    {
+      "species_id": "embercrown",
+      "shape": "shrub_embercrown",
+      "verts": 49324,
+      "tris": 54868,
+      "scale_xz": 0.236,
+      "scale_y": 1.511
+    },
+    {
+      "species_id": "embercrust_lichen",
+      "shape": "crust",
+      "verts": 1404,
+      "tris": 1502,
+      "scale_xz": 0.152,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "embercup",
+      "shape": "embercup_moss",
+      "verts": 2536,
+      "tris": 2884,
+      "scale_xz": 0.18,
+      "scale_y": 0.096
+    },
+    {
+      "species_id": "emberfan_fungus",
+      "shape": "bracket",
+      "verts": 2210,
+      "tris": 3866,
+      "scale_xz": 0.116,
+      "scale_y": 0.09
+    },
+    {
+      "species_id": "fenbead",
+      "shape": "pairedleaf",
+      "verts": 4568,
+      "tris": 5050,
+      "scale_xz": 0.19,
+      "scale_y": 0.09
+    },
+    {
+      "species_id": "fencomb",
+      "shape": "milfoil",
+      "verts": 4270,
+      "tris": 3000,
+      "scale_xz": 0.15,
+      "scale_y": 0.435
+    },
+    {
+      "species_id": "fenfoam",
+      "shape": "fenfoam",
+      "verts": 48352,
+      "tris": 74616,
+      "scale_xz": 0.57,
+      "scale_y": 0.703
+    },
+    {
+      "species_id": "fenforge",
+      "shape": "fenforge",
+      "verts": 59431,
+      "tris": 66696,
+      "scale_xz": 0.732,
+      "scale_y": 1.466
+    },
+    {
+      "species_id": "fenhook",
+      "shape": "vine_fenhook",
+      "verts": 110870,
+      "tris": 174400,
+      "scale_xz": 0.38,
+      "scale_y": 0.215
+    },
+    {
+      "species_id": "floodlace_moss",
+      "shape": "carpet",
+      "verts": 9184,
+      "tris": 10178,
+      "scale_xz": 0.238,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "frosttussock",
+      "shape": "tussock",
+      "verts": 8603,
+      "tris": 8696,
+      "scale_xz": 0.124,
+      "scale_y": 0.119
+    },
+    {
+      "species_id": "ghostbonnet",
+      "shape": "mushroom_cluster",
+      "verts": 23317,
+      "tris": 30252,
+      "scale_xz": 0.153,
+      "scale_y": 0.123
+    },
+    {
+      "species_id": "glassfinger",
+      "shape": "iceplant",
+      "verts": 39555,
+      "tris": 56101,
+      "scale_xz": 0.135,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "glasslily",
+      "shape": "glasslily_pad",
+      "verts": 13508,
+      "tris": 21460,
+      "scale_xz": 0.697,
+      "scale_y": 0.237
+    },
+    {
+      "species_id": "glassrush",
+      "shape": "reed",
+      "verts": 58137,
+      "tris": 76750,
+      "scale_xz": 0.228,
+      "scale_y": 0.262
+    },
+    {
+      "species_id": "glass_antlers",
+      "shape": "glass_antlers",
+      "verts": 2855,
+      "tris": 4640,
+      "scale_xz": 0.304,
+      "scale_y": 0.142
+    },
+    {
+      "species_id": "glowbriar",
+      "shape": "shrub_glowbriar",
+      "verts": 34748,
+      "tris": 40422,
+      "scale_xz": 0.546,
+      "scale_y": 1.112
+    },
+    {
+      "species_id": "greywatch",
+      "shape": "greywatch",
+      "verts": 49999,
+      "tris": 44368,
+      "scale_xz": 0.341,
+      "scale_y": 1.246
+    },
+    {
+      "species_id": "hagshair_lichen",
+      "shape": "hagshair_lichen",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.14,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "hallowsting",
+      "shape": "hallowsting",
+      "verts": 13603,
+      "tris": 19940,
+      "scale_xz": 0.633,
+      "scale_y": 0.675
+    },
+    {
+      "species_id": "heddlelace",
+      "shape": "heddlelace",
+      "verts": 45485,
+      "tris": 66328,
+      "scale_xz": 0.57,
+      "scale_y": 0.731
+    },
+    {
+      "species_id": "hollowcrown",
+      "shape": "hollowcrown_tree",
+      "verts": 33051,
+      "tris": 39744,
+      "scale_xz": 0.56,
+      "scale_y": 1.537
+    },
+    {
+      "species_id": "hookthicket",
+      "shape": "hookthicket_brake",
+      "verts": 17687,
+      "tris": 19186,
+      "scale_xz": 0.437,
+      "scale_y": 1.235
+    },
+    {
+      "species_id": "hushclover",
+      "shape": "hushclover",
+      "verts": 22818,
+      "tris": 37188,
+      "scale_xz": 0.171,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "kinkcane",
+      "shape": "kinkcane_brake",
+      "verts": 34314,
+      "tris": 52128,
+      "scale_xz": 0.544,
+      "scale_y": 1.523
+    },
+    {
+      "species_id": "lacemantle",
+      "shape": "microcanopy_lacemantle",
+      "verts": 44795,
+      "tris": 58760,
+      "scale_xz": 1.136,
+      "scale_y": 1.579
+    },
+    {
+      "species_id": "lanternbrush",
+      "shape": "shrub_lanternbrush",
+      "verts": 22280,
+      "tris": 28220,
+      "scale_xz": 0.35,
+      "scale_y": 1.811
+    },
+    {
+      "species_id": "lanternsedge",
+      "shape": "reed",
+      "verts": 3146,
+      "tris": 3606,
+      "scale_xz": 0.264,
+      "scale_y": 0.491
+    },
+    {
+      "species_id": "marrowbloom",
+      "shape": "marrowbloom_stem",
+      "verts": 21678,
+      "tris": 49860,
+      "scale_xz": 0.207,
+      "scale_y": 0.273
+    },
+    {
+      "species_id": "marshkettle",
+      "shape": "marshkettle",
+      "verts": 7623,
+      "tris": 11409,
+      "scale_xz": 0.304,
+      "scale_y": 0.253
+    },
+    {
+      "species_id": "miremyrtle",
+      "shape": "miremyrtle",
+      "verts": 24232,
+      "tris": 25712,
+      "scale_xz": 0.368,
+      "scale_y": 0.758
+    },
+    {
+      "species_id": "mirepocket",
+      "shape": "mirepocket",
+      "verts": 7829,
+      "tris": 10440,
+      "scale_xz": 0.159,
+      "scale_y": 0.029
+    },
+    {
+      "species_id": "mirespire",
+      "shape": "mirespire",
+      "verts": 71838,
+      "tris": 50080,
+      "scale_xz": 0.706,
+      "scale_y": 1.626
+    },
+    {
+      "species_id": "mirrorleaf",
+      "shape": "floatleaf",
+      "verts": 1940,
+      "tris": 2892,
+      "scale_xz": 0.405,
+      "scale_y": 0.09
+    },
+    {
+      "species_id": "mirrorstrap_fern",
+      "shape": "mirrorstrap_fern",
+      "verts": 3024,
+      "tris": 4932,
+      "scale_xz": 0.147,
+      "scale_y": 0.475
+    },
+    {
+      "species_id": "mistviolet",
+      "shape": "mistviolet",
+      "verts": 12823,
+      "tris": 21298,
+      "scale_xz": 0.187,
+      "scale_y": 0.177
+    },
+    {
+      "species_id": "moonbark",
+      "shape": "moonbark",
+      "verts": 53124,
+      "tris": 66808,
+      "scale_xz": 0.648,
+      "scale_y": 1.975
+    },
+    {
+      "species_id": "mooncoin",
+      "shape": "roundleaf",
+      "verts": 3503,
+      "tris": 4812,
+      "scale_xz": 0.18,
+      "scale_y": 0.089
+    },
+    {
+      "species_id": "moonfern",
+      "shape": "fern",
+      "verts": 2498,
+      "tris": 4072,
+      "scale_xz": 0.26,
+      "scale_y": 0.583
+    },
+    {
+      "species_id": "moonshell_lichen",
+      "shape": "moonshell_lichen",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.14,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "nutglade",
+      "shape": "nutglade",
+      "verts": 39460,
+      "tris": 45256,
+      "scale_xz": 0.509,
+      "scale_y": 1.763
+    },
+    {
+      "species_id": "paddlerib",
+      "shape": "paddlerib",
+      "verts": 2628,
+      "tris": 3288,
+      "scale_xz": 0.355,
+      "scale_y": 0.425
+    },
+    {
+      "species_id": "pearl_cushion_moss",
+      "shape": "cushion",
+      "verts": 8083,
+      "tris": 11714,
+      "scale_xz": 0.125,
+      "scale_y": 0.089
+    },
+    {
+      "species_id": "pinequilt_moss",
+      "shape": "pinequilt_moss",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.323,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "pitcher_plant",
+      "shape": "pitcher_rosette",
+      "verts": 34328,
+      "tris": 50518,
+      "scale_xz": 0.431,
+      "scale_y": 0.635
+    },
+    {
+      "species_id": "plumegrass",
+      "shape": "pampas",
+      "verts": 42650,
+      "tris": 40768,
+      "scale_xz": 0.097,
+      "scale_y": 0.9
+    },
+    {
+      "species_id": "pondstars",
+      "shape": "pondstars",
+      "verts": 3190,
+      "tris": 3624,
+      "scale_xz": 0.144,
+      "scale_y": 0.096
+    },
+    {
+      "species_id": "prismstar",
+      "shape": "herb",
+      "verts": 692,
+      "tris": 766,
+      "scale_xz": 0.148,
+      "scale_y": 0.109
+    },
+    {
+      "species_id": "pulsing_mycelial_slime",
+      "shape": "crust",
+      "verts": 1406,
+      "tris": 1504,
+      "scale_xz": 0.269,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "quillfeather_moss",
+      "shape": "quillfeather_moss",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.323,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "quillsedge",
+      "shape": "quillsedge",
+      "verts": 13167,
+      "tris": 20484,
+      "scale_xz": 0.23,
+      "scale_y": 0.445
+    },
+    {
+      "species_id": "rainshield",
+      "shape": "microcanopy_rainshield",
+      "verts": 18783,
+      "tris": 31465,
+      "scale_xz": 1.149,
+      "scale_y": 1.59
+    },
+    {
+      "species_id": "rain_jelly",
+      "shape": "rain_jelly",
+      "verts": 1477,
+      "tris": 2376,
+      "scale_xz": 0.291,
+      "scale_y": 0.12
+    },
+    {
+      "species_id": "reekhorn",
+      "shape": "reekhorn",
+      "verts": 6225,
+      "tris": 8616,
+      "scale_xz": 0.187,
+      "scale_y": 0.202
+    },
+    {
+      "species_id": "ringreed",
+      "shape": "reed",
+      "verts": 12147,
+      "tris": 17666,
+      "scale_xz": 0.279,
+      "scale_y": 0.357
+    },
+    {
+      "species_id": "ruffle_lichen",
+      "shape": "foliose",
+      "verts": 1935,
+      "tris": 2790,
+      "scale_xz": 0.15,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "rustbellow_moss",
+      "shape": "rustbellow_moss",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.19,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "saprophytic_pitcher_fungus",
+      "shape": "pitcher",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.247,
+      "scale_y": 0.171
+    },
+    {
+      "species_id": "sceptrefern",
+      "shape": "sceptrefern",
+      "verts": 16293,
+      "tris": 14740,
+      "scale_xz": 0.633,
+      "scale_y": 0.642
+    },
+    {
+      "species_id": "shadebell",
+      "shape": "shrub_shadebell",
+      "verts": 31505,
+      "tris": 48353,
+      "scale_xz": 0.42,
+      "scale_y": 1.68
+    },
+    {
+      "species_id": "shadewrap",
+      "shape": "shadewrap",
+      "verts": 107502,
+      "tris": 166560,
+      "scale_xz": 0.38,
+      "scale_y": 0.213
+    },
+    {
+      "species_id": "shiverleaf",
+      "shape": "shiverleaf",
+      "verts": 36309,
+      "tris": 47756,
+      "scale_xz": 0.713,
+      "scale_y": 1.79
+    },
+    {
+      "species_id": "silkgleam_moss",
+      "shape": "silkgleam_moss",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.266,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "siltstars",
+      "shape": "carpet",
+      "verts": 2231,
+      "tris": 2846,
+      "scale_xz": 0.204,
+      "scale_y": 0.317
+    },
+    {
+      "species_id": "silverfelt",
+      "shape": "silverfelt",
+      "verts": 40831,
+      "tris": 44184,
+      "scale_xz": 0.273,
+      "scale_y": 0.76
+    },
+    {
+      "species_id": "silverweed",
+      "shape": "submerged_whorl",
+      "verts": 2944,
+      "tris": 2890,
+      "scale_xz": 0.427,
+      "scale_y": 0.224
+    },
+    {
+      "species_id": "slickmantle",
+      "shape": "slickmantle",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.266,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "snaptrap",
+      "shape": "snaptrap_rosette",
+      "verts": 28191,
+      "tris": 41140,
+      "scale_xz": 0.342,
+      "scale_y": 0.137
+    },
+    {
+      "species_id": "sootband",
+      "shape": "sootband",
+      "verts": 11283,
+      "tris": 20260,
+      "scale_xz": 0.212,
+      "scale_y": 0.564
+    },
+    {
+      "species_id": "spiralvine",
+      "shape": "vine_spiralvine",
+      "verts": 30183,
+      "tris": 46436,
+      "scale_xz": 0.38,
+      "scale_y": 0.213
+    },
+    {
+      "species_id": "splitcrown",
+      "shape": "microcanopy_splitcrown",
+      "verts": 47382,
+      "tris": 65914,
+      "scale_xz": 1.004,
+      "scale_y": 1.507
+    },
+    {
+      "species_id": "starbulb",
+      "shape": "starbulb_umbel",
+      "verts": 27379,
+      "tris": 31774,
+      "scale_xz": 0.38,
+      "scale_y": 0.598
+    },
+    {
+      "species_id": "starmoss",
+      "shape": "carpet",
+      "verts": 3577,
+      "tris": 3910,
+      "scale_xz": 0.138,
+      "scale_y": 0.056
+    },
+    {
+      "species_id": "starsplit",
+      "shape": "starsplit",
+      "verts": 2172,
+      "tris": 3460,
+      "scale_xz": 0.14,
+      "scale_y": 0.1
+    },
+    {
+      "species_id": "starveil",
+      "shape": "starveil",
+      "verts": 9643,
+      "tris": 14832,
+      "scale_xz": 0.156,
+      "scale_y": 0.228
+    },
+    {
+      "species_id": "stoneknot_moss",
+      "shape": "stoneknot_moss",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.14,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "streamribbon",
+      "shape": "ribbonweed",
+      "verts": 1066,
+      "tris": 1214,
+      "scale_xz": 0.073,
+      "scale_y": 0.497
+    },
+    {
+      "species_id": "sunscald_lichen",
+      "shape": "sunscald_lichen",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.152,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "sunstone_rosette",
+      "shape": "succulent",
+      "verts": 7853,
+      "tris": 13576,
+      "scale_xz": 0.136,
+      "scale_y": 0.133
+    },
+    {
+      "species_id": "swanfrond",
+      "shape": "swanfrond",
+      "verts": 36657,
+      "tris": 32108,
+      "scale_xz": 0.316,
+      "scale_y": 0.697
+    },
+    {
+      "species_id": "tankbloom",
+      "shape": "tankbloom_bromeliad",
+      "verts": 6875,
+      "tris": 8364,
+      "scale_xz": 0.629,
+      "scale_y": 0.523
+    },
+    {
+      "species_id": "thigmotropic_resin_strangler",
+      "shape": "vine",
+      "verts": 107502,
+      "tris": 166560,
+      "scale_xz": 0.431,
+      "scale_y": 0.616
+    },
+    {
+      "species_id": "thornmantle",
+      "shape": "thornmantle",
+      "verts": 53180,
+      "tris": 58804,
+      "scale_xz": 0.542,
+      "scale_y": 2.2
+    },
+    {
+      "species_id": "tidebell",
+      "shape": "pairedleaf",
+      "verts": 6770,
+      "tris": 10868,
+      "scale_xz": 0.174,
+      "scale_y": 0.532
+    },
+    {
+      "species_id": "trifold",
+      "shape": "trifoliate",
+      "verts": 42598,
+      "tris": 51180,
+      "scale_xz": 0.193,
+      "scale_y": 0.079
+    },
+    {
+      "species_id": "trumpetbind",
+      "shape": "trumpetbind",
+      "verts": 110870,
+      "tris": 174400,
+      "scale_xz": 0.38,
+      "scale_y": 0.264
+    },
+    {
+      "species_id": "turgor_bladder_lichen",
+      "shape": "foliose",
+      "verts": 2054,
+      "tris": 2960,
+      "scale_xz": 0.287,
+      "scale_y": 0.152
+    },
+    {
+      "species_id": "vaultfern",
+      "shape": "microcanopy_vaultfern",
+      "verts": 54076,
+      "tris": 69036,
+      "scale_xz": 1.033,
+      "scale_y": 1.449
+    },
+    {
+      "species_id": "veilblade",
+      "shape": "veilblade_curtain",
+      "verts": 85224,
+      "tris": 104472,
+      "scale_xz": 0.44,
+      "scale_y": 1.042
+    },
+    {
+      "species_id": "veilfern",
+      "shape": "fern",
+      "verts": 50140,
+      "tris": 65220,
+      "scale_xz": 0.22,
+      "scale_y": 0.323
+    },
+    {
+      "species_id": "velvetweave_moss",
+      "shape": "carpet",
+      "verts": 7960,
+      "tris": 11022,
+      "scale_xz": 0.289,
+      "scale_y": 0.079
+    },
+    {
+      "species_id": "widowspire",
+      "shape": "widowspire",
+      "verts": 20755,
+      "tris": 28692,
+      "scale_xz": 0.57,
+      "scale_y": 1.059
+    },
+    {
+      "species_id": "wispthread_moss",
+      "shape": "wispthread_moss",
+      "verts": 91,
+      "tris": 144,
+      "scale_xz": 0.323,
+      "scale_y": 0.05
+    },
+    {
+      "species_id": "witchberry",
+      "shape": "witchberry",
+      "verts": 57291,
+      "tris": 71457,
+      "scale_xz": 0.471,
+      "scale_y": 1.879
+    }
+  ]
+}
