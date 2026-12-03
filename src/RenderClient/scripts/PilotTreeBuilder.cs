@@ -35,12 +35,13 @@ public static class PilotTreeBuilder
     public static PilotTreeBuildResult BuildPilotTree(
         PilotTreeState tree,
         Func<float, float, float> sampleHeightM,
-        HexDomain hex)
+        HexDomain hex,
+        bool fullRound = false)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        var b = new Builder(st, tree, sampleHeightM, hex);
+        var b = new Builder(st, tree, sampleHeightM, hex, fullRound);
         b.BuildRoots();
         b.BuildTrunk();
         b.BuildCrown();
@@ -55,6 +56,7 @@ public static class PilotTreeBuilder
         private readonly Func<float, float, float> _ground;
         private readonly HexDomain _hex;
         private readonly DeterministicRng _rng;
+        private readonly bool _fullRound;
 
         private readonly float _r;
         private readonly float _h;
@@ -68,12 +70,13 @@ public static class PilotTreeBuilder
         public float MossAmount { get; }
         public List<PilotSprigInstance> Sprigs { get; } = new(768);
 
-        public Builder(SurfaceTool st, PilotTreeState tree, Func<float, float, float> ground, HexDomain hex)
+        public Builder(SurfaceTool st, PilotTreeState tree, Func<float, float, float> ground, HexDomain hex, bool fullRound)
         {
             _st = st;
             _tree = tree;
             _ground = ground;
             _hex = hex;
+            _fullRound = fullRound;
             _rng = new DeterministicRng(tree.Seed ^ 0x50177233CAFEUL);
 
             var def = tree.Def;
@@ -233,8 +236,8 @@ public static class PilotTreeBuilder
 
             const int rows = 56;
             const int sides = 44;
-            float startAngle = _facing - Mathf.Pi / 3f;
-            float sweep = 2f * Mathf.Pi / 3f;
+            float startAngle = _fullRound ? 0f : _facing - Mathf.Pi / 3f;
+            float sweep = _fullRound ? Mathf.Tau : 2f * Mathf.Pi / 3f;
             float dA = 0.08f * sweep / sides;
             float dT = 0.5f / rows;
 
@@ -331,36 +334,39 @@ public static class PilotTreeBuilder
             }
 
             // Two flat cutaway back planes along the hex edges meeting at the corner
-            Vector3 cutN0 = new(Mathf.Cos(startAngle - Mathf.Pi * 0.5f), 0f, Mathf.Sin(startAngle - Mathf.Pi * 0.5f));
-            Vector3 cutN1 = new(Mathf.Cos(startAngle + sweep + Mathf.Pi * 0.5f), 0f, Mathf.Sin(startAngle + sweep + Mathf.Pi * 0.5f));
-            for (int i = 0; i < rows; i++)
+            if (!_fullRound)
             {
-                float t0 = boleTop * i / rows;
-                float t1 = boleTop * (i + 1) / rows;
-                Vector3 c0 = Centre(t0);
-                Vector3 c1 = Centre(t1);
+                Vector3 cutN0 = new(Mathf.Cos(startAngle - Mathf.Pi * 0.5f), 0f, Mathf.Sin(startAngle - Mathf.Pi * 0.5f));
+                Vector3 cutN1 = new(Mathf.Cos(startAngle + sweep + Mathf.Pi * 0.5f), 0f, Mathf.Sin(startAngle + sweep + Mathf.Pi * 0.5f));
+                for (int i = 0; i < rows; i++)
+                {
+                    float t0 = boleTop * i / rows;
+                    float t1 = boleTop * (i + 1) / rows;
+                    Vector3 c0 = Centre(t0);
+                    Vector3 c1 = Centre(t1);
 
-                var p0a = rings[i, 0];
-                var p1a = rings[i + 1, 0];
-                float d0a = new Vector2(p0a.Pos.X - c0.X, p0a.Pos.Z - c0.Z).Length();
-                float d1a = new Vector2(p1a.Pos.X - c1.X, p1a.Pos.Z - c1.Z).Length();
-                AddQuadFacing(
-                    new Vtx(c0, cutN0, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c0.Y - _origin.Y), Vector2.One),
-                    p0a with { Nrm = cutN0, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d0a, p0a.Pos.Y - _origin.Y) },
-                    p1a with { Nrm = cutN0, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d1a, p1a.Pos.Y - _origin.Y) },
-                    new Vtx(c1, cutN0, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c1.Y - _origin.Y), Vector2.One),
-                    cutN0);
+                    var p0a = rings[i, 0];
+                    var p1a = rings[i + 1, 0];
+                    float d0a = new Vector2(p0a.Pos.X - c0.X, p0a.Pos.Z - c0.Z).Length();
+                    float d1a = new Vector2(p1a.Pos.X - c1.X, p1a.Pos.Z - c1.Z).Length();
+                    AddQuadFacing(
+                        new Vtx(c0, cutN0, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c0.Y - _origin.Y), Vector2.One),
+                        p0a with { Nrm = cutN0, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d0a, p0a.Pos.Y - _origin.Y) },
+                        p1a with { Nrm = cutN0, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d1a, p1a.Pos.Y - _origin.Y) },
+                        new Vtx(c1, cutN0, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c1.Y - _origin.Y), Vector2.One),
+                        cutN0);
 
-                var p0b = rings[i, sides];
-                var p1b = rings[i + 1, sides];
-                float d0b = new Vector2(p0b.Pos.X - c0.X, p0b.Pos.Z - c0.Z).Length();
-                float d1b = new Vector2(p1b.Pos.X - c1.X, p1b.Pos.Z - c1.Z).Length();
-                AddQuadFacing(
-                    new Vtx(c0, cutN1, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c0.Y - _origin.Y), Vector2.One),
-                    new Vtx(c1, cutN1, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c1.Y - _origin.Y), Vector2.One),
-                    p1b with { Nrm = cutN1, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d1b, p1b.Pos.Y - _origin.Y) },
-                    p0b with { Nrm = cutN1, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d0b, p0b.Pos.Y - _origin.Y) },
-                    cutN1);
+                    var p0b = rings[i, sides];
+                    var p1b = rings[i + 1, sides];
+                    float d0b = new Vector2(p0b.Pos.X - c0.X, p0b.Pos.Z - c0.Z).Length();
+                    float d1b = new Vector2(p1b.Pos.X - c1.X, p1b.Pos.Z - c1.Z).Length();
+                    AddQuadFacing(
+                        new Vtx(c0, cutN1, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c0.Y - _origin.Y), Vector2.One),
+                        new Vtx(c1, cutN1, new Color(0.95f, 0.95f, 0.95f, 0.95f), new Vector2(0f, c1.Y - _origin.Y), Vector2.One),
+                        p1b with { Nrm = cutN1, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d1b, p1b.Pos.Y - _origin.Y) },
+                        p0b with { Nrm = cutN1, Col = new Color(0.95f, 0.95f, 0.95f, 0.95f), Uv = new Vector2(d0b, p0b.Pos.Y - _origin.Y) },
+                        cutN1);
+                }
             }
 
             if (cycad) BuildCycadArmor();
@@ -462,6 +468,26 @@ public static class PilotTreeBuilder
 
         public void BuildRoots()
         {
+            if (_fullRound)
+            {
+                for (int r = 0; r < 6; r++)
+                {
+                    float a = r * (Mathf.Tau / 6f) + _rng.Range(-0.18f, 0.18f);
+                    float len = Mathf.Max(_r * 2.6f, 0.95f) * _rng.Range(0.85f, 1.15f);
+                    var samples = new List<PilotRootSample>(9);
+                    for (int k = 0; k <= 8; k++)
+                    {
+                        float t = k / 8f;
+                        float ang = a + Mathf.Sin(t * 3.0f + r) * 0.14f;
+                        var p = _tree.AnchorM + new Vec2(Mathf.Cos(ang), Mathf.Sin(ang)) * (len * t);
+                        float taper = MathF.Pow(1f - t, 0.85f);
+                        samples.Add(new PilotRootSample(p, _ground(p.X, p.Y), _r * 0.42f * taper, _r * 0.55f * taper));
+                    }
+                    EmitTerrainRootRibbon(samples, widthScale: 0.90f, heightScale: 0.82f);
+                }
+                return;
+            }
+
             foreach (var path in _tree.Roots)
             {
                 var samples = path.Samples;
@@ -643,6 +669,7 @@ public static class PilotTreeBuilder
                     BuildBroadleaf(isBaobab: false);
                     break;
                 case "glass_pith_lantern_banyan":
+                    BuildGlassPithSeams();
                     BuildBanyan();
                     break;
                 case "chalk_knuckle_ironbough":
@@ -650,15 +677,19 @@ public static class PilotTreeBuilder
                     BuildCinnabar();
                     break;
                 case "censer_pod_weeping_alder":
+                    BuildCenserPods();
                     BuildWillow();
                     break;
                 case "spindle_flute_cloud_fig":
+                    BuildSpindleFluteRidges();
                     BuildBanyan();
                     break;
                 case "copper_peel_shagbark":
+                    BuildCopperPeelRibbons();
                     BuildRedwood();
                     break;
                 case "gutter_frond_crown_palm":
+                    BuildGutterFrondSpouts();
                     BuildCycad();
                     break;
                 default:
@@ -670,10 +701,12 @@ public static class PilotTreeBuilder
         private void BuildLenticelBlisters()
         {
             Color blisterCol = new(0.62f, 0.58f, 0.42f, 1.0f);
-            for (int i = 0; i < 16; i++)
+            float spread = _fullRound ? Mathf.Pi : 0.78f;
+            int count = _fullRound ? 28 : 16;
+            for (int i = 0; i < count; i++)
             {
                 float t = _rng.Range(0.10f, 0.68f);
-                float a = _facing + _rng.Range(-0.78f, 0.78f);
+                float a = _facing + _rng.Range(-spread, spread);
                 Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 Vector3 pos = Centre(t) + n * (Radius(t) * 0.96f);
                 AddEllipsoid(pos, new Vector3(_r * 0.08f, _r * 0.05f, _r * 0.08f), blisterCol);
@@ -683,19 +716,124 @@ public static class PilotTreeBuilder
         private void BuildBurlKnuckles()
         {
             Color burlCol = new(0.92f, 0.91f, 0.88f, 1.0f);
-            for (int i = 0; i < 10; i++)
+            float spread = _fullRound ? Mathf.Pi : 0.70f;
+            int count = _fullRound ? 18 : 10;
+            for (int i = 0; i < count; i++)
             {
                 float t = _rng.Range(0.18f, 0.76f);
-                float a = _facing + _rng.Range(-0.70f, 0.70f);
+                float a = _facing + _rng.Range(-spread, spread);
                 Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 Vector3 pos = Centre(t) + n * (Radius(t) * 0.92f);
-                float sz = _r * _rng.Range(0.14f, 0.24f);
+                float sz = _r * _rng.Range(0.16f, 0.28f);
                 AddEllipsoid(pos, new Vector3(sz, sz * 0.82f, sz), burlCol);
+            }
+        }
+
+        private void BuildGlassPithSeams()
+        {
+            Color amberCol = new(0.95f, 0.58f, 0.14f, 1.0f);
+            float spread = _fullRound ? Mathf.Pi : 0.72f;
+            int count = _fullRound ? 14 : 8;
+            for (int i = 0; i < count; i++)
+            {
+                float a = _facing + _rng.Range(-spread, spread);
+                Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                for (int s = 0; s < 5; s++)
+                {
+                    float t = 0.12f + s * 0.14f + _rng.Range(-0.02f, 0.02f);
+                    Vector3 pos = Centre(t) + n * (Radius(t) * 0.95f);
+                    AddEllipsoid(pos, new Vector3(_r * 0.045f, _r * 0.20f, _r * 0.045f), amberCol);
+                }
+            }
+        }
+
+        private void BuildCenserPods()
+        {
+            Color podCol = new(0.46f, 0.36f, 0.24f, 1.0f);
+            int count = _fullRound ? 20 : 14;
+            for (int i = 0; i < count; i++)
+            {
+                float a = CrownAngle(i, 0.85f);
+                float dist = _canopyR * _rng.Range(0.45f, 0.92f);
+                float y = _h * _rng.Range(0.55f, 0.86f);
+                Vector3 top = _origin + new Vector3(Mathf.Cos(a) * dist, y, Mathf.Sin(a) * dist);
+                Vector3 bot = top + Vector3.Down * _rng.Range(0.24f, 0.42f);
+                AddBranchTube([top, bot], _r * 0.015f, _r * 0.010f, sides: 5);
+                AddEllipsoid(bot, new Vector3(_r * 0.11f, _r * 0.16f, _r * 0.11f), podCol);
+            }
+        }
+
+        private void BuildSpindleFluteRidges()
+        {
+            Color ridgeCol = new(0.82f, 0.80f, 0.72f, 1.0f);
+            int count = _fullRound ? 16 : 10;
+            for (int i = 0; i < count; i++)
+            {
+                float a = _fullRound ? (i * Mathf.Tau / count) : (_facing + (i - 4.5f) * 0.16f);
+                Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                for (int s = 0; s < 6; s++)
+                {
+                    float t = 0.08f + s * 0.12f;
+                    Vector3 pos = Centre(t) + n * (Radius(t) * 0.96f);
+                    AddEllipsoid(pos, new Vector3(_r * 0.07f, _r * 0.22f, _r * 0.07f), ridgeCol);
+                }
+            }
+        }
+
+        private void BuildCopperPeelRibbons()
+        {
+            Color copperCol = new(0.76f, 0.36f, 0.18f, 1.0f);
+            float spread = _fullRound ? Mathf.Pi : 0.80f;
+            int count = _fullRound ? 28 : 16;
+            for (int i = 0; i < count; i++)
+            {
+                float t0 = _rng.Range(0.10f, 0.72f);
+                float t1 = t0 + _rng.Range(0.06f, 0.12f);
+                float a = _facing + _rng.Range(-spread, spread);
+                float da = _rng.Range(0.18f, 0.30f);
+                Vector3 n0 = new(Mathf.Cos(a - da), 0f, Mathf.Sin(a - da));
+                Vector3 n1 = new(Mathf.Cos(a + da), 0f, Mathf.Sin(a + da));
+                float r0 = Radius(t0) * 1.01f;
+                float r1 = Radius(t1) * 1.14f; // curls outward at top edge
+                Vector3 p0 = Centre(t0) + n0 * r0;
+                Vector3 p1 = Centre(t0) + n1 * r0;
+                Vector3 p2 = Centre(t1) + n1 * r1;
+                Vector3 p3 = Centre(t1) + n0 * r1;
+                Vector3 outN = (n0 + n1).Normalized();
+                AddQuadFacing(
+                    new Vtx(p0, outN, copperCol, new Vector2(0, 0), new Vector2(0, 1)),
+                    new Vtx(p1, outN, copperCol, new Vector2(1, 0), new Vector2(0, 1)),
+                    new Vtx(p2, outN, copperCol, new Vector2(1, 1), new Vector2(0, 1)),
+                    new Vtx(p3, outN, copperCol, new Vector2(0, 1), new Vector2(0, 1)),
+                    outN);
+            }
+        }
+
+        private void BuildGutterFrondSpouts()
+        {
+            // Organic fibrous leaf-base scars along upper trunk instead of flat octagonal plates
+            Color scarCol = new(0.46f, 0.38f, 0.25f, 1.0f);
+            int rows = 14;
+            int cols = _fullRound ? 12 : 5;
+            for (int r = 0; r < rows; r++)
+            {
+                float t = 0.18f + r * 0.052f;
+                for (int c = 0; c < cols; c++)
+                {
+                    float a = _fullRound
+                        ? (c + (r % 2) * 0.5f) * (Mathf.Tau / cols)
+                        : _facing + (c - (cols - 1) * 0.5f) * 0.28f + (r % 2) * 0.14f;
+                    Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    Vector3 pos = Centre(t) + n * (Radius(t) * 0.98f);
+                    AddEllipsoid(pos, new Vector3(_r * 0.11f, _r * 0.045f, _r * 0.11f), scarCol);
+                }
             }
         }
 
         private float CrownAngle(int index, float arcFraction)
         {
+            if (_fullRound)
+                return _facing + ((index * 2.3999632f) % Mathf.Tau);
             float half = Mathf.Pi / 3f * arcFraction;
             float golden = (index * 0.6180339887f) % 1f;
             return _facing - half + golden * (2f * half);
@@ -841,7 +979,7 @@ public static class PilotTreeBuilder
             // Lower gnarled deadwood stubs
             for (int j = 0; j < 5; j++)
             {
-                float a = _facing + _rng.Range(-0.75f, 0.75f);
+                float a = _fullRound ? CrownAngle(j, 0.90f) : _facing + _rng.Range(-0.75f, 0.75f);
                 var stub = MakeBranchPath(Centre(0.32f + j * 0.06f), a, _r * _rng.Range(1.2f, 2.0f), _r * 0.22f, _r * 0.15f);
                 AddBranchTube(stub, _r * 0.10f, _r * 0.03f, sides: 6);
             }
@@ -851,7 +989,7 @@ public static class PilotTreeBuilder
                 int limbs = 4 + tier % 2;
                 for (int c = 0; c < limbs; c++)
                 {
-                    float a = _facing + _rng.Range(-0.78f, 0.78f);
+                    float a = _fullRound ? CrownAngle(tier * 7 + c, 0.90f) : _facing + _rng.Range(-0.78f, 0.78f);
                     float t = 0.56f + tier * 0.09f;
                     float len = _canopyR * _rng.Range(0.80f, 1.12f) * (1f - 0.10f * tier);
                     var bPath = MakeBranchPath(Centre(t), a, len, len * 0.32f, len * 0.14f);
@@ -954,9 +1092,10 @@ public static class PilotTreeBuilder
                 }
             }
 
-            for (int i = 0; i < 4; i++)
+            int arms = _fullRound ? 6 : 4;
+            for (int i = 0; i < arms; i++)
             {
-                float a = _facing + (i - 1.5f) * 0.48f;
+                float a = _fullRound ? CrownAngle(i, 0.90f) : _facing + (i - 1.5f) * 0.48f;
                 Fork(Centre(0.74f), a, 0.48f, _canopyR * 0.46f, _r * 0.22f, 0);
             }
         }

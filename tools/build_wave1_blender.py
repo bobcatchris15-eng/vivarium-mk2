@@ -445,7 +445,7 @@ def build_coin_pelt_floating_mat(stage: int):
         cx = math.cos(ang) * r_off
         cy = math.sin(ang) * r_off
         pad_r = rng.uniform(0.055, 0.095) * (0.82 if stage == 1 else 1.0)
-        pz = 0.02 + (i % 3) * 0.003
+        pz = 0.17 + (i % 3) * 0.004
 
         # Slightly cupped floating coin pad mapped 1:1 to coin_pelt_floating_mat/albedo_alpha.png
         start_idx = len(b.verts)

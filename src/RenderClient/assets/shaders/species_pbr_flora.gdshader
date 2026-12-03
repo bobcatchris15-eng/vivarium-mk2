@@ -11,9 +11,12 @@ uniform sampler2D secondary_normal_tex : hint_normal, filter_linear_mipmap_aniso
 uniform sampler2D secondary_orm_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 
 uniform vec3 stem_color : source_color = vec3(0.24, 0.20, 0.14);
+uniform vec3 secondary_color : source_color = vec3(0.55, 0.32, 0.14);
+uniform float secondary_roughness : hint_range(0.05, 1.0) = 0.35;
 uniform vec3 backlight_tint : source_color = vec3(0.45, 0.65, 0.18);
 uniform float backlight_strength : hint_range(0.0, 1.5) = 0.55;
 uniform float cuticle_clearcoat : hint_range(0.0, 1.0) = 0.22;
+uniform float specular_strength : hint_range(0.0, 0.6) = 0.14;
 uniform float roughness_scale : hint_range(0.2, 1.6) = 1.0;
 uniform bool is_aquatic = false;
 uniform bool is_slime = false;
@@ -69,22 +72,26 @@ void fragment() {
     vec2 uv_sample = is_tileable ? fract(v_uv) : clamp(v_uv, vec2(0.001), vec2(0.999));
 
     if (is_slime || (part_tag > 1.5 && !has_secondary_tex)) {
-        // Glossy pulsing amber protoplasmic slime or secondary plum flower
+        // Glossy pulsing amber protoplasmic slime or species-specific secondary organ with organic micro-mottling
         float pulse = is_slime ? (0.80 + 0.20 * sin(TIME * 2.4 + v_world_pos.x * 28.0 + v_world_pos.z * 24.0)) : 1.0;
-        vec3 col = is_slime ? vec3(0.48, 0.24, 0.03) * pulse : vec3(0.24, 0.10, 0.14);
+        float mottle = sin(v_uv.x * 31.4 + v_world_pos.x * 42.0) * cos(v_uv.y * 25.1 + v_world_pos.z * 38.0) * 0.10;
+        float rib = sin(v_uv.x * 50.26) * 0.06;
+        vec3 col = is_slime ? vec3(0.48, 0.24, 0.03) * pulse : clamp(secondary_color * (1.0 + mottle + rib), vec3(0.02), vec3(0.90));
+        float sec_rgh = is_slime ? 0.14 : clamp(secondary_roughness + mottle * 0.4, 0.08, 0.96);
         ALBEDO = col;
-        ROUGHNESS = is_slime ? 0.14 : 0.62;
-        SPECULAR = is_slime ? 0.65 : 0.22;
-        CLEARCOAT = is_slime ? 0.85 : 0.10;
+        ROUGHNESS = sec_rgh;
+        SPECULAR = is_slime ? 0.65 : mix(0.32, 0.05, sec_rgh);
+        CLEARCOAT = is_slime ? 0.85 : (sec_rgh < 0.24 ? 0.35 : 0.0);
         EMISSION = is_slime ? col * 0.12 : vec3(0.0);
-        AO = 0.85;
+        AO = clamp(0.75 + rib * 1.5, 0.45, 1.0);
     } else if (part_tag > 0.5 && part_tag < 1.5) {
-        // Woody stem, copper stolon, rhizome, or hanging water-root
-        vec3 col = clamp(stem_color + vec3(pig * 0.3, pig * 0.4, -pig * 0.2), vec3(0.02), vec3(0.85));
+        // Woody stem, copper stolon, rhizome, or hanging water-root with fibrous striation
+        float stria = sin(v_uv.x * 37.7 + v_uv.y * 6.28) * 0.09 + sin(v_uv.y * 44.0) * 0.05;
+        vec3 col = clamp(stem_color * (1.0 + stria) + vec3(pig * 0.3, pig * 0.4, -pig * 0.2), vec3(0.02), vec3(0.85));
         col *= mix(1.0, 0.70, ambient_wetness * 0.50);
         ALBEDO = col;
-        ROUGHNESS = mix(0.76, 0.38, ambient_wetness * 0.55);
-        SPECULAR = 0.18;
+        ROUGHNESS = clamp(mix(0.84, 0.48, ambient_wetness * 0.45) - stria * 0.3, 0.30, 0.96);
+        SPECULAR = 0.08;
         AO = mix(0.55, 1.0, smoothstep(0.0, 0.25, v_uv2.y));
     } else {
         bool use_sec = (part_tag > 1.5 && has_secondary_tex);
@@ -105,18 +112,20 @@ void fragment() {
         col = mix(col, col * vec3(1.15, 0.90, 0.52), senescence * 0.55);
         col *= mix(1.0, 0.76, ambient_wetness * 0.40);
 
-        float rough = clamp(orm.g * roughness_scale, 0.18, 0.94);
-        rough = mix(rough, max(0.16, rough * 0.62), ambient_wetness * 0.55);
+        float rough = clamp(orm.g * roughness_scale, 0.18, 0.96);
+        if (cuticle_clearcoat >= 0.06) {
+            rough = mix(rough, max(0.18, rough * 0.68), ambient_wetness * 0.45);
+        }
 
         ALBEDO = col;
         NORMAL_MAP = n_map;
-        NORMAL_MAP_DEPTH = 1.15;
+        NORMAL_MAP_DEPTH = 1.25;
         ROUGHNESS = rough;
-        SPECULAR = 0.14;
-        CLEARCOAT = mix(cuticle_clearcoat * 0.22, cuticle_clearcoat * 0.60, ambient_wetness);
+        SPECULAR = specular_strength * (1.0 - rough * 0.70);
+        CLEARCOAT = cuticle_clearcoat < 0.06 ? 0.0 : mix(cuticle_clearcoat * 0.18, cuticle_clearcoat * 0.52, ambient_wetness);
         CLEARCOAT_ROUGHNESS = mix(0.46, 0.26, ambient_wetness);
 
-        float thick = orm.b;
+        float thick = orm.a;
         BACKLIGHT = mix(col, backlight_tint, 0.30) * (1.0 - thick * 0.55) * backlight_strength * (1.0 - senescence * 0.5);
         AO = clamp(orm.r * mix(0.62, 1.0, smoothstep(0.0, 0.25, v_uv2.y)), 0.28, 1.0);
         AO_LIGHT_AFFECT = 0.70;

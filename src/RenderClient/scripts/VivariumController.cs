@@ -645,7 +645,10 @@ public partial class VivariumController : Node3D
             string? overrideRel = i switch
             {
                 0 => Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", "pebble_back_shredder", "model.glb"),
+                1 => Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", "glass_edge_aerator", "model.glb"),
                 2 => Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", "lichen_fringe_grazer", "model.glb"),
+                3 => Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", "spore_mite_courier", "model.glb"),
+                4 => Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", "cup_skimmer_amphipod", "model.glb"),
                 5 => Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", "caddis_masonry_shredder", "model.glb"),
                 _ => null
             };
@@ -1481,7 +1484,7 @@ public partial class VivariumController : Node3D
     {
         var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/species_pbr_flora.gdshader") };
         mat.SetShaderParameter("hex_apothem", _lookdevMode ? 999.0f : _sim.Microclimate.Hex.ApothemM);
-        mat.SetShaderParameter("ambient_wetness", _ambientWetness);
+        mat.SetShaderParameter("ambient_wetness", _lookdevMode ? 0.06f : _ambientWetness);
 
         string albAlpha = Path.Combine(spDir, "albedo_alpha.png");
         string albTile = Path.Combine(spDir, "albedo.png");
@@ -1508,27 +1511,70 @@ public partial class VivariumController : Node3D
 
         mat.SetShaderParameter("use_alpha_scissor", hasCutout);
         mat.SetShaderParameter("is_tileable", hasTile && !hasCutout);
-        mat.SetShaderParameter("is_aquatic", speciesId is "ribbon_vein_current_weed" or "coin_pelt_floating_mat");
+        mat.SetShaderParameter("is_aquatic", speciesId is
+            "ribbon_vein_current_weed" or "coin_pelt_floating_mat" or "pebble_clasp_river_pod" or
+            "bubble_comb_creek_moss" or "lantern_bladder_wort" or "chimney_spore_bog_lotus" or "silt_curtain_horn_alga");
         mat.SetShaderParameter("is_slime", speciesId == "pulsing_mycelial_vein_slime");
         mat.SetShaderParameter("stem_color", speciesId switch
         {
-            "wire_stitch_runner" => new Color(0.42f, 0.22f, 0.12f),
-            "coin_pelt_floating_mat" => new Color(0.24f, 0.16f, 0.22f),
-            "silt_umbrella_fern" => new Color(0.22f, 0.18f, 0.10f),
+            "wire_stitch_runner" or "rust_comb_bark_moss" => new Color(0.42f, 0.22f, 0.12f),
+            "coin_pelt_floating_mat" or "soot_velvet_giant_forb" => new Color(0.24f, 0.16f, 0.22f),
+            "knuckle_cane_reed" or "bell_rung_cane_horsetail" => new Color(0.32f, 0.36f, 0.22f),
+            "tallow_bell_stalk" or "lattice_veil_stinkhorn" => new Color(0.68f, 0.62f, 0.50f),
+            "silt_umbrella_fern" or "bellows_frond_cycad" => new Color(0.22f, 0.18f, 0.10f),
             _ => new Color(0.24f, 0.20f, 0.14f)
+        });
+        mat.SetShaderParameter("secondary_color", speciesId switch
+        {
+            "knuckle_cane_reed" or "turgor_bladder_lichen" => new Color(0.42f, 0.50f, 0.28f),
+            "tallow_bell_stalk" => new Color(0.18f, 0.14f, 0.10f),
+            "thigmotropic_resin_strangler" => new Color(0.86f, 0.52f, 0.10f),
+            "bell_rung_cane_horsetail" => new Color(0.64f, 0.42f, 0.22f),
+            "sponge_gall_elderbrush" => new Color(0.62f, 0.48f, 0.30f),
+            "lattice_veil_stinkhorn" => new Color(0.88f, 0.48f, 0.40f),
+            "hump_leaf_bramble" => new Color(0.28f, 0.12f, 0.18f),
+            "wax_bead_umbrella_sedge" => new Color(0.88f, 0.86f, 0.80f),
+            "dew_lens_puddle_violet" or "glass_bead_mist_lichen" => new Color(0.76f, 0.88f, 0.90f),
+            "bubble_comb_creek_moss" => new Color(0.84f, 0.94f, 0.92f),
+            "pebble_toe_succulent" => new Color(0.68f, 0.36f, 0.26f),
+            "calcifying_drip_moss" or "chalk_plate_shelf_cluster" => new Color(0.82f, 0.80f, 0.72f),
+            "lantern_bladder_wort" => new Color(0.46f, 0.58f, 0.28f),
+            "chimney_spore_bog_lotus" => new Color(0.44f, 0.38f, 0.24f),
+            "siphon_bulb_air_vine" => new Color(0.36f, 0.56f, 0.34f),
+            _ => new Color(0.48f, 0.30f, 0.16f)
+        });
+        mat.SetShaderParameter("secondary_roughness", speciesId switch
+        {
+            "thigmotropic_resin_strangler" or "dew_lens_puddle_violet" or "glass_bead_mist_lichen" or "bubble_comb_creek_moss" => 0.12f,
+            "tallow_bell_stalk" or "wax_bead_umbrella_sedge" or "siphon_bulb_air_vine" or "lantern_bladder_wort" => 0.22f,
+            "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "bell_rung_cane_horsetail" => 0.72f,
+            _ => 0.36f
         });
         mat.SetShaderParameter("cuticle_clearcoat", speciesId switch
         {
-            "coin_pelt_floating_mat" or "ribbon_vein_current_weed" => 0.55f,
-            "wire_stitch_runner" => 0.42f,
-            "silt_umbrella_fern" => 0.25f,
-            _ => 0.12f
+            "ribbon_vein_current_weed" or "dew_lens_puddle_violet" or "bubble_comb_creek_moss" or "lantern_bladder_wort" => 0.36f,
+            "coin_pelt_floating_mat" or "wire_stitch_runner" or "thigmotropic_resin_strangler" or "tank_cradle_rosette" => 0.16f,
+            "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" => 0.0f,
+            "silt_umbrella_fern" or "bellows_frond_cycad" => 0.18f,
+            _ => 0.10f
+        });
+        mat.SetShaderParameter("roughness_scale", speciesId switch
+        {
+            "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" => 1.25f,
+            "coin_pelt_floating_mat" => 1.15f,
+            _ => 1.0f
+        });
+        mat.SetShaderParameter("specular_strength", speciesId switch
+        {
+            "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" => 0.04f,
+            "coin_pelt_floating_mat" => 0.08f,
+            _ => 0.14f
         });
         mat.SetShaderParameter("backlight_strength", speciesId switch
         {
-            "ribbon_vein_current_weed" or "bladder_gourd_shrub" => 0.72f,
-            "silt_umbrella_fern" or "cleft_ear_herb" => 0.48f,
-            _ => 0.25f
+            "ribbon_vein_current_weed" or "bladder_gourd_shrub" or "lantern_bladder_wort" or "silt_curtain_horn_alga" => 0.72f,
+            "silt_umbrella_fern" or "cleft_ear_herb" or "pelt_shield_forb" or "chimney_spore_bog_lotus" => 0.48f,
+            _ => 0.28f
         });
         return mat;
     }
@@ -1679,6 +1725,9 @@ public partial class VivariumController : Node3D
         File.WriteAllText(path, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
     }
 
+    private readonly List<(string Kind, string Id)> _lookdevShots = new();
+    private MeshInstance3D? _lookdevPedestal;
+
     private void SetupLookdevStage()
     {
         _cameraRig.SetProcess(false);
@@ -1690,49 +1739,62 @@ public partial class VivariumController : Node3D
         _propsRoot.Visible = false;
         _speciesFloraRoot.Visible = false;
 
+        foreach (Node child in GetChildren())
+        {
+            if (child is Node3D n3 &&
+                (n3.Name.ToString().StartsWith("Fauna_") ||
+                 n3.Name == "LitterTokens" ||
+                 n3.Name.ToString().StartsWith("Organs_")))
+            {
+                n3.Visible = false;
+            }
+        }
+
         _lookdevRoot = new Node3D { Name = "LookdevStage" };
         AddChild(_lookdevRoot);
 
         var pedMat = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.13f, 0.12f), Roughness = 0.85f };
-        var ped = new MeshInstance3D
+        _lookdevPedestal = new MeshInstance3D
         {
             Mesh = new CylinderMesh { TopRadius = 0.55f, BottomRadius = 0.60f, Height = 0.04f },
             Position = new Vector3(0f, -0.02f, 0f),
             MaterialOverride = pedMat
         };
-        _lookdevRoot.AddChild(ped);
+        _lookdevRoot.AddChild(_lookdevPedestal);
+
+        _lookdevShots.Clear();
+        foreach (var pt in PilotTreeCatalog.All)
+            _lookdevShots.Add(("pilot", pt.Id));
+        var floraIds = new List<string>();
+        foreach (var f in _sim.Species.FloraList) floraIds.Add(f.SpeciesId);
+        floraIds.Sort(StringComparer.Ordinal);
+        foreach (var fid in floraIds)
+            _lookdevShots.Add(("flora", fid));
+        var faunaIds = new List<string>();
+        foreach (var fa in _sim.Species.FaunaList) faunaIds.Add(fa.SpeciesId);
+        faunaIds.Sort(StringComparer.Ordinal);
+        foreach (var fid in faunaIds)
+            _lookdevShots.Add(("fauna", fid));
     }
 
     private void StepLookdev(float dt)
     {
         _settleFrames++;
-        if (_settleFrames < 5) return;
+        if (_settleFrames < 4) return;
         _settleFrames = 0;
 
-        string capDir = Path.Combine(_repoRoot, "captures");
+        string capDir = Path.Combine(_repoRoot, "captures", "lookdev");
         Directory.CreateDirectory(capDir);
 
-        (string Id, float Dist, float FocusY)[] shots =
-        [
-            ("silt_umbrella_fern", 1.15f, 0.24f),
-            ("bladder_gourd_shrub", 1.85f, 0.65f),
-            ("cleft_ear_herb", 0.42f, 0.08f),
-            ("wire_stitch_runner", 0.72f, 0.05f),
-            ("calcifying_drip_moss", 0.36f, 0.04f),
-            ("pulsing_mycelial_vein_slime", 0.52f, 0.02f),
-            ("ribbon_vein_current_weed", 0.82f, 0.26f),
-            ("coin_pelt_floating_mat", 0.68f, 0.05f),
-            ("fauna_wave1", 0.62f, 0.05f)
-        ];
-
-        if (_captureStage > 0 && _captureStage <= shots.Length)
+        if (_captureStage > 0 && _captureStage <= _lookdevShots.Count)
         {
-            SaveShot(Path.Combine(capDir, $"lookdev_{shots[_captureStage - 1].Id}.png"));
+            var prev = _lookdevShots[_captureStage - 1];
+            SaveShot(Path.Combine(capDir, $"{prev.Kind}_{prev.Id}.png"));
         }
 
-        if (_captureStage >= shots.Length)
+        if (_captureStage >= _lookdevShots.Count)
         {
-            GD.Print("[Lookdev] All Wave 1 portraits captured. Exiting.");
+            GD.Print($"[Lookdev] All {_lookdevShots.Count} isolated portraits captured to {capDir}. Exiting.");
             GetTree().Quit(0);
             return;
         }
@@ -1746,31 +1808,83 @@ public partial class VivariumController : Node3D
             old.QueueFree();
         }
 
-        var spec = shots[_captureStage];
+        var spec = _lookdevShots[_captureStage];
         var subject = new Node3D { Name = "Subject" };
         _lookdevRoot.AddChild(subject);
 
-        if (spec.Id == "fauna_wave1")
+        Aabb aabb = new Aabb(new Vector3(-0.2f, 0f, -0.2f), new Vector3(0.4f, 0.4f, 0.4f));
+
+        if (spec.Kind == "pilot")
         {
-            string[] fIds = ["pebble_back_shredder", "lichen_fringe_grazer", "caddis_masonry_shredder"];
-            Color[] fCols = [new(0.36f, 0.31f, 0.24f), new(0.38f, 0.46f, 0.34f), new(0.34f, 0.29f, 0.25f)];
-            for (int i = 0; i < 3; i++)
+            PilotTreeDef ptDef = PilotTreeCatalog.All[0];
+            foreach (var pt in PilotTreeCatalog.All)
+                if (pt.Id == spec.Id) { ptDef = pt; break; }
+            var ptState = new PilotTreeState(ptDef, 0, 0x12345678UL, _sim.Microclimate.Hex, (_, _) => 0f);
+            var res = PilotTreeBuilder.BuildPilotTree(ptState, (_, _) => 0f, _sim.Microclimate.Hex, fullRound: true);
+            subject.Position = new Vector3(-ptState.AnchorM.X, -ptState.BaseHeightM, -ptState.AnchorM.Y);
+
+            var woodMat = (ShaderMaterial)_pilotWoodMat.Duplicate();
+            string spDir = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", spec.Id);
+            string spAlb = Path.Combine(spDir, "albedo.png");
+            string spNrm = Path.Combine(spDir, "normal.png");
+            if (File.Exists(spAlb) && File.Exists(spNrm))
             {
-                string fPath = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", fIds[i], "model.glb");
-                var fMat = new StandardMaterial3D { AlbedoColor = fCols[i], Roughness = 0.65f };
-                subject.AddChild(new MeshInstance3D
-                {
-                    Mesh = LoadGlbMeshAbs(fPath),
-                    Position = new Vector3((i - 1) * 0.22f, 0f, 0f),
-                    Scale = new Vector3(0.18f, 0.18f, 0.18f),
-                    MaterialOverride = fMat
-                });
+                woodMat.SetShaderParameter("bark_albedo", LoadTexAbs(spAlb));
+                woodMat.SetShaderParameter("bark_normal", LoadTexAbs(spNrm));
+                woodMat.SetShaderParameter("bark_tint", new Color(0.88f, 0.87f, 0.85f));
             }
+            woodMat.SetShaderParameter("moss_amount", res.MossAmount);
+            woodMat.SetShaderParameter("hex_apothem", 999.0f);
+            subject.AddChild(new MeshInstance3D { Mesh = res.WoodMesh, MaterialOverride = woodMat });
+
+            var canMat = (ShaderMaterial)_pilotCanopyMat.Duplicate();
+            canMat.SetShaderParameter("foliage_color", new Color(ptDef.FoliageColor.X, ptDef.FoliageColor.Y, ptDef.FoliageColor.Z));
+            canMat.SetShaderParameter("bark_color", new Color(ptDef.BarkColor.X, ptDef.BarkColor.Y, ptDef.BarkColor.Z));
+            var cmm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseCustomData = true,
+                UseColors = false,
+                Mesh = _pilotSprigMeshes[res.SprigType],
+                InstanceCount = res.Sprigs.Count,
+                VisibleInstanceCount = res.Sprigs.Count
+            };
+            for (int i = 0; i < res.Sprigs.Count; i++)
+            {
+                cmm.SetInstanceTransform(i, res.Sprigs[i].Transform);
+                cmm.SetInstanceCustomData(i, res.Sprigs[i].CustomData);
+            }
+            subject.AddChild(new MultiMeshInstance3D { Multimesh = cmm, MaterialOverride = canMat });
+            aabb = res.WoodMesh.GetAabb();
+            aabb.Position += subject.Position;
+        }
+        else if (spec.Kind == "fauna")
+        {
+            string spDir = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", spec.Id);
+            Mesh fMesh = LoadGlbMeshAbs(Path.Combine(spDir, "model.glb"));
+            var fMat = new StandardMaterial3D { Roughness = 0.55f };
+            string albP = Path.Combine(spDir, "albedo.png");
+            string nrmP = Path.Combine(spDir, "normal.png");
+            string ormP = Path.Combine(spDir, "orm_thickness.png");
+            if (File.Exists(albP)) fMat.AlbedoTexture = LoadTexAbs(albP);
+            if (File.Exists(nrmP)) { fMat.NormalEnabled = true; fMat.NormalTexture = LoadTexAbs(nrmP); }
+            if (File.Exists(ormP))
+            {
+                var ormTex = LoadTexAbs(ormP);
+                fMat.RoughnessTexture = ormTex;
+                fMat.RoughnessTextureChannel = BaseMaterial3D.TextureChannel.Green;
+                fMat.AOTexture = ormTex;
+                fMat.AOTextureChannel = BaseMaterial3D.TextureChannel.Red;
+                fMat.AOEnabled = true;
+            }
+            subject.AddChild(new MeshInstance3D { Mesh = fMesh, MaterialOverride = fMat });
+            aabb = fMesh.GetAabb();
         }
         else
         {
             string spDir = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "species", spec.Id);
             var mat = CreateWave1SpeciesMaterial(spec.Id, spDir);
+            Mesh mesh = LoadGlbMeshAbs(Path.Combine(spDir, "stage2.glb"));
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -1778,15 +1892,25 @@ public partial class VivariumController : Node3D
                 UseColors = false,
                 InstanceCount = 1,
                 VisibleInstanceCount = 1,
-                Mesh = LoadGlbMeshAbs(Path.Combine(spDir, "stage2.glb"))
+                Mesh = mesh
             };
             mm.SetInstanceTransform(0, Transform3D.Identity);
             mm.SetInstanceCustomData(0, new Color(1.0f, 1.0f, 0.0f, 0.5f));
             subject.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat });
+            aabb = mesh.GetAabb();
         }
 
-        _cameraRig.Camera.GlobalPosition = new Vector3(spec.Dist * 0.72f, spec.FocusY + spec.Dist * 0.42f, spec.Dist * 0.72f);
-        _cameraRig.Camera.LookAt(new Vector3(0f, spec.FocusY, 0f), Vector3.Up);
+        Vector3 center = aabb.GetCenter();
+        float radius = Mathf.Max(0.08f, aabb.Size.Length() * 0.52f);
+        float dist = radius * 2.45f;
+        if (_lookdevPedestal != null)
+        {
+            float pedScale = Mathf.Clamp(radius * 1.65f, 0.35f, 5.5f);
+            _lookdevPedestal.Scale = new Vector3(pedScale, 1f, pedScale);
+        }
+
+        _cameraRig.Camera.GlobalPosition = center + new Vector3(dist * 0.72f, dist * 0.38f, dist * 0.72f);
+        _cameraRig.Camera.LookAt(center, Vector3.Up);
         _captureStage++;
     }
 }
