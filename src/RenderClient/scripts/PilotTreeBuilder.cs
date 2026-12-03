@@ -86,20 +86,18 @@ public static class PilotTreeBuilder
 
             SprigType = def.Id switch
             {
-                "needlevault" => PilotSprigType.Spruce,
-                "basinwarden" or "cisternvault" or "rootcloister" => PilotSprigType.Broadleaf,
-                "silkcascade" => PilotSprigType.Weeping,
-                "crowncoil" or "cinnabarcrest" => PilotSprigType.RosetteFrond,
-                _ => PilotSprigType.Hemlock
+                "censer_pod_weeping_alder" => PilotSprigType.Weeping,
+                "gutter_frond_crown_palm" => PilotSprigType.RosetteFrond,
+                "copper_peel_shagbark" => PilotSprigType.Hemlock,
+                _ => PilotSprigType.Broadleaf
             };
 
             MossAmount = def.Id switch
             {
-                "gloomspire" or "rootcloister" => 0.82f,
-                "basinwarden" or "silkcascade" => 0.70f,
-                "palehollow" or "emberpillar" => 0.56f,
-                "needlevault" => 0.44f,
-                _ => 0.24f
+                "bellow_bark_anchorwood" or "censer_pod_weeping_alder" => 0.78f,
+                "glass_pith_lantern_banyan" or "spindle_flute_cloud_fig" => 0.68f,
+                "gutter_frond_crown_palm" => 0.45f,
+                _ => 0.16f
             };
 
             _scars = new (float, float, float, float, float)[3];
@@ -640,17 +638,59 @@ public static class PilotTreeBuilder
         {
             switch (_tree.Def.Id)
             {
-                case "gloomspire": BuildConifer(spruce: false, broken: false); break;
-                case "needlevault": BuildConifer(spruce: true, broken: false); break;
-                case "palehollow": BuildConifer(spruce: false, broken: true); break;
-                case "crowncoil": BuildCycad(); break;
-                case "emberpillar": BuildRedwood(); break;
-                case "basinwarden": BuildBroadleaf(); break;
-                case "cisternvault": BuildBaobab(); break;
-                case "cinnabarcrest": BuildCinnabar(); break;
-                case "rootcloister": BuildBanyan(); break;
-                case "silkcascade": BuildWillow(); break;
-                default: BuildBroadleaf(); break;
+                case "bellow_bark_anchorwood":
+                    BuildLenticelBlisters();
+                    BuildBroadleaf(isBaobab: false);
+                    break;
+                case "glass_pith_lantern_banyan":
+                    BuildBanyan();
+                    break;
+                case "chalk_knuckle_ironbough":
+                    BuildBurlKnuckles();
+                    BuildCinnabar();
+                    break;
+                case "censer_pod_weeping_alder":
+                    BuildWillow();
+                    break;
+                case "spindle_flute_cloud_fig":
+                    BuildBanyan();
+                    break;
+                case "copper_peel_shagbark":
+                    BuildRedwood();
+                    break;
+                case "gutter_frond_crown_palm":
+                    BuildCycad();
+                    break;
+                default:
+                    BuildBroadleaf();
+                    break;
+            }
+        }
+
+        private void BuildLenticelBlisters()
+        {
+            Color blisterCol = new(0.62f, 0.58f, 0.42f, 1.0f);
+            for (int i = 0; i < 16; i++)
+            {
+                float t = _rng.Range(0.10f, 0.68f);
+                float a = _facing + _rng.Range(-0.78f, 0.78f);
+                Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 pos = Centre(t) + n * (Radius(t) * 0.96f);
+                AddEllipsoid(pos, new Vector3(_r * 0.08f, _r * 0.05f, _r * 0.08f), blisterCol);
+            }
+        }
+
+        private void BuildBurlKnuckles()
+        {
+            Color burlCol = new(0.92f, 0.91f, 0.88f, 1.0f);
+            for (int i = 0; i < 10; i++)
+            {
+                float t = _rng.Range(0.18f, 0.76f);
+                float a = _facing + _rng.Range(-0.70f, 0.70f);
+                Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 pos = Centre(t) + n * (Radius(t) * 0.92f);
+                float sz = _r * _rng.Range(0.14f, 0.24f);
+                AddEllipsoid(pos, new Vector3(sz, sz * 0.82f, sz), burlCol);
             }
         }
 

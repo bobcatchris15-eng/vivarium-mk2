@@ -33,8 +33,8 @@ public class SimCoreTests
         var presets = PresetRegistry.LoadFromDirectory(FindDataDir("presets"));
 
         Assert.Equal(19, presets.All.Count);
-        Assert.True(species.FloraList.Count >= 125, $"Expected >=125 flora, got {species.FloraList.Count}");
-        Assert.True(species.FaunaList.Count >= 17, $"Expected >=17 fauna, got {species.FaunaList.Count}");
+        Assert.Equal(39, species.FloraList.Count);
+        Assert.Equal(7, species.FaunaList.Count);
 
         foreach (var fa in species.FaunaList)
         {
@@ -186,12 +186,12 @@ public class SimCoreTests
     }
 
     [Fact]
-    public void HexDomain_And_10PilotTrees_SeedAndShadeCorrectly()
+    public void HexDomain_And_7PilotTrees_SeedAndShadeCorrectly()
     {
         var hex = new HexDomain(8.0f);
         Assert.True(hex.ContainsM(0f, 0f));
         Assert.False(hex.ContainsM(4.2f, 0f));
-        Assert.Equal(10, PilotTreeCatalog.All.Count);
+        Assert.Equal(7, PilotTreeCatalog.All.Count);
 
         var sim = new VivariumSimulation(12345UL, FindDataDir("species"), null, FindDataDir("presets"));
         Assert.NotNull(sim.PilotTree);
@@ -204,5 +204,49 @@ public class SimCoreTests
         sim.NewSeed(99999UL);
         Assert.Equal(99999UL, sim.WorldSeed);
         Assert.NotEqual(oldSeed, sim.WorldSeed);
+    }
+
+    [Fact]
+    public void PlacementGroups_NormalizeAllFlora_And_CaretakerActionsWork()
+    {
+        var speciesDir = FindDataDir("species");
+        var presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(777UL, speciesDir, null, presetsDir);
+
+        string[] validGroups = ["moss_lichen", "terrestrial", "waterside_aquatic", "decomposer", "woody"];
+        foreach (var fl in sim.Species.FloraList)
+        {
+            Assert.Contains(fl.PlacementGroup, validGroups);
+        }
+
+        // PreviewFlora rejects outside-island positions
+        Assert.NotNull(sim.PreviewFlora("thigmotropic_resin_strangler", new Vec3(1f, 5f, 1f), out _));
+
+        // AddNutrients boosts local nitrogen
+        var center = new Vec3(30f, sim.Microclimate.SampleTerrainHeightCm(30f, 30f), 30f);
+        float nBefore = sim.Substrate.SampleNitrogen(center);
+        sim.AddNutrients(center.X, center.Z, 4.0f, 0.5f);
+        Assert.True(sim.Substrate.SampleNitrogen(center) > nBefore);
+
+        // PourWater & DrainWater modify water depth
+        int cx = System.Math.Clamp((int)(center.X / sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+        int cz = System.Math.Clamp((int)(center.Z / sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+        int idx = cz * MicroclimateGrid.Nx + cx;
+        float wBefore = sim.Hydrology.WaterDepthCm[idx];
+        sim.PourWater(center.X, center.Z, 4.0f, 1.5f);
+        Assert.True(sim.Hydrology.WaterDepthCm[idx] > wBefore);
+        Assert.True(sim.DrainWater(center.X, center.Z, 4.0f, 2.0f));
+
+        // IntroduceFlora + RemoveFloraNear round-trip
+        int countBefore = sim.VascularPlants.Count;
+        Assert.True(sim.IntroduceFlora("thigmotropic_resin_strangler", center));
+        Assert.Equal(countBefore + 1, sim.VascularPlants.Count);
+        Assert.True(sim.RemoveFloraNear(center, 2.5f, out var removed));
+        Assert.False(string.IsNullOrEmpty(removed));
+
+        // PokeAt startles nearby fauna
+        var fauna = sim.Species.FaunaList.First(f => f.UtilityClass != "aquatic_grazer_detritivore");
+        Assert.True(sim.IntroduceFauna(fauna.SpeciesId, center));
+        Assert.True(sim.PokeAt(center, 6.0f) >= 1);
     }
 }

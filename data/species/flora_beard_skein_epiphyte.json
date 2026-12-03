@@ -1,0 +1,83 @@
+{
+  "species_id": "beard_skein_epiphyte",
+  "display_name": "Beard-Skein Epiphyte",
+  "archetype": "plant",
+  "placement_group": "moss_lichen",
+  "guild": "epiphyte_drape",
+  "role": "Hanging greenish-gray fibrous atmospheric curtains with dew-catching cup-bracts.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.2,
+      0.8
+    ],
+    "moisture_range": [
+      0.55,
+      1.0
+    ],
+    "hard_min_moisture": 0.35,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "wood",
+      "rock"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.16000000000000003,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 9.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "moss_trailing_weft",
+    "archetype_mesh": "organs/moss_trailing_weft.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 2.0,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.34,
+      0.42,
+      0.3
+    ],
+    "color2": [
+      0.52,
+      0.56,
+      0.48
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.68,
+    "roughness_wax": 0.5,
+    "clearcoat": 0.2,
+    "trichome": 0.18
+  }
+}

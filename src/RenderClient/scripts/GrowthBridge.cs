@@ -229,7 +229,7 @@ public sealed class GrowthBridge
 
     public void PackSpeciesFloraMultiMeshes(
         float alpha,
-        Func<string, MultiMesh?> getOrCreateSpeciesMultiMesh,
+        Func<string, int, MultiMesh?> getOrCreateSpeciesMultiMesh,
         Action resetVisibleCounts)
     {
         resetVisibleCounts();
@@ -240,11 +240,6 @@ public sealed class GrowthBridge
         {
             var c = Curr.Plants[i];
             if (string.IsNullOrEmpty(c.SpeciesId)) continue;
-            var mm = getOrCreateSpeciesMultiMesh(c.SpeciesId);
-            if (mm == null) continue;
-
-            int instIdx = mm.VisibleInstanceCount;
-            if (instIdx >= mm.InstanceCount) continue;
 
             var posCm = c.RootPosCm;
             float maturity = c.Maturity;
@@ -260,8 +255,15 @@ public sealed class GrowthBridge
                 senescence = Mathf.Lerp(p.Senescence, c.Senescence, t);
             }
 
-            Vector3 posM = new((posCm.X - 30f) * S, posCm.Y * S - 0.015f, (posCm.Z - 30f) * S);
-            float scale = Mathf.Lerp(0.45f, 1.0f, maturity) * c.SizeScale;
+            int stage = maturity >= 0.68f ? 2 : 1;
+            var mm = getOrCreateSpeciesMultiMesh(c.SpeciesId, stage);
+            if (mm == null) continue;
+
+            int instIdx = mm.VisibleInstanceCount;
+            if (instIdx >= mm.InstanceCount) continue;
+
+            Vector3 posM = new((posCm.X - 30f) * S, posCm.Y * S - 0.012f, (posCm.Z - 30f) * S);
+            float scale = Mathf.Lerp(0.84f, 1.06f, maturity) * c.SizeScale;
             Basis basis = Basis.Identity.Rotated(Vector3.Up, c.YawRad).Scaled(new Vector3(scale, scale, scale));
 
             mm.SetInstanceTransform(instIdx, new Transform3D(basis, posM));

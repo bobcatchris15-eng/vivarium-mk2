@@ -1,0 +1,30 @@
+{
+  "species_id": "caddis_masonry_shredder",
+  "display_name": "Caddis-Masonry Shredder",
+  "medium": "aquatic",
+  "utility_class": "aquatic_grazer_detritivore",
+  "archetype_mesh": "fauna/fauna_aquatic_crawler.glb",
+  "mesh_id": "fauna_aquatic_crawler",
+  "color": [
+    0.32,
+    0.28,
+    0.24
+  ],
+  "body_scale_cm": 1.7,
+  "speed_cm_per_sec": 0.45,
+  "preferred_moisture": [
+    0.8,
+    1.0
+  ],
+  "preferred_par": [
+    0.1,
+    0.9
+  ],
+  "min_water_depth_cm": 0.3,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.45,
+  "n_release_efficiency": 0.78,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

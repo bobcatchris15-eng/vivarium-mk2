@@ -1,33 +1,84 @@
 {
   "species_id": "turgor_bladder_lichen",
   "display_name": "Turgor Bladder-Lichen",
-  "guild": "epiphytic_colony",
+  "archetype": "lichen",
+  "placement_group": "moss_lichen",
+  "guild": "epiphyte_lichen",
+  "role": "Foliose gray-olive lichen inflating translucent water blisters during misting.",
   "niche_envelope": {
-    "par_light_range": [0.10, 0.45],
-    "moisture_range": [0.50, 0.95],
-    "temp_c_range": [15.0, 25.0],
-    "substrate_affinity": ["driftwood", "shaded_bark"]
+    "par_light_range": [
+      0.08,
+      0.65
+    ],
+    "moisture_range": [
+      0.4,
+      0.95
+    ],
+    "hard_min_moisture": 0.22,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "wood",
+      "rock",
+      "soil"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
   },
   "morphogenesis": {
     "growth_mode": "surface_colony",
-    "max_rate_mm_per_day": 1.3,
-    "pipe_exponent": 2.0,
-    "lignification_days": 0.0,
-    "phototropism_weight": 0.15,
-    "thigmotropism_weight": 0.95,
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
     "mineral_crust_rate": 0.0,
-    "apical_dominance": 0.0,
-    "branch_probability": 0.0,
-    "internode_length_cm": 0.0,
-    "light_compensation_point": 0.08
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.064,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 9.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 2
   },
   "organs": {
-    "archetype_id": "bladder_lichen_blister",
-    "archetype_mesh": "organs/bladder_lichen_blister.glb",
-    "morph_stages": ["bud", "unfurl", "mature", "senescent"],
-    "lifespan_days": 38.0,
-    "organ_scale_cm": 1.8,
-    "litter_n_ratio": 0.04,
-    "litter_ca_ratio": 0.03
+    "archetype_id": "lichen_blister_rosette",
+    "archetype_mesh": "organs/lichen_blister_rosette.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 1.5,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.32,
+      0.38,
+      0.26
+    ],
+    "color2": [
+      0.52,
+      0.56,
+      0.44
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.54,
+    "roughness_wax": 0.36000000000000004,
+    "clearcoat": 0.45,
+    "trichome": 0.18
   }
 }

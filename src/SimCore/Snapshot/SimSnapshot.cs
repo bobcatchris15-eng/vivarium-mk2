@@ -256,10 +256,47 @@ public sealed class VivariumSimulation
             VascularPlants.Add(new FspmPlant(_nextPlantId++, strangler, new Vec3(48.5f, Microclimate.SampleTerrainHeightCm(48.5f, 15f), 15f), new Vec3(-0.45f, 0.80f, 0.40f), Genome.RandomInitial(_rng)));
         }
 
-        // Seed 24-28 biome-matched flora species across the 8.0m hex island
-        var candidates = new List<FloraSpeciesDef>(Species.FloraList);
+        // Prioritize Wave 1 hero species first so the island always showcases our full PBR Wave 1 roster
+        string[] wave1Ids =
+        [
+            "bladder_gourd_shrub",
+            "silt_umbrella_fern",
+            "cleft_ear_herb",
+            "wire_stitch_runner",
+            "ribbon_vein_current_weed",
+            "coin_pelt_floating_mat",
+            "calcifying_drip_moss",
+            "pulsing_mycelial_vein_slime"
+        ];
         int seeded = 0;
-        for (int attempt = 0; attempt < 360 && seeded < 26; attempt++)
+        foreach (string wId in wave1Ids)
+        {
+            if (!Species.Flora.TryGetValue(wId, out var wSpec)) continue;
+            for (int copy = 0; copy < 2; copy++)
+            {
+                for (int attempt = 0; attempt < 45; attempt++)
+                {
+                    float x = _rng.Range(8f, 52f);
+                    float z = _rng.Range(8f, 52f);
+                    if (!Microclimate.Hex.ContainsSim(x, z, 2.5f)) continue;
+                    float y = Microclimate.SampleTerrainHeightCm(x, z);
+                    var pos = new Vec3(x, y, z);
+                    var g = Genome.RandomInitial(_rng);
+                    if (PropaguleBank.EvaluateSuitability(wSpec, pos, g, Microclimate, Hydrology) >= wSpec.NicheEnvelope.MinSuitability * 0.7f)
+                    {
+                        var plant = new FspmPlant(_nextPlantId++, wSpec, pos, new Vec3(_rng.Range(-0.12f, 0.12f), 0.96f, _rng.Range(-0.12f, 0.12f)), g);
+                        for (int o = 0; o < plant.Organs.Count; o++) plant.Organs[o].Maturity = 0.72f;
+                        VascularPlants.Add(plant);
+                        seeded++;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Seed additional biome-matched flora across the 8.0m hex island
+        var candidates = new List<FloraSpeciesDef>(Species.FloraList);
+        for (int attempt = 0; attempt < 240 && seeded < 24; attempt++)
         {
             var spec = candidates[_rng.RangeInt(0, candidates.Count)];
             if (spec.Morphogenesis.GrowthMode == "surface_colony" || spec.Morphogenesis.GrowthMode == "physarum_network")
@@ -280,7 +317,7 @@ public sealed class VivariumSimulation
         }
 
         // Fallback ensure at least 4 pitcher fungi if sparse
-        if (Species.Flora.TryGetValue("saprophytic_pitcher_fungus", out var fungus) && VascularPlants.Count < 6)
+        if (Species.Flora.TryGetValue("pitcher_cowl_fungus", out var fungus) && VascularPlants.Count < 6)
         {
             for (int i = 0; i < 4; i++)
             {

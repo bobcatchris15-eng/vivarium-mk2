@@ -1,0 +1,84 @@
+{
+  "species_id": "pulsing_mycelial_vein_slime",
+  "display_name": "Pulsing Mycelial Vein-Slime",
+  "archetype": "slime",
+  "placement_group": "decomposer",
+  "guild": "slime_mold",
+  "role": "Slowly pulsing amber-ochre plasmodial protoplasmic web foraging fallen litter.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.0,
+      0.5
+    ],
+    "moisture_range": [
+      0.55,
+      1.0
+    ],
+    "hard_min_moisture": 0.38,
+    "max_water_depth_cm": 4.0,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "wood",
+      "humus"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "physarum_network",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.0,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 9.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "lichen_crustose_patch",
+    "archetype_mesh": "organs/lichen_crustose_patch.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 1.6,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.68,
+      0.42,
+      0.08
+    ],
+    "color2": [
+      0.85,
+      0.58,
+      0.14
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.16,
+    "roughness_wax": 0.15,
+    "clearcoat": 0.85,
+    "trichome": 0.18
+  }
+}

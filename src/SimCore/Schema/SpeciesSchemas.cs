@@ -194,6 +194,12 @@ public sealed class SpeciesRegistry
             {
                 var def = JsonSerializer.Deserialize<FloraSpeciesDef>(json)
                     ?? throw new InvalidDataException($"Invalid flora JSON: {file}");
+                if (def.SpeciesId is "calcifying_drip_moss" or "turgor_bladder_lichen" or "glass_bead_mist_lichen" or "rust_comb_bark_moss" || def.Morphogenesis.GrowthMode == "surface_colony")
+                    def.PlacementGroup = "moss_lichen";
+                else if (def.SpeciesId is "pulsing_mycelial_vein_slime" or "pitcher_cowl_fungus" || def.Morphogenesis.GrowthMode == "physarum_network")
+                    def.PlacementGroup = "decomposer";
+                else if (string.IsNullOrWhiteSpace(def.PlacementGroup))
+                    def.PlacementGroup = "terrestrial";
                 def.LutIndex = reg._floraList.Count;
                 def.OrganFamilyIndex = ResolveOrganFamilyIndex(def.Organs.ArchetypeId);
                 reg._flora[def.SpeciesId] = def;

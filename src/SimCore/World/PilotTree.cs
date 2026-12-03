@@ -21,16 +21,13 @@ public static class PilotTreeCatalog
 {
     public static IReadOnlyList<PilotTreeDef> All { get; } =
     [
-        new("gloomspire", "Gloomspire", "Cool humid hemlock canopy and mossy root shelves", 0.95f, 7.5f, 4.4f, 0.34f, 0.42f, 0.78f, 0.34f, 0.09f, new(0.30f, 0.25f, 0.20f), new(0.14f, 0.28f, 0.18f)),
-        new("needlevault", "Needlevault", "Spruce needle beds, dry roots and wet crotches", 0.82f, 8.2f, 3.9f, 0.28f, 0.46f, 0.68f, 0.23f, 0.12f, new(0.36f, 0.27f, 0.20f), new(0.17f, 0.30f, 0.24f)),
-        new("crowncoil", "Crowncoil", "Armored cycad column beneath open dappled fronds", 0.85f, 5.4f, 4.0f, 0.32f, 0.34f, 0.42f, 0.12f, 0.06f, new(0.38f, 0.34f, 0.23f), new(0.27f, 0.40f, 0.16f)),
-        new("emberpillar", "Emberpillar", "High redwood crown, fibrous bark and massive persistent wood", 1.22f, 9.2f, 4.8f, 0.45f, 0.65f, 0.48f, 0.19f, 0.08f, new(0.48f, 0.24f, 0.14f), new(0.19f, 0.32f, 0.22f)),
-        new("basinwarden", "Basinwarden", "Broadleaf buttress walls, sheltered basins and rich leaf beds", 1.08f, 6.8f, 5.0f, 0.24f, 0.78f, 0.66f, 0.31f, 0.15f, new(0.39f, 0.38f, 0.27f), new(0.26f, 0.39f, 0.16f)),
-        new("palehollow", "Palehollow", "Broken conifer crown, plated pale bark and fungal deadwood", 0.96f, 6.4f, 4.0f, 0.36f, 0.50f, 0.54f, 0.28f, 0.095f, new(0.62f, 0.59f, 0.49f), new(0.26f, 0.34f, 0.26f)),
-        new("cisternvault", "Cisternvault", "Swollen water-reservoir trunk beneath crooked antler boughs", 1.38f, 6.0f, 4.3f, 0.40f, 0.40f, 0.60f, 0.48f, 0.07f, new(0.50f, 0.44f, 0.38f), new(0.24f, 0.38f, 0.17f)),
-        new("cinnabarcrest", "Cinnabarcrest", "Dichotomous candelabra dome and stiff rosette crown", 0.92f, 7.2f, 3.8f, 0.30f, 0.42f, 0.84f, 0.20f, 0.05f, new(0.42f, 0.32f, 0.27f), new(0.18f, 0.34f, 0.25f)),
-        new("rootcloister", "Rootcloister", "Braided aerial drop-roots, vaulted colonnades and epiphyte terraces", 1.15f, 6.6f, 5.2f, 0.48f, 0.54f, 0.76f, 0.38f, 0.14f, new(0.40f, 0.38f, 0.34f), new(0.15f, 0.36f, 0.16f)),
-        new("silkcascade", "Silkcascade", "Arching weeping limbs and silvered water-seeking roots", 0.88f, 7.6f, 4.1f, 0.36f, 0.45f, 0.62f, 0.42f, 0.11f, new(0.30f, 0.28f, 0.25f), new(0.26f, 0.40f, 0.26f)),
+        new("bellow_bark_anchorwood", "Bellow-Bark Anchorwood", "Fluted buttress roots & spongy lenticel blisters channeling vertical drip-lines", 1.05f, 7.2f, 4.6f, 0.36f, 0.52f, 0.62f, 0.34f, 0.10f, new(0.32f, 0.25f, 0.19f), new(0.18f, 0.34f, 0.18f)),
+        new("glass_pith_lantern_banyan", "Glass-Pith Lantern-Banyan", "Amber-resin pith seams & tangled stilt-roots straddling pools", 1.12f, 6.8f, 5.0f, 0.42f, 0.54f, 0.68f, 0.38f, 0.12f, new(0.46f, 0.43f, 0.38f), new(0.22f, 0.38f, 0.18f)),
+        new("chalk_knuckle_ironbough", "Chalk-Knuckle Ironbough", "Porcelain-white burl knuckles, lacy high-light canopy & Ca-rich litter", 0.90f, 6.6f, 4.2f, 0.30f, 0.42f, 0.38f, 0.14f, 0.08f, new(0.76f, 0.75f, 0.70f), new(0.26f, 0.40f, 0.20f)),
+        new("censer_pod_weeping_alder", "Censer-Pod Weeping Alder", "Drooping whip boughs hung with perforated mist-collecting seed censers", 0.88f, 7.4f, 4.3f, 0.34f, 0.44f, 0.78f, 0.44f, 0.11f, new(0.30f, 0.28f, 0.24f), new(0.22f, 0.36f, 0.22f)),
+        new("spindle_flute_cloud_fig", "Spindle-Flute Cloud-Fig", "Organ-pipe trunk grooves funneling mist into miniature base cisterns", 1.18f, 7.0f, 4.8f, 0.38f, 0.62f, 0.82f, 0.42f, 0.13f, new(0.40f, 0.37f, 0.33f), new(0.15f, 0.33f, 0.16f)),
+        new("copper_peel_shagbark", "Copper-Peel Shagbark", "Metallic-rust peeling bark ribbons trapping aerial humus & acidic litter", 0.96f, 8.0f, 4.4f, 0.26f, 0.38f, 0.52f, 0.20f, 0.14f, new(0.54f, 0.31f, 0.18f), new(0.20f, 0.34f, 0.20f)),
+        new("gutter_frond_crown_palm", "Gutter-Frond Crown-Palm", "Ringed fibrous column & trough-shaped fronds creating waterfall splash hollows", 0.86f, 6.2f, 4.3f, 0.34f, 0.38f, 0.46f, 0.26f, 0.07f, new(0.38f, 0.33f, 0.23f), new(0.25f, 0.41f, 0.17f)),
     ];
 
     public static PilotTreeDef Find(string? id) =>
