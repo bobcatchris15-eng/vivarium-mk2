@@ -1212,6 +1212,7 @@ public partial class VivariumController : Node3D
                     _bridge.PushSnapshot(_sim.CaptureSnapshot);
                     _stemsDirty = true;
                     UpdateDynamicFieldTextures();
+                    UpdateInterpolatedVisuals(1.0f);
                     string name = _sim.Species.Flora.TryGetValue(_selectedFloraId, out var sp) ? sp.DisplayName : _selectedFloraId;
                     _ui.Toast($"Planted {name} ({suit * 100f:0}% suitability)", false);
                 }

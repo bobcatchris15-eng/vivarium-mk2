@@ -323,9 +323,8 @@ public sealed class VivariumSimulation
                     else Colonies.MossCoverage[idx] = MathF.Max(Colonies.MossCoverage[idx], falloff);
                 }
             }
-            return true;
         }
-        if (spec.Morphogenesis.GrowthMode == "physarum_network")
+        else if (spec.Morphogenesis.GrowthMode == "physarum_network")
         {
             int px = System.Math.Clamp((int)(posCm.X / Microclimate.WidthCm * PhysarumField.Size), 0, PhysarumField.Size - 1);
             int pz = System.Math.Clamp((int)(posCm.Z / Microclimate.DepthCm * PhysarumField.Size), 0, PhysarumField.Size - 1);
@@ -345,11 +344,13 @@ public sealed class VivariumSimulation
                 }
             }
             Substrate.AddCoarseLitterAt(posCm, 0.25f);
-            return true;
         }
-        if (VascularPlants.Count >= 80) return false;
+        if (VascularPlants.Count >= 80) return spec.Morphogenesis.GrowthMode is "surface_colony" or "physarum_network";
         var clamped = new Vec3(System.Math.Clamp(posCm.X, 3f, 57f), Microclimate.SampleTerrainHeightCm(posCm.X, posCm.Z), System.Math.Clamp(posCm.Z, 3f, 57f));
-        VascularPlants.Add(new FspmPlant(_nextPlantId++, spec, clamped, Vec3.Up, Genome.RandomInitial(_rng)));
+        var newPlant = new FspmPlant(_nextPlantId++, spec, clamped, Vec3.Up, Genome.RandomInitial(_rng));
+        for (int o = 0; o < newPlant.Organs.Count; o++)
+            newPlant.Organs[o].Maturity = MathF.Max(newPlant.Organs[o].Maturity, 0.45f);
+        VascularPlants.Add(newPlant);
         return true;
     }
 
@@ -717,7 +718,7 @@ public sealed class VivariumSimulation
             if (pCount < snap.Plants.Length)
             {
                 float meanMat = attachedCount > 0 ? sumMat / attachedCount : 0.45f;
-                float dev = System.Math.Clamp(0.20f + (plant.Internodes.Count / 18f) * 0.55f + meanMat * 0.25f, 0.20f, 1.0f);
+                float dev = System.Math.Clamp(0.45f + (plant.Internodes.Count / 18f) * 0.35f + meanMat * 0.20f, 0.45f, 1.0f);
                 snap.Plants[pCount++] = new PlantSnap
                 {
                     PlantId = plant.PlantId,

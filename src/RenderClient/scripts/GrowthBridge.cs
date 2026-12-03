@@ -259,13 +259,9 @@ public sealed class GrowthBridge
                 turgor = Mathf.Lerp(p.Turgor, c.Turgor, t);
                 senescence = Mathf.Lerp(p.Senescence, c.Senescence, t);
             }
-            else
-            {
-                maturity *= t;
-            }
 
             Vector3 posM = new((posCm.X - 30f) * S, posCm.Y * S - 0.015f, (posCm.Z - 30f) * S);
-            float scale = Mathf.Lerp(0.24f, 1.0f, maturity) * c.SizeScale;
+            float scale = Mathf.Lerp(0.45f, 1.0f, maturity) * c.SizeScale;
             Basis basis = Basis.Identity.Rotated(Vector3.Up, c.YawRad).Scaled(new Vector3(scale, scale, scale));
 
             mm.SetInstanceTransform(instIdx, new Transform3D(basis, posM));
