@@ -22,22 +22,22 @@ void fragment() {
         discard;
     }
 
-    // Subtle organic creek micro-ripples
-    float w1 = sin(v_world_pos.x * 95.0 + TIME * 1.8) * cos(v_world_pos.z * 82.0 - TIME * 1.4);
-    float w2 = cos(v_world_pos.x * 140.0 - TIME * 2.1 + v_world_pos.z * 110.0);
-    vec2 ripple_n = vec2(w1, w2) * 0.035;
+    // Smooth organic creek ripples (world-space delta transformed to view-space NORMAL)
+    float w1 = sin(v_world_pos.x * 14.0 + TIME * 1.4) * cos(v_world_pos.z * 11.0 - TIME * 1.1);
+    float w2 = cos(v_world_pos.x * 19.0 - TIME * 1.7 + v_world_pos.z * 16.0);
+    vec2 ripple_n = vec2(w1, w2) * 0.022;
 
     vec2 refracted_uv = clamp(SCREEN_UV + ripple_n * refraction_strength, vec2(0.001), vec2(0.999));
     vec3 refracted = texture(screen_tex, refracted_uv).rgb;
 
-    float absorb = clamp(depth_cm / 4.5, 0.0, 1.0);
+    float absorb = clamp(depth_cm / 4.0, 0.0, 1.0);
     vec3 water_col = mix(shallow_tint, deep_tint, absorb);
-    vec3 final_col = mix(refracted, refracted * water_col, 0.35 + 0.45 * absorb);
+    vec3 final_col = mix(refracted, water_col, 0.25 + 0.35 * absorb);
 
+    NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(ripple_n.x, 0.0, ripple_n.y, 0.0)).xyz);
     float fresnel = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 4.0);
-    ALBEDO = final_col + vec3(0.15, 0.18, 0.18) * fresnel;
-    ALPHA = smoothstep(0.04, 0.25, depth_cm) * (0.72 + 0.24 * absorb);
-    ROUGHNESS = 0.04;
-    SPECULAR = 0.9;
-    NORMAL = normalize(vec3(ripple_n.x, 1.0, ripple_n.y));
+    ALBEDO = final_col + vec3(0.18, 0.24, 0.24) * fresnel;
+    ALPHA = smoothstep(0.04, 0.22, depth_cm) * (0.76 + 0.20 * absorb);
+    ROUGHNESS = 0.03;
+    SPECULAR = 0.85;
 }

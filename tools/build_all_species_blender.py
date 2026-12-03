@@ -357,18 +357,33 @@ def build_sponge_gall_elderbrush(stage: int):
     rng = random.Random(206 + stage)
     b = MeshBuilder(f"sponge_gall_elderbrush_s{stage}")
     max_h = 1.35
-    branches = 4 if stage == 1 else 7
-    b.add_tube([Vector((0, 0, 0)), Vector((0, 0, 0.30 if stage == 1 else 0.46))], [0.042, 0.028], sides=8, uv2_x=1.0, max_h=max_h)
+    # Gnarled woody rootstock & flared buttresses
+    b.add_tube([Vector((0, 0, -0.02)), Vector((0, 0, 0.28 if stage == 1 else 0.44))], [0.062 if stage == 2 else 0.038, 0.036], sides=8, uv2_x=1.0, max_h=max_h)
+    for r in range(4):
+        ra = (r / 4.0) * math.tau + 0.4
+        b.add_tube([Vector((0, 0, 0.08)), Vector((math.cos(ra) * 0.16, math.sin(ra) * 0.16, 0.005))], [0.024, 0.006], sides=6, uv2_x=1.0, max_h=max_h)
+
+    branches = 5 if stage == 1 else 8
     for i in range(branches):
         ang = (i / branches) * math.tau + rng.uniform(-0.2, 0.2)
-        p0 = Vector((0, 0, 0.26 if stage == 1 else 0.42))
-        p1 = p0 + Vector((math.cos(ang) * 0.22, math.sin(ang) * 0.22, 0.26))
-        p2 = p1 + Vector((math.cos(ang) * 0.24, math.sin(ang) * 0.24, 0.20 if stage == 1 else 0.40))
-        b.add_tube([p0, p1, p2], [0.024, 0.015, 0.007], sides=7, uv2_x=1.0, max_h=max_h)
-        b.add_sculpted_organ(p1 + Vector((0.02, 0.0, 0.01)), 0.052, 0.044, 0.048, flute_freq=7, flute_amp=0.24, taper_top=0.2, noise_amp=0.16, seed=i + 11, uv2_x=2.0, max_h=max_h)
+        p0 = Vector((0, 0, 0.22 if stage == 1 else 0.38))
+        p1 = p0 + Vector((math.cos(ang) * 0.16, math.sin(ang) * 0.16, 0.18))
+        p2 = p1 + Vector((math.cos(ang + 0.18) * 0.20, math.sin(ang + 0.18) * 0.20, 0.20 if stage == 1 else 0.34))
+        p3 = p2 + Vector((math.cos(ang - 0.12) * 0.18, math.sin(ang - 0.12) * 0.18, 0.14 if stage == 1 else 0.26))
+        b.add_tube([p0, p1, p2, p3], [0.030, 0.022, 0.014, 0.006], sides=7, uv2_x=1.0, max_h=max_h)
+        b.add_sculpted_organ(p2 + Vector((0.02, 0.0, 0.01)), 0.056, 0.048, 0.052, flute_freq=7, flute_amp=0.24, taper_top=0.2, noise_amp=0.16, seed=i + 11, uv2_x=2.0, max_h=max_h)
+        # Secondary twigs & dense foliage
+        for sub in (-1, 1):
+            sa = ang + sub * 0.55
+            sp_end = p2 + Vector((math.cos(sa) * 0.22, math.sin(sa) * 0.22, 0.14))
+            b.add_tube([p2, sp_end], [0.012, 0.004], sides=5, uv2_x=1.0, max_h=max_h)
+            for k in range(4):
+                ka = sa + (k - 1.5) * 0.55
+                lpos = p2.lerp(sp_end, 0.35 + 0.65 * (k / 3.0))
+                b.add_textured_card(lpos, Vector((math.cos(ka), math.sin(ka), 0.14)), Vector((0, 0, 1)), 0.26, 0.11, long_segs=6, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h)
         for k in range(3):
-            ka = ang + (k - 1) * 0.65
-            b.add_textured_card(p2, Vector((math.cos(ka), math.sin(ka), 0.12)), Vector((0, 0, 1)), 0.28, 0.11, long_segs=6, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h)
+            ka = ang + (k - 1) * 0.70
+            b.add_textured_card(p3, Vector((math.cos(ka), math.sin(ka), 0.12)), Vector((0, 0, 1)), 0.28, 0.12, long_segs=6, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h)
     b.finish_and_export(OUT_DIR / "sponge_gall_elderbrush" / f"stage{stage}.glb")
 
 
@@ -400,22 +415,24 @@ def build_lattice_veil_stinkhorn(stage: int):
 def build_hump_leaf_bramble(stage: int):
     rng = random.Random(301 + stage)
     b = MeshBuilder(f"hump_leaf_bramble_s{stage}")
-    canes = 4 if stage == 1 else 7
-    max_h = 0.65
+    canes = 5 if stage == 1 else 9
+    max_h = 0.68
+    b.add_sculpted_organ(Vector((0, 0, 0.03)), 0.065, 0.065, 0.045, flute_freq=6, flute_amp=0.20, seed=1, uv2_x=1.0, max_h=max_h)
     for c in range(canes):
         ang = (c / canes) * math.tau + rng.uniform(-0.2, 0.2)
-        reach = 0.30 if stage == 1 else 0.48
+        reach = (0.34 if stage == 1 else 0.54) * rng.uniform(0.85, 1.15)
+        peak = (0.34 if stage == 1 else 0.54) * rng.uniform(0.85, 1.15)
         pts = [
-            Vector((0, 0, 0.02)),
-            Vector((math.cos(ang) * reach * 0.45, math.sin(ang) * reach * 0.45, 0.34 if stage == 1 else 0.52)),
-            Vector((math.cos(ang) * reach, math.sin(ang) * reach, 0.14 if stage == 1 else 0.20)),
+            Vector((math.cos(ang) * reach * t, math.sin(ang) * reach * t, 0.02 + peak * math.sin(t * math.pi * 0.85)))
+            for t in (0.0, 0.25, 0.5, 0.75, 1.0)
         ]
-        b.add_tube(pts, [0.015, 0.011, 0.006], sides=6, uv2_x=1.0, max_h=max_h)
-        b.add_textured_card(pts[1], Vector((math.cos(ang), math.sin(ang), -0.1)), Vector((0, 0, 1)), 0.24, 0.11, camber=0.22, droop=0.18, uv2_x=0.0, max_h=max_h)
-        # Aggregate berry cluster (3 drupelets) instead of single sphere
-        for d in range(3):
-            da = ang + d * 2.1
-            b.add_sculpted_organ(pts[1] + Vector((math.cos(da) * 0.016, math.sin(da) * 0.016, 0.032)), 0.015, 0.015, 0.017, flute_freq=5, flute_amp=0.15, seed=c * 5 + d, uv2_x=2.0, max_h=max_h)
+        b.add_tube(pts, [0.020, 0.016, 0.013, 0.009, 0.004], sides=7, uv2_x=1.0, max_h=max_h)
+        for idx in (1, 2, 3):
+            la = ang + (0.65 if idx % 2 == 0 else -0.65)
+            b.add_textured_card(pts[idx], Vector((math.cos(la), math.sin(la), 0.05)), Vector((0, 0, 1)), 0.22, 0.11, camber=0.22, droop=0.18, uv2_x=0.0, max_h=max_h)
+        for d in range(4):
+            da = ang + d * 1.57
+            b.add_sculpted_organ(pts[2] + Vector((math.cos(da) * 0.015, math.sin(da) * 0.015, 0.028)), 0.014, 0.014, 0.016, flute_freq=5, flute_amp=0.15, seed=c * 5 + d, uv2_x=2.0, max_h=max_h)
     b.finish_and_export(OUT_DIR / "hump_leaf_bramble" / f"stage{stage}.glb")
 
 

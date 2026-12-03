@@ -227,42 +227,56 @@ def build_bladder_gourd_shrub(stage: int):
     b = MeshBuilder(f"bladder_gourd_shrub_s{stage}")
     max_h = 1.45
 
-    stems = 2 if stage == 1 else 4
+    # Gnarled woody rootstock & flared buttress roots
+    b.add_tube([Vector((0, 0, -0.02)), Vector((0, 0, 0.14 if stage == 1 else 0.24))], [0.048 if stage == 2 else 0.028, 0.032 if stage == 2 else 0.018], sides=8, uv2_x=1.0, max_h=max_h)
+    for r in range(4):
+        ra = (r / 4.0) * math.tau + rng.uniform(-0.2, 0.2)
+        b.add_tube(
+            [Vector((0, 0, 0.08)), Vector((math.cos(ra) * 0.10, math.sin(ra) * 0.10, 0.03)), Vector((math.cos(ra) * 0.20, math.sin(ra) * 0.20, 0.002))],
+            [0.024 if stage == 2 else 0.014, 0.014, 0.004],
+            sides=6,
+            uv2_x=1.0,
+            max_h=max_h,
+        )
+
+    stems = 3 if stage == 1 else 6
     for s in range(stems):
         a = (s / stems) * math.tau + rng.uniform(-0.25, 0.25)
-        h = (0.48 if stage == 1 else 1.28) * rng.uniform(0.85, 1.12)
+        h = (0.52 if stage == 1 else 1.28) * rng.uniform(0.82, 1.12)
         pts = [
-            Vector((0.0, 0.0, 0.0)),
-            Vector((math.cos(a) * 0.08, math.sin(a) * 0.08, h * 0.34)),
-            Vector((math.cos(a + 0.2) * 0.18, math.sin(a + 0.2) * 0.18, h * 0.68)),
-            Vector((math.cos(a - 0.1) * 0.26, math.sin(a - 0.1) * 0.26, h)),
+            Vector((0.0, 0.0, 0.06)),
+            Vector((math.cos(a) * 0.10, math.sin(a) * 0.10, h * 0.28)),
+            Vector((math.cos(a + 0.18) * 0.20, math.sin(a + 0.18) * 0.20, h * 0.56)),
+            Vector((math.cos(a - 0.08) * 0.28, math.sin(a - 0.08) * 0.28, h * 0.80)),
+            Vector((math.cos(a + 0.05) * 0.34, math.sin(a + 0.05) * 0.34, h)),
         ]
-        b.add_tube(pts, [0.024 if stage == 2 else 0.014, 0.016, 0.010, 0.004], sides=6, uv2_x=1.0, max_h=max_h)
+        b.add_tube(pts, [0.034 if stage == 2 else 0.018, 0.024, 0.017, 0.011, 0.005], sides=8, uv2_x=1.0, max_h=max_h)
 
-        # Lateral twigs
-        twigs = 3 if stage == 1 else 6
+        # Lateral twigs + tertiary shoots
+        twigs = 4 if stage == 1 else 8
         for tw in range(twigs):
-            t_frac = 0.28 + 0.68 * (tw / max(1, twigs - 1))
-            idx = min(2, int(t_frac * 3))
-            origin = pts[idx].lerp(pts[idx + 1], t_frac * 3 - idx)
-            ta = a + (1 if tw % 2 == 0 else -1) * rng.uniform(0.6, 1.3)
-            tl = rng.uniform(0.18, 0.36) * (0.65 if stage == 1 else 1.0)
-            t_end = origin + Vector((math.cos(ta) * tl, math.sin(ta) * tl, tl * rng.uniform(0.15, 0.55)))
-            b.add_tube([origin, origin.lerp(t_end, 0.5) + Vector((0, 0, 0.03)), t_end], [0.007, 0.0045, 0.002], sides=5, uv2_x=1.0, max_h=max_h)
+            t_frac = 0.22 + 0.74 * (tw / max(1, twigs - 1))
+            idx = min(3, int(t_frac * 4))
+            origin = pts[idx].lerp(pts[idx + 1], t_frac * 4 - idx)
+            ta = a + (1 if tw % 2 == 0 else -1) * rng.uniform(0.55, 1.35)
+            tl = rng.uniform(0.20, 0.40) * (0.65 if stage == 1 else 1.0)
+            t_mid = origin + Vector((math.cos(ta) * tl * 0.52, math.sin(ta) * tl * 0.52, tl * 0.24))
+            t_end = origin + Vector((math.cos(ta) * tl, math.sin(ta) * tl, tl * rng.uniform(0.15, 0.52)))
+            b.add_tube([origin, t_mid, t_end], [0.011, 0.007, 0.003], sides=6, uv2_x=1.0, max_h=max_h)
 
-            # 3-4 veined shrub leaves per twig
-            n_leaves = 2 if stage == 1 else 3
+            # Dense veined shrub leaves along twig
+            n_leaves = 3 if stage == 1 else 5
             for lf in range(n_leaves):
-                lf_pos = origin.lerp(t_end, 0.35 + 0.60 * (lf / max(1, n_leaves - 1)))
-                la = ta + rng.uniform(-0.85, 0.85)
-                ldir = Vector((math.cos(la), math.sin(la), rng.uniform(-0.15, 0.40))).normalized()
-                llen = rng.uniform(0.11, 0.17)
+                lf_pos = origin.lerp(t_end, 0.22 + 0.74 * (lf / max(1, n_leaves - 1)))
+                la = ta + rng.uniform(-0.95, 0.95)
+                ldir = Vector((math.cos(la), math.sin(la), rng.uniform(-0.18, 0.42))).normalized()
+                llen = rng.uniform(0.12, 0.20)
                 b.add_textured_card(
                     base=lf_pos,
                     direction=ldir,
                     up_hint=Vector((0.0, 0.0, 1.0)),
                     length=llen,
-                    half_width=llen * 0.48,
+                    half_width=llen * 0.50,
                     long_segs=5,
                     across_segs=3,
                     camber=0.10,

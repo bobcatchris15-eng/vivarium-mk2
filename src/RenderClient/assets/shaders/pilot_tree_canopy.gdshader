@@ -16,13 +16,6 @@ void vertex() {
     v_uv1 = UV;
     v_is_twig = UV2.x;
     v_tip_t = clamp(UV2.y, 0.0, 1.0);
-
-    // Tip-only gentle organic breeze sway (v_tip_t == 0 at branch junction => zero detachment)
-    float phase = v_custom.w + MODEL_MATRIX[3].x * 1.9 + MODEL_MATRIX[3].z * 2.3;
-    float gust = sin(TIME * 1.45 + phase) * 0.65 + sin(TIME * 2.7 + phase * 1.4) * 0.35;
-    float sway = gust * wind_strength * (v_tip_t * v_tip_t);
-    VERTEX.x += sway;
-    VERTEX.y += sway * 0.45;
 }
 
 void fragment() {

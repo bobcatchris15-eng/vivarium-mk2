@@ -260,7 +260,23 @@ public sealed class GrowthBridge
             if (mm == null) continue;
 
             int instIdx = mm.VisibleInstanceCount;
-            if (instIdx >= mm.InstanceCount) continue;
+            if (instIdx >= mm.InstanceCount)
+            {
+                int oldCount = mm.InstanceCount;
+                var oldTf = new Transform3D[oldCount];
+                var oldData = new Color[oldCount];
+                for (int k = 0; k < oldCount; k++)
+                {
+                    oldTf[k] = mm.GetInstanceTransform(k);
+                    oldData[k] = mm.GetInstanceCustomData(k);
+                }
+                mm.InstanceCount = System.Math.Max(256, oldCount * 2);
+                for (int k = 0; k < oldCount; k++)
+                {
+                    mm.SetInstanceTransform(k, oldTf[k]);
+                    mm.SetInstanceCustomData(k, oldData[k]);
+                }
+            }
 
             Vector3 posM = new((posCm.X - 30f) * S, posCm.Y * S - 0.012f, (posCm.Z - 30f) * S);
             float scale = Mathf.Lerp(0.84f, 1.06f, maturity) * c.SizeScale;

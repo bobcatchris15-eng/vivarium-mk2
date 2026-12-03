@@ -132,6 +132,12 @@ public sealed class MicroclimateGrid
                     }
                 }
 
+                if (h < preset.WaterLevelCm)
+                {
+                    float d = MathF.Min(1.0f, (preset.WaterLevelCm - h) / 2.2f);
+                    h -= 1.4f * d * d * (3.0f - 2.0f * d);
+                }
+
                 h = System.Math.Clamp(h, 1.8f, 22.0f);
                 int idx = z * Nx + x;
                 TerrainHeightCm[idx] = h;

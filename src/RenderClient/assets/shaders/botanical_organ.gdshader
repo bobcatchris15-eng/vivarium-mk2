@@ -38,12 +38,6 @@ void vertex() {
     float droop = (1.0 - turgor) * 0.20 * UV2.y * UV2.y * (1.0 - is_aquatic);
     morphed.y -= droop;
 
-    float instance_phase = MODEL_MATRIX[3].x * 13.7 + MODEL_MATRIX[3].z * 9.1;
-    float sway_amp = mix(sway_strength, sway_strength * 3.2, is_aquatic);
-    float sway_freq = mix(1.3, 2.2, is_aquatic);
-    float sway = sin(TIME * sway_freq + instance_phase + UV2.y * 2.8) * sway_amp * UV2.y * (0.35 + 0.65 * maturity);
-    morphed.x += sway;
-
     VERTEX = morphed;
 }
 

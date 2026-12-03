@@ -21,12 +21,8 @@ void vertex() {
     float tip = clamp(VERTEX.y * 1.4, 0.0, 1.0);
     float tip2 = tip * tip;
 
-    // Turgor wilt droop & subtle root-pinned breeze sway
+    // Turgor wilt droop (swaying disabled)
     VERTEX.y -= (1.0 - turgor) * 0.06 * tip2;
-    float phase = MODEL_MATRIX[3].x * 2.1 + MODEL_MATRIX[3].z * 1.7;
-    float sway = sin(TIME * 1.35 + phase + VERTEX.y * 2.5) * wind_strength * tip2;
-    VERTEX.x += sway;
-    VERTEX.z += sway * 0.65;
 
     v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }

@@ -382,7 +382,6 @@ public sealed class VivariumSimulation
             }
             Substrate.AddCoarseLitterAt(posCm, 0.25f);
         }
-        if (VascularPlants.Count >= 80) return spec.Morphogenesis.GrowthMode is "surface_colony" or "physarum_network";
         var clamped = new Vec3(System.Math.Clamp(posCm.X, 3f, 57f), Microclimate.SampleTerrainHeightCm(posCm.X, posCm.Z), System.Math.Clamp(posCm.Z, 3f, 57f));
         var newPlant = new FspmPlant(_nextPlantId++, spec, clamped, Vec3.Up, Genome.RandomInitial(_rng));
         for (int o = 0; o < newPlant.Organs.Count; o++)
@@ -433,9 +432,6 @@ public sealed class VivariumSimulation
             return "soil is too dry — try misting or pouring water";
 
         bool isColony = spec.Morphogenesis.GrowthMode is "surface_colony" or "physarum_network";
-        if (!isColony && VascularPlants.Count >= 80)
-            return "plant capacity reached (80)";
-
         if (!isColony && suitability < spec.NicheEnvelope.MinSuitability)
             return $"unsuitable habitat ({suitability * 100f:0}%)";
 
@@ -693,7 +689,7 @@ public sealed class VivariumSimulation
         }
 
         // Gap-phase propagule germination
-        if (VascularPlants.Count < 32 && Propagules.Pending.Count > 0 && TickNumber % 10 == 0)
+        if (VascularPlants.Count < 256 && Propagules.Pending.Count > 0 && TickNumber % 10 == 0)
         {
             int idx = _rng.RangeInt(0, Propagules.Pending.Count);
             var prop = Propagules.Pending[idx];

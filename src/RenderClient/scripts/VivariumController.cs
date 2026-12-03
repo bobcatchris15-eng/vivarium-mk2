@@ -572,25 +572,57 @@ public partial class VivariumController : Node3D
         string rockAsset = isAridOrCold ? "namaqualand_boulder_02" : "rock_moss_set_01";
         string rockGltf = $"{rockAsset}_1k.gltf";
 
-        Vector3 SimPos(float xSim, float zSim, float sinkM = 0.06f)
+        Vector3 FindDryBankPos(float prefX, float prefZ, float sinkM)
         {
-            float yM = _sim.Microclimate.SampleTerrainHeightCm(xSim, zSim) * S - sinkM;
-            return new Vector3((xSim - 30f) * S, yM, (zSim - 30f) * S);
+            bool IsDryNeighborhood(float xSim, float zSim)
+            {
+                if (!_sim.Microclimate.Hex.ContainsSim(xSim, zSim, 5.5f)) return false;
+                int cx = Mathf.Clamp((int)(xSim / _sim.Microclimate.CellXCm), 1, MicroclimateGrid.Nx - 2);
+                int cz = Mathf.Clamp((int)(zSim / _sim.Microclimate.CellZCm), 1, MicroclimateGrid.Nz - 2);
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (_sim.Hydrology.WaterDepthCm[(cz + dz) * MicroclimateGrid.Nx + (cx + dx)] > 0.05f)
+                            return false;
+                return true;
+            }
+
+            if (IsDryNeighborhood(prefX, prefZ))
+            {
+                float yM = _sim.Microclimate.SampleTerrainHeightCm(prefX, prefZ) * S - sinkM;
+                return new Vector3((prefX - 30f) * S, yM, (prefZ - 30f) * S);
+            }
+
+            for (float r = 2.5f; r <= 18.0f; r += 2.5f)
+            {
+                for (int a = 0; a < 12; a++)
+                {
+                    float ang = a * (Mathf.Tau / 12f);
+                    float tx = prefX + Mathf.Cos(ang) * r;
+                    float tz = prefZ + Mathf.Sin(ang) * r;
+                    if (IsDryNeighborhood(tx, tz))
+                    {
+                        float yM = _sim.Microclimate.SampleTerrainHeightCm(tx, tz) * S - sinkM;
+                        return new Vector3((tx - 30f) * S, yM, (tz - 30f) * S);
+                    }
+                }
+            }
+
+            float fallbackY = _sim.Microclimate.SampleTerrainHeightCm(prefX, prefZ) * S - sinkM;
+            return new Vector3((prefX - 30f) * S, fallbackY, (prefZ - 30f) * S);
         }
 
-        PlacePhotogrammetryProp(rockAsset, rockGltf, SimPos(22f, 24f), new Vector3(0f, 25f, 0f), 0.72f);
-        PlacePhotogrammetryProp(rockAsset, rockGltf, SimPos(41f, 37f), new Vector3(0f, 130f, 0f), 0.82f);
-        PlacePhotogrammetryProp("sand_rocks_small_01", "sand_rocks_small_01_1k.gltf", SimPos(29f, 28f, 0.03f), new Vector3(0f, 40f, 0f), 0.75f);
+        PlacePhotogrammetryProp(rockAsset, rockGltf, FindDryBankPos(20f, 21f, 0.05f), new Vector3(0f, 25f, 0f), 0.44f);
+        PlacePhotogrammetryProp(rockAsset, rockGltf, FindDryBankPos(42f, 38f, 0.05f), new Vector3(0f, 130f, 0f), 0.52f);
 
         if (isAridOrCold)
         {
-            PlacePhotogrammetryProp("dead_quiver_branch_01", "dead_quiver_branch_01_1k.gltf", SimPos(18f, 38f, 0.03f), new Vector3(8f, 45f, -6f), 0.70f);
+            PlacePhotogrammetryProp("dead_quiver_branch_01", "dead_quiver_branch_01_1k.gltf", FindDryBankPos(18f, 38f, 0.03f), new Vector3(8f, 45f, -6f), 0.65f);
         }
         else if (!isDeepWater)
         {
-            PlacePhotogrammetryProp("tree_stump_01", "tree_stump_01_1k.gltf", SimPos(15f, 42f, 0.05f), new Vector3(0f, -35f, 0f), 0.68f);
-            PlacePhotogrammetryProp("bark_debris_01", "bark_debris_01_1k.gltf", SimPos(18f, 21f, 0.02f), new Vector3(4f, 65f, -3f), 0.65f);
-            PlacePhotogrammetryProp("moss_01", "moss_01_1k.gltf", SimPos(25f, 22f, 0.02f), new Vector3(0f, 15f, 0f), 0.70f);
+            PlacePhotogrammetryProp("tree_stump_01", "tree_stump_01_1k.gltf", FindDryBankPos(15f, 42f, 0.04f), new Vector3(0f, -35f, 0f), 0.60f);
+            PlacePhotogrammetryProp("bark_debris_01", "bark_debris_01_1k.gltf", FindDryBankPos(18f, 21f, 0.02f), new Vector3(4f, 65f, -3f), 0.58f);
+            PlacePhotogrammetryProp("moss_01", "moss_01_1k.gltf", FindDryBankPos(23f, 20f, 0.02f), new Vector3(0f, 15f, 0f), 0.62f);
         }
     }
 
@@ -1439,7 +1471,7 @@ public partial class VivariumController : Node3D
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 UseCustomData = true,
                 UseColors = false,
-                InstanceCount = 64,
+                InstanceCount = 256,
                 VisibleInstanceCount = 0,
                 Mesh = glbMesh
             };
@@ -1466,7 +1498,7 @@ public partial class VivariumController : Node3D
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseCustomData = true,
             UseColors = false,
-            InstanceCount = 64,
+            InstanceCount = 256,
             VisibleInstanceCount = 0,
             Mesh = vmesh
         };
@@ -1480,11 +1512,26 @@ public partial class VivariumController : Node3D
         return fmm;
     }
 
+    private Texture2D? _stemBarkAlb, _stemBarkNrm, _stemBarkRgh, _organNrm, _organRgh;
+
     private ShaderMaterial CreateWave1SpeciesMaterial(string speciesId, string spDir)
     {
+        _stemBarkAlb ??= LoadTextureFile("bark_albedo.jpg");
+        _stemBarkNrm ??= LoadTextureFile("bark_normal.jpg");
+        _stemBarkRgh ??= LoadTextureFile("bark_roughness.jpg");
+        _organNrm ??= LoadTextureFile("humus_normal.jpg");
+        _organRgh ??= LoadTextureFile("humus_roughness.jpg");
+
         var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/species_pbr_flora.gdshader") };
         mat.SetShaderParameter("hex_apothem", _lookdevMode ? 999.0f : _sim.Microclimate.Hex.ApothemM);
         mat.SetShaderParameter("ambient_wetness", _lookdevMode ? 0.06f : _ambientWetness);
+        mat.SetShaderParameter("has_stem_pbr", true);
+        mat.SetShaderParameter("stem_albedo_tex", _stemBarkAlb);
+        mat.SetShaderParameter("stem_normal_tex", _stemBarkNrm);
+        mat.SetShaderParameter("stem_roughness_tex", _stemBarkRgh);
+        mat.SetShaderParameter("has_organ_pbr", true);
+        mat.SetShaderParameter("organ_normal_tex", _organNrm);
+        mat.SetShaderParameter("organ_roughness_tex", _organRgh);
 
         string albAlpha = Path.Combine(spDir, "albedo_alpha.png");
         string albTile = Path.Combine(spDir, "albedo.png");
