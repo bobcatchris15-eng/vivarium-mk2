@@ -432,6 +432,9 @@ public partial class VivariumController : Node3D
         var holder = new Node3D { Position = posM, RotationDegrees = rotDeg, Scale = new Vector3(scale, scale, scale) };
         holder.AddChild(new MeshInstance3D { Mesh = meshInst.Mesh, Position = localOffset });
         _propsRoot.AddChild(holder);
+        _cameraObstacles.Add((
+            posM + new Vector3(0f, aabb.Size.Y * 0.45f * scale, 0f),
+            Mathf.Max(aabb.Size.X, aabb.Size.Z) * 0.42f * scale));
         sceneRoot.QueueFree();
         return holder;
     }
@@ -561,9 +564,12 @@ public partial class VivariumController : Node3D
         AddChild(_speciesFloraRoot);
     }
 
+    private readonly List<(Vector3 Center, float Radius)> _cameraObstacles = new();
+
     private void PopulateBiomeProps(string presetId)
     {
         _placedRocks.Clear();
+        _cameraObstacles.Clear();
         foreach (Node c in _propsRoot.GetChildren())
             c.QueueFree();
 
@@ -711,10 +717,85 @@ public partial class VivariumController : Node3D
         AddChild(new MultiMeshInstance3D { Name = "LitterTokens", Multimesh = _litterMultiMesh, MaterialOverride = litterMat });
     }
 
+    private Vector3 ResolveCameraCollision(Vector3 pos)
+    {
+        if (_lookdevMode) return pos;
+        const float margin = 0.18f;
+
+        // 1. Pilot Tree trunk cylinder & surface roots
+        var pt = _sim.PilotTree;
+        float trunkR = pt.Def.TrunkRadiusM * 0.78f + margin;
+        float topY = pt.BaseHeightM + pt.Def.TrunkHeightM * 0.72f;
+        if (pos.Y >= pt.BaseHeightM - 0.25f && pos.Y <= topY)
+        {
+            Vector2 d = new(pos.X - pt.AnchorM.X, pos.Z - pt.AnchorM.Y);
+            float len = d.Length();
+            if (len < trunkR)
+            {
+                Vector2 dir = len > 1e-4f ? d / len : new Vector2(0f, 1f);
+                pos.X = pt.AnchorM.X + dir.X * trunkR;
+                pos.Z = pt.AnchorM.Y + dir.Y * trunkR;
+            }
+        }
+        foreach (var path in pt.Roots)
+        {
+            foreach (var s in path.Samples)
+            {
+                Vector3 c = new(s.PosM.X, s.HeightM + s.HeightM * 0.35f, s.PosM.Y);
+                float r = Mathf.Max(s.WidthM, s.HeightM) * 0.75f + margin;
+                Vector3 diff = pos - c;
+                float d2 = diff.LengthSquared();
+                if (d2 < r * r)
+                {
+                    Vector3 dir = d2 > 1e-6f ? diff / Mathf.Sqrt(d2) : Vector3.Up;
+                    pos = c + dir * r;
+                }
+            }
+        }
+
+        // 2. Photogrammetry props: rocks, boulders, fallen logs, stumps
+        foreach (var (center, radius) in _cameraObstacles)
+        {
+            float r = radius + margin;
+            Vector3 diff = pos - center;
+            float d2 = diff.LengthSquared();
+            if (d2 < r * r)
+            {
+                Vector3 dir = d2 > 1e-6f ? diff / Mathf.Sqrt(d2) : Vector3.Up;
+                pos = center + dir * r;
+            }
+        }
+
+        // 3. Island terrain surface & rocky underside cone
+        if (_sim.Microclimate.Hex.ContainsM(pos.X, pos.Z, -0.22f))
+        {
+            var simPt = HexDomain.WorldXZToSim(pos.X, pos.Z);
+            float groundY = _sim.Microclimate.SampleTerrainHeightCm(simPt.X, simPt.Y) * S;
+            if (pos.Y >= -0.35f && pos.Y < groundY + 0.16f)
+            {
+                pos.Y = groundY + 0.16f;
+            }
+            else if (pos.Y < -0.35f && pos.Y > -3.1f)
+            {
+                float rXZ = Mathf.Sqrt(pos.X * pos.X + pos.Z * pos.Z);
+                float coneR = Mathf.Lerp(3.75f, 0.45f, Mathf.Clamp((-pos.Y - 0.35f) / 2.75f, 0f, 1f)) + margin;
+                if (rXZ < coneR)
+                {
+                    Vector2 dir = rXZ > 1e-4f ? new Vector2(pos.X / rXZ, pos.Z / rXZ) : new Vector2(1f, 0f);
+                    pos.X = dir.X * coneR;
+                    pos.Z = dir.Y * coneR;
+                }
+            }
+        }
+
+        return pos;
+    }
+
     private void SetupCameraAndHud()
     {
         _cameraRig = new CameraRig { Name = "CameraRig" };
         _cameraRig.SetPilotTreeCorner(new Vector3(_sim.PilotTree.AnchorM.X, _sim.PilotTree.BaseHeightM, _sim.PilotTree.AnchorM.Y));
+        _cameraRig.CollisionResolver = ResolveCameraCollision;
         _cameraRig.AddChild(new Camera3D
         {
             Name = "Camera3D",

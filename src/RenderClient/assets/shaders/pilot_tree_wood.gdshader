@@ -152,11 +152,12 @@ void fragment() {
             scan_rgh = texture(bark_roughness, buv).r;
         }
 
-        vec3 scan_rel = clamp(scan_col / avg_lum, vec3(0.45), vec3(1.75));
-        vec3 col = bark_tint * scan_rel * v_color.rgb;
+        vec3 scan_rel = mix(scan_col, clamp(scan_col / avg_lum, vec3(0.58), vec3(1.38)), 0.42);
+        float macro_fissure = fbm(vec2(v_uv.x * 3.2, v_uv.y * 0.75));
+        vec3 col = bark_tint * scan_rel * v_color.rgb * (0.86 + 0.28 * macro_fissure);
         float bark_lum = dot(scan_rel, vec3(0.2126, 0.7152, 0.0722));
-        float fissure_ao = smoothstep(0.38, 1.05, bark_lum);
-        float ao = mix(0.38, 1.0, fissure_ao);
+        float fissure_ao = smoothstep(0.32, 0.98, bark_lum * (0.85 + 0.3 * macro_fissure));
+        float ao = mix(0.30, 1.0, fissure_ao);
 
         // Upward-facing velvet moss accumulation
         float up_mask = smoothstep(0.42, 0.82, wn.y);
@@ -194,7 +195,7 @@ void fragment() {
 
         ALBEDO = col;
         NORMAL_MAP = n_map;
-        NORMAL_MAP_DEPTH = is_root ? 1.15 : 1.35;
+        NORMAL_MAP_DEPTH = is_root ? 1.35 : 1.65;
         ROUGHNESS = rough;
         SPECULAR = mix(0.18, 0.28, damp + ambient_wetness * 0.35);
         AO = clamp(ao, 0.16, 1.0);

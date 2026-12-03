@@ -172,24 +172,31 @@ def main() -> None:
     for idx, (sid, ba, bn, br, tint, acc, sfreq, rbias, met, peel) in enumerate(pilot_specs):
         if sid in WAVE1_PRESERVE:
             continue
-        noise = fbm_noise(1000 + idx, 4)
-        # Vertical fissures / amber resin seams / horizontal palm rings
+        noise = fbm_noise(1000 + idx, 5)
+        fine_n = fbm_noise(1100 + idx, 5)
+        # Irregular organic bark crevices driven by CC0 bark + multi-octave fbm (no zebra stripes)
         if sid == "gutter_frond_crown_palm":
-            ridge = 0.5 + 0.5 * np.sin((v * sfreq + noise * 0.4) * math.tau)
+            fissure = np.clip(0.5 + 0.5 * np.sin((v * sfreq + noise * 2.2) * math.tau), 0.0, 1.0)
         else:
-            ridge = 0.5 + 0.5 * np.sin((u * sfreq + noise * 0.85) * math.tau)
-        seam = np.clip((ridge - 0.76) * 4.5, 0.0, 1.0)
-        alb = ba * np.array(tint, dtype=np.float32) * (0.78 + 0.44 * noise[..., None])
-        alb = alb * (1.0 - seam[..., None] * 0.75) + np.array(acc, dtype=np.float32) * (seam[..., None] * 0.75)
+            fissure = np.clip(0.5 + 0.5 * np.sin((u * (sfreq * 0.5) + noise * 3.1 + fine_n * 1.4) * math.tau), 0.0, 1.0)
+        crevice = np.clip((1.0 - fissure) * (1.0 - noise * 0.5), 0.0, 1.0) ** 2.2
+        ba_lum = np.mean(ba, axis=-1, keepdims=True)
+        alb = ba * np.array(tint, dtype=np.float32) * (1.35 + 0.45 * noise[..., None])
+        # Subtle organic accent only in deep fissures or curled inner bark
+        alb = alb * (1.0 - crevice[..., None] * 0.34) + np.array(acc, dtype=np.float32) * (crevice[..., None] * 0.28)
         if peel:
-            curl = np.clip(np.sin((v * 11.0 + u * 3.0 + noise * 1.4) * math.tau), 0.0, 1.0)
-            alb = alb * (0.82 + 0.32 * curl[..., None])
-        h = ridge * 0.55 + noise * 0.45
-        nrm = combine_normals(bn, height_to_normal(h, 3.8), 0.6)
-        rgh = np.clip(br * 0.55 + rbias * 0.45 - seam * 0.25, 0.18, 0.95)
-        ao = np.clip(0.55 + 0.45 * h, 0.25, 1.0)
-        thick = np.clip(0.25 + seam * 0.65, 0.1, 1.0) if sid == "glass_pith_lantern_banyan" else np.full_like(ao, 0.2)
+            curl = np.clip(np.sin((v * 7.0 + u * 2.5 + noise * 2.4) * math.tau), 0.0, 1.0)
+            alb = alb * (0.85 + 0.28 * curl[..., None])
+        h = np.squeeze(ba_lum) * 0.65 + fissure * 0.20 + fine_n * 0.15
+        nrm = combine_normals(bn, height_to_normal(h, 2.4), 0.35)
+        rgh = np.clip(br * 0.68 + rbias * 0.32 - crevice * 0.14, 0.24, 0.96)
+        ao = np.clip(0.52 + 0.48 * h - crevice * 0.22, 0.22, 1.0)
+        thick = np.clip(0.20 + crevice * 0.65, 0.1, 1.0) if sid == "glass_pith_lantern_banyan" else np.full_like(ao, 0.2)
         save_pbr_set(sid, alb, nrm, rgh, ao, thick, alpha=None, metallic=met)
+    import sys
+    if "--pilots-only" in sys.argv:
+        print("Regenerated 5 Pilot Tree PBR sets.")
+        return
 
     # ------------------------------------------------------------------
     # 2. Cutout Botanical Flora (Strata 2, 3, 4, 5, 6 blades/fronds)

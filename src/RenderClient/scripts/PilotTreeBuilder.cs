@@ -150,15 +150,25 @@ public static class PilotTreeBuilder
             return _origin + new Vector3(Mathf.Cos(_facing) * lean, _h * t, Mathf.Sin(_facing) * lean);
         }
 
-        private float Radius(float t) => _tree.Def.Id switch
+        private float Radius(float t)
         {
-            "crowncoil" => _r * (0.82f + 0.18f * (1f - t)) * (1f + 0.14f * Mathf.Exp(-t * 14f)),
-            "cisternvault" => _r * (0.68f + 0.52f * Mathf.Sin(Mathf.Pi * Mathf.Pow(t, 0.72f))) * (1f + 0.18f * Mathf.Exp(-t * 11f)),
-            "cinnabarcrest" => _r * (0.10f + 0.90f * Mathf.Pow(1f - t, 0.80f)) * (1f + 0.24f * Mathf.Exp(-t * 15f)),
-            "rootcloister" => _r * (0.30f + 0.70f * Mathf.Pow(1f - t, 0.65f)) * (1f + 0.34f * Mathf.Exp(-t * 13f)),
-            "silkcascade" => _r * (0.22f + 0.78f * Mathf.Pow(1f - t, 0.70f)) * (1f + 0.30f * Mathf.Exp(-t * 15f)),
-            _ => _r * (0.20f + 0.80f * Mathf.Pow(1f - t, 0.74f)) * (1f + 0.30f * Mathf.Exp(-t * 15f))
-        };
+            float baseR = _tree.Def.Id switch
+            {
+                "gutter_frond_crown_palm" => _r * (0.82f + 0.18f * (1f - t)) * (1f + 0.14f * Mathf.Exp(-t * 14f)),
+                "spindle_flute_cloud_fig" => _r * (0.68f + 0.52f * Mathf.Sin(Mathf.Pi * Mathf.Pow(t, 0.72f))) * (1f + 0.18f * Mathf.Exp(-t * 11f)),
+                "chalk_knuckle_ironbough" => _r * (0.14f + 0.86f * Mathf.Pow(1f - t, 0.80f)) * (1f + 0.24f * Mathf.Exp(-t * 15f)),
+                "glass_pith_lantern_banyan" => _r * (0.30f + 0.70f * Mathf.Pow(1f - t, 0.65f)) * (1f + 0.34f * Mathf.Exp(-t * 13f)),
+                "censer_pod_weeping_alder" => _r * (0.22f + 0.78f * Mathf.Pow(1f - t, 0.70f)) * (1f + 0.30f * Mathf.Exp(-t * 15f)),
+                _ => _r * (0.20f + 0.80f * Mathf.Pow(1f - t, 0.74f)) * (1f + 0.30f * Mathf.Exp(-t * 15f))
+            };
+            // Taper smoothly into upper crown leader so no flat sawed-off stump cap protrudes
+            if (t > 0.70f)
+            {
+                float u = (t - 0.70f) / 0.30f;
+                baseR *= 1.0f - 0.72f * Mathf.Pow(u, 1.35f);
+            }
+            return baseR;
+        }
 
         private static float WrapAngle(float a)
         {
@@ -472,18 +482,19 @@ public static class PilotTreeBuilder
             {
                 for (int r = 0; r < 6; r++)
                 {
-                    float a = r * (Mathf.Tau / 6f) + _rng.Range(-0.18f, 0.18f);
-                    float len = Mathf.Max(_r * 2.6f, 0.95f) * _rng.Range(0.85f, 1.15f);
-                    var samples = new List<PilotRootSample>(9);
-                    for (int k = 0; k <= 8; k++)
+                    float a = r * (Mathf.Tau / 6f) + _rng.Range(-0.22f, 0.22f);
+                    float len = Mathf.Max(_r * 2.5f, 0.92f) * _rng.Range(0.85f, 1.15f);
+                    var samples = new List<PilotRootSample>(11);
+                    for (int k = 0; k <= 10; k++)
                     {
-                        float t = k / 8f;
-                        float ang = a + Mathf.Sin(t * 3.0f + r) * 0.14f;
+                        float t = k / 10f;
+                        float ang = a + Mathf.Sin(t * 3.4f + r * 1.3f) * 0.18f;
                         var p = _tree.AnchorM + new Vec2(Mathf.Cos(ang), Mathf.Sin(ang)) * (len * t);
-                        float taper = MathF.Pow(1f - t, 0.85f);
-                        samples.Add(new PilotRootSample(p, _ground(p.X, p.Y), _r * 0.42f * taper, _r * 0.55f * taper));
+                        float taper = MathF.Pow(1f - t, 0.70f);
+                        float sink = t > 0.75f ? -0.04f * ((t - 0.75f) / 0.25f) : 0f;
+                        samples.Add(new PilotRootSample(p, _ground(p.X, p.Y) + sink, _r * 0.58f * taper, _r * 0.42f * taper));
                     }
-                    EmitTerrainRootRibbon(samples, widthScale: 0.90f, heightScale: 0.82f);
+                    EmitTerrainRootRibbon(samples, widthScale: 1.05f, heightScale: 0.72f);
                 }
                 return;
             }
@@ -595,8 +606,8 @@ public static class PilotTreeBuilder
                 Vector3 uAx = refV.Cross(tan).Normalized();
                 Vector3 vAx = tan.Cross(uAx).Normalized();
 
-                // Swollen branch collar at q == 0
-                float collar = 1f + 0.18f * Mathf.Exp(-q * 14f);
+                // Flared branch collar at q == 0 for organic trunk-to-limb fork
+                float collar = 1f + 0.55f * Mathf.Exp(-q * 9f);
                 float rad = Mathf.Lerp(rStart, rEnd, Mathf.Pow(q, 0.85f)) * collar;
                 float shade = Mathf.Lerp(rootAo, 0.96f, Mathf.Clamp(q * 2.5f, 0f, 1f));
 
@@ -677,7 +688,6 @@ public static class PilotTreeBuilder
                     BuildCinnabar();
                     break;
                 case "censer_pod_weeping_alder":
-                    BuildCenserPods();
                     BuildWillow();
                     break;
                 case "spindle_flute_cloud_fig":
@@ -811,23 +821,12 @@ public static class PilotTreeBuilder
 
         private void BuildGutterFrondSpouts()
         {
-            // Organic fibrous leaf-base scars along upper trunk instead of flat octagonal plates
-            Color scarCol = new(0.46f, 0.38f, 0.25f, 1.0f);
-            int rows = 14;
-            int cols = _fullRound ? 12 : 5;
-            for (int r = 0; r < rows; r++)
-            {
-                float t = 0.18f + r * 0.052f;
-                for (int c = 0; c < cols; c++)
-                {
-                    float a = _fullRound
-                        ? (c + (r % 2) * 0.5f) * (Mathf.Tau / cols)
-                        : _facing + (c - (cols - 1) * 0.5f) * 0.28f + (r % 2) * 0.14f;
-                    Vector3 n = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                    Vector3 pos = Centre(t) + n * (Radius(t) * 0.98f);
-                    AddEllipsoid(pos, new Vector3(_r * 0.11f, _r * 0.045f, _r * 0.11f), scarCol);
-                }
-            }
+            // Organic fibrous crownshaft collar at upper trunk where fronds emerge
+            Color shaftCol = new(0.32f, 0.40f, 0.22f, 1.0f);
+            Vector3 topC = Centre(0.96f);
+            Vector3 botC = Centre(0.78f);
+            AddBranchTube(new[] { botC, botC.Lerp(topC, 0.5f), topC }, _r * 0.98f, _r * 0.62f, sides: 12);
+            AddEllipsoid(topC, new Vector3(_r * 0.42f, _r * 0.30f, _r * 0.42f), shaftCol);
         }
 
         private float CrownAngle(int index, float arcFraction)
@@ -976,12 +975,12 @@ public static class PilotTreeBuilder
 
         private void BuildRedwood()
         {
-            // Lower gnarled deadwood stubs
-            for (int j = 0; j < 5; j++)
+            // Lower gnarled upward-sweeping limbs (no 90° dowel pegs)
+            for (int j = 0; j < 4; j++)
             {
                 float a = _fullRound ? CrownAngle(j, 0.90f) : _facing + _rng.Range(-0.75f, 0.75f);
-                var stub = MakeBranchPath(Centre(0.32f + j * 0.06f), a, _r * _rng.Range(1.2f, 2.0f), _r * 0.22f, _r * 0.15f);
-                AddBranchTube(stub, _r * 0.10f, _r * 0.03f, sides: 6);
+                var stub = MakeBranchPath(Centre(0.44f + j * 0.05f), a, _r * _rng.Range(1.6f, 2.4f), _r * 0.95f, _r * 0.12f);
+                AddBranchTube(stub, _r * 0.12f, _r * 0.025f, sides: 7);
             }
             // High tiered redwood crown shelves
             for (int tier = 0; tier < 5; tier++)
@@ -1144,6 +1143,13 @@ public static class PilotTreeBuilder
                     Vector3 sMid = sStart + new Vector3(Mathf.Cos(sa), 0.15f, Mathf.Sin(sa)) * (sLen * 0.5f);
                     Vector3 sEnd = sStart + new Vector3(Mathf.Cos(sa), -0.45f, Mathf.Sin(sa)) * sLen;
                     AddBranchTube(new[] { sStart, sMid, sEnd }, _r * 0.055f, _r * 0.015f, sides: 5);
+
+                    if (_tree.Def.Id == "censer_pod_weeping_alder" && s % 2 == 1)
+                    {
+                        Vector3 podBot = sEnd + Vector3.Down * _rng.Range(0.16f, 0.28f);
+                        AddBranchTube(new[] { sEnd, sEnd.Lerp(podBot, 0.5f), podBot }, _r * 0.014f, _r * 0.010f, sides: 5);
+                        AddEllipsoid(podBot, new Vector3(_r * 0.10f, _r * 0.15f, _r * 0.10f), new Color(0.46f, 0.36f, 0.24f, 1.0f));
+                    }
 
                     for (int k = 0; k < 3; k++)
                     {

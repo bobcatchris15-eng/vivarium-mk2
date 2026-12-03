@@ -14,6 +14,7 @@ public partial class CameraRig : Node3D
 
     public event Action<Vector2>? RightClicked;
     public bool KeyboardBlocked { get; set; }
+    public Func<Vector3, Vector3>? CollisionResolver { get; set; }
 
     private Vector3 _targetFocus = new(0f, 2.35f, 0f);
     private Vector3 _desiredFocus = new(0f, 2.35f, 0f);
@@ -156,10 +157,34 @@ public partial class CameraRig : Node3D
 
     public override void _Process(double delta)
     {
+        float dt = (float)delta;
+        if (!KeyboardBlocked && Camera != null)
+        {
+            Vector3 fwd = -Camera.GlobalTransform.Basis.Z;
+            Vector3 right = Camera.GlobalTransform.Basis.X;
+            Vector3 move = Vector3.Zero;
+            if (Input.IsKeyPressed(Key.W)) move += fwd;
+            if (Input.IsKeyPressed(Key.S)) move -= fwd;
+            if (Input.IsKeyPressed(Key.D)) move += right;
+            if (Input.IsKeyPressed(Key.A)) move -= right;
+            if (Input.IsKeyPressed(Key.E)) move += Vector3.Up;
+            if (Input.IsKeyPressed(Key.Q)) move -= Vector3.Up;
+
+            if (move.LengthSquared() > 1e-6f)
+            {
+                ClearFocus();
+                float speed = Mathf.Clamp(_distance * 0.48f, 1.8f, 7.5f);
+                if (Input.IsKeyPressed(Key.Shift)) speed *= 2.0f;
+                Vector3 deltaMove = move.Normalized() * (speed * dt);
+                _desiredFocus += deltaMove;
+                _targetFocus += deltaMove * 0.45f;
+            }
+        }
+
         if (_focusProvider != null)
             _desiredFocus = _focusProvider();
 
-        float k = Mathf.Clamp((float)delta * 7.0f, 0f, 1f);
+        float k = Mathf.Clamp(dt * 7.0f, 0f, 1f);
         _targetFocus = _targetFocus.Lerp(_desiredFocus, k);
         _yaw = Mathf.Lerp(_yaw, _desiredYaw, k);
         _pitch = Mathf.Lerp(_pitch, _desiredPitch, k);
@@ -184,7 +209,19 @@ public partial class CameraRig : Node3D
             Mathf.Sin(_yaw) * cosP * _distance,
             Mathf.Sin(_pitch) * _distance,
             Mathf.Cos(_yaw) * cosP * _distance);
-        Camera.GlobalPosition = _targetFocus + offset;
+        Vector3 camPos = _targetFocus + offset;
+        if (CollisionResolver != null)
+        {
+            Vector3 resolved = CollisionResolver(camPos);
+            Vector3 push = resolved - camPos;
+            if (push.LengthSquared() > 1e-7f)
+            {
+                camPos = resolved;
+                _targetFocus += push;
+                _desiredFocus += push;
+            }
+        }
+        Camera.GlobalPosition = camPos;
         Camera.LookAt(_targetFocus, Vector3.Up);
     }
 }

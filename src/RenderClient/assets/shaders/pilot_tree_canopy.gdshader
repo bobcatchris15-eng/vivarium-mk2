@@ -43,50 +43,52 @@ void fragment() {
         BACKLIGHT = vec3(0.0);
         AO = 0.75;
     } else {
-        // 3D curved leaf / needle lamina
+        // 3D curved leaf / needle lamina with organic cellular mottling & venation
         float across = abs(v_uv1.x - 0.5) * 2.0;
         float midrib = 1.0 - smoothstep(0.02, 0.14, abs(v_uv1.x - 0.5));
-        float rib_phase = v_uv1.y * 6.5 + across * 0.55;
+        float rib_phase = v_uv1.y * 7.5 + across * 0.60;
         float rib_sine = sin(rib_phase * 6.2831853);
-        float lateral = exp(-rib_sine * rib_sine * 7.5) * smoothstep(0.18, 0.60, across) * (1.0 - smoothstep(0.85, 1.0, across));
+        float lateral = exp(-rib_sine * rib_sine * 8.0) * smoothstep(0.14, 0.56, across) * (1.0 - smoothstep(0.84, 1.0, across));
+        float mottle = sin(v_uv1.y * 19.0 + v_custom.w * 3.1) * cos(v_uv1.x * 15.0 - v_custom.z * 5.0) * 0.08;
+        float margin_ao = 1.0 - smoothstep(0.76, 1.0, across) * 0.18;
 
         vec3 base_col = clamp(
             foliage_color + vec3(hue_shift * 0.45, hue_shift * 0.75, -hue_shift * 0.25),
             vec3(0.03),
             vec3(0.88)
         );
-        // Deepen interior shadowed leaves, warm sunlit outer tips
-        vec3 col = base_col * mix(0.58, 1.08, crown_ao);
+        // Deepen interior shadowed leaves, warm sunlit outer tips, natural organic variation
+        vec3 col = base_col * mix(0.55, 1.06, crown_ao) * (1.0 + mottle) * margin_ao;
         col = mix(col, col * vec3(1.18, 1.24, 0.86), sunlit * v_tip_t * 0.48);
-        col *= 1.0 + midrib * 0.08 - lateral * 0.05;
+        col *= 1.0 + midrib * 0.10 - lateral * 0.06;
         col *= mix(1.0, 0.68, ambient_wetness * 0.45);
 
-        // Subtle midrib & lateral vein normal relief
-        float relief_h = (midrib * 0.035 + lateral * 0.008);
+        // Midrib & lateral vein normal relief
+        float relief_h = (midrib * 0.042 + lateral * 0.012);
         vec3 n = normalize(NORMAL);
         vec3 dpx = dFdx(VERTEX);
         vec3 dpy = dFdy(VERTEX);
         vec3 rgrad = dFdx(relief_h) * cross(dpy, n) + dFdy(relief_h) * cross(n, dpx);
         float rarea = max(length(cross(dpx, dpy)), 0.0001);
-        vec3 roff = rgrad * (0.045 / rarea);
-        roff *= min(1.0, 0.15 / max(length(roff), 0.0001));
+        vec3 roff = rgrad * (0.055 / rarea);
+        roff *= min(1.0, 0.18 / max(length(roff), 0.0001));
         NORMAL = normalize(n - roff);
 
-        float rough = mix(0.66, 0.38, ambient_wetness * 0.65);
+        float rough = mix(0.72, 0.44, ambient_wetness * 0.55) + mottle * 0.35;
         vec3 ndx = dFdx(NORMAL);
         vec3 ndy = dFdy(NORMAL);
         float nvar = dot(ndx, ndx) + dot(ndy, ndy);
-        rough = clamp(sqrt(rough * rough + min(2.0 * nvar, 0.20)), 0.36, 0.92);
+        rough = clamp(sqrt(rough * rough + min(2.0 * nvar, 0.20)), 0.40, 0.94);
 
         ALBEDO = col;
         ROUGHNESS = rough;
-        SPECULAR = 0.16;
-        CLEARCOAT = mix(0.05, 0.24, ambient_wetness);
-        CLEARCOAT_ROUGHNESS = 0.34;
+        SPECULAR = 0.11;
+        CLEARCOAT = mix(0.02, 0.14, ambient_wetness);
+        CLEARCOAT_ROUGHNESS = 0.38;
 
-        float translucency = (1.0 - midrib * 0.5) * mix(0.24, 0.78, sunlit) * (0.55 + 0.45 * v_tip_t);
-        BACKLIGHT = mix(col * 1.35, vec3(0.42, 0.58, 0.12), 0.35) * translucency;
-        AO = clamp(crown_ao * mix(0.68, 1.0, v_tip_t), 0.24, 1.0);
-        AO_LIGHT_AFFECT = 0.68;
+        float translucency = (1.0 - midrib * 0.45) * mix(0.28, 0.82, sunlit) * (0.55 + 0.45 * v_tip_t);
+        BACKLIGHT = mix(col * 1.40, vec3(0.45, 0.62, 0.14), 0.38) * translucency;
+        AO = clamp(crown_ao * mix(0.64, 1.0, v_tip_t) * margin_ao, 0.22, 1.0);
+        AO_LIGHT_AFFECT = 0.72;
     }
 }

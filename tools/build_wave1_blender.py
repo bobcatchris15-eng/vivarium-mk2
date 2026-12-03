@@ -87,6 +87,7 @@ class MeshBuilder:
         roll: float = 0.0,
         uv2_x: float = 0.0,
         max_h: float = 1.0,
+        tip_taper: float = 0.0,
     ):
         d = direction.normalized()
         side = d.cross(up_hint)
@@ -109,11 +110,12 @@ class MeshBuilder:
             v = r / long_segs
             arch = camber * length * math.sin(math.pi * v) - droop * length * (v * v)
             center = base + d * (length * v) + up_r * arch
+            w_scale = 1.0 - tip_taper * (v ** 1.8)
             for c in range(cols):
                 u = c / across_segs
                 x_norm = (u - 0.5) * 2.0
-                v_fold = midrib_fold * half_width * abs(x_norm) * math.sin(math.pi * v * 0.9 + 0.1)
-                pos = center + side_r * (x_norm * half_width) + up_r * v_fold
+                v_fold = midrib_fold * half_width * w_scale * abs(x_norm) * math.sin(math.pi * v * 0.9 + 0.1)
+                pos = center + side_r * (x_norm * half_width * w_scale) + up_r * v_fold
                 tip_t = max(0.0, min(1.0, pos.z / max(0.15, max_h)))
                 self.verts.append(pos)
                 self.uv1.append((u, v))
@@ -337,23 +339,26 @@ def build_wire_stitch_runner(stage: int):
     max_h = 0.12
     for r in range(runners):
         ang = (r / runners) * math.tau + rng.uniform(-0.2, 0.2)
-        nodes = 3 if stage == 1 else 5
+        nodes = 5 if stage == 1 else 9
         pts = [Vector((0.0, 0.0, 0.008))]
+        rads = [0.0055]
         for n in range(1, nodes + 1):
-            a_step = ang + math.sin(n * 1.4 + r) * 0.35
-            dist = n * 0.085
-            pts.append(Vector((math.cos(a_step) * dist, math.sin(a_step) * dist, 0.012 + 0.006 * math.sin(n))))
-        b.add_tube(pts, [0.0045] * len(pts), sides=5, uv2_x=1.0, max_h=max_h)
+            t = n / nodes
+            a_step = ang + math.sin(n * 0.9 + r) * 0.28
+            dist = n * 0.048
+            pts.append(Vector((math.cos(a_step) * dist, math.sin(a_step) * dist, 0.012 + 0.005 * math.sin(n * 0.7))))
+            rads.append(max(0.0014, 0.0055 * (1.0 - 0.74 * t)))
+        b.add_tube(pts, rads, sides=6, uv2_x=1.0, max_h=max_h)
 
-        for n in range(1, len(pts)):
+        for n in range(2, len(pts) - 1, 2):
             node_p = pts[n]
-            b.add_ovoid(node_p, 0.008, 0.008, 0.007, uv2_x=1.0, max_h=max_h)
+            b.add_ovoid(node_p, 0.007, 0.007, 0.006, uv2_x=1.0, max_h=max_h)
             tan = (pts[n] - pts[n - 1]).normalized()
             side = Vector((-tan.y, tan.x, 0.0)).normalized()
             for sign in (-1.0, 1.0):
                 ldir = (side * sign + tan * 0.25 + Vector((0, 0, 0.22))).normalized()
                 b.add_textured_card(
-                    base=node_p,
+                    base=node_p + side * (sign * 0.008) + Vector((0, 0, 0.004)),
                     direction=ldir,
                     up_hint=Vector((0.0, 0.0, 1.0)),
                     length=0.052,
@@ -424,6 +429,7 @@ def build_pulsing_mycelial_slime(stage: int):
 def build_ribbon_vein_current_weed(stage: int):
     rng = random.Random(7700 + stage)
     b = MeshBuilder(f"ribbon_vein_current_weed_s{stage}")
+    b.add_ovoid(Vector((0.0, 0.0, 0.012)), 0.032, 0.032, 0.014, uv2_x=1.0, max_h=0.55)
     ribbons = 4 if stage == 1 else 9
     max_h = 0.55
     for i in range(ribbons):
@@ -431,7 +437,7 @@ def build_ribbon_vein_current_weed(stage: int):
         l = (0.28 if stage == 1 else 0.50) * rng.uniform(0.82, 1.15)
         d = Vector((math.cos(ang) * 0.28, math.sin(ang) * 0.28, 0.96)).normalized()
         b.add_textured_card(
-            base=Vector((math.cos(ang) * 0.015, math.sin(ang) * 0.015, 0.0)),
+            base=Vector((math.cos(ang) * 0.015, math.sin(ang) * 0.015, 0.01)),
             direction=d,
             up_hint=Vector((math.cos(ang), math.sin(ang), 0.3)).normalized(),
             length=l,
@@ -444,6 +450,7 @@ def build_ribbon_vein_current_weed(stage: int):
             roll=rng.uniform(-0.4, 0.4),
             uv2_x=0.0,
             max_h=max_h,
+            tip_taper=0.82,
         )
     b.finish_and_export(OUT_DIR / "ribbon_vein_current_weed" / f"stage{stage}.glb")
 
