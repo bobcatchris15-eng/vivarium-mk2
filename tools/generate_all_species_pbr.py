@@ -147,6 +147,69 @@ def save_pbr_set(
     Image.fromarray(orm, mode="RGBA").save(sp_dir / "orm_thickness.png", optimize=True)
 
 
+def tileable_worley(seed: int, cells: int = 12, jitter: float = 0.85) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fast periodic 2D Worley cellular field returning (f1, f2-f1 edge, cell_id_val) in 0..1."""
+    rng = np.random.default_rng(seed)
+    pts_x = (np.arange(cells, dtype=np.float32)[None, :] + 0.5 + (rng.random((cells, cells)).astype(np.float32) - 0.5) * jitter) % cells
+    pts_y = (np.arange(cells, dtype=np.float32)[:, None] + 0.5 + (rng.random((cells, cells)).astype(np.float32) - 0.5) * jitter) % cells
+    cell_vals = rng.random((cells, cells)).astype(np.float32)
+
+    lin = np.linspace(0.0, cells, SIZE, endpoint=False, dtype=np.float32)
+    gx, gy = np.meshgrid(lin, lin)
+    ix = np.floor(gx).astype(np.int32)
+    iy = np.floor(gy).astype(np.int32)
+
+    f1 = np.full((SIZE, SIZE), 1e9, dtype=np.float32)
+    f2 = np.full((SIZE, SIZE), 1e9, dtype=np.float32)
+    cid = np.zeros((SIZE, SIZE), dtype=np.float32)
+
+    for dy in (-1, 0, 1):
+        ny = (iy + dy) % cells
+        for dx in (-1, 0, 1):
+            nx = (ix + dx) % cells
+            px = pts_x[ny, nx]
+            py = pts_y[ny, nx]
+            ddx = gx - px
+            ddx -= cells * np.round(ddx / cells)
+            ddy = gy - py
+            ddy -= cells * np.round(ddy / cells)
+            d2 = ddx * ddx + ddy * ddy
+            closer1 = d2 < f1
+            closer2 = (~closer1) & (d2 < f2)
+            f2 = np.where(closer1, f1, np.where(closer2, d2, f2))
+            f1 = np.where(closer1, d2, f1)
+            cid = np.where(closer1, cell_vals[ny, nx], cid)
+
+    d1 = np.sqrt(f1)
+    d2 = np.sqrt(f2)
+    edge = np.clip((d2 - d1) * 1.4, 0.0, 1.0)
+    return np.clip(d1, 0.0, 1.0), edge, cid
+
+
+def tileable_fbm(seed: int, octaves: int = 5, base_freq: int = 6) -> np.ndarray:
+    """Periodic tileable fBM noise using wrap-padded bicubic upsampling."""
+    rng = np.random.default_rng(seed)
+    acc = np.zeros((SIZE, SIZE), dtype=np.float32)
+    amp = 0.5
+    norm = 0.0
+    for i in range(octaves):
+        grid = max(4, base_freq * (2 ** i))
+        low = rng.random((grid, grid), dtype=np.float32)
+        # Pad by 2 cells periodically so bicubic resize has zero seams
+        pad = np.pad(low, ((2, 2), (2, 2)), mode="wrap")
+        im = Image.fromarray((pad * 255.0).astype(np.uint8), mode="L")
+        up_sz = int(round(SIZE * (grid + 4) / grid))
+        up = np.asarray(im.resize((up_sz, up_sz), Image.Resampling.BICUBIC), dtype=np.float32) / 255.0
+        off = int(round(SIZE * 2 / grid))
+        crop = up[off : off + SIZE, off : off + SIZE]
+        if crop.shape != (SIZE, SIZE):
+            crop = np.asarray(Image.fromarray((crop * 255.0).astype(np.uint8)).resize((SIZE, SIZE), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+        acc += crop * amp
+        norm += amp
+        amp *= 0.5
+    return acc / max(1e-6, norm)
+
+
 def main() -> None:
     bark_alb, bark_nrm, bark_rgh = load_cc0_map("bark")
     moss_alb, moss_nrm, moss_rgh = load_cc0_map("moss")
@@ -244,82 +307,193 @@ def main() -> None:
         save_pbr_set(sid, alb, nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
 
     # ------------------------------------------------------------------
-    # 3. Tileable / Sculptural Flora (fungi, slime, lichens, mosses, succulents)
+    # 3. Tileable / Sculptural Flora (clean procedural fungi, lichens, mosses, succulents)
     # ------------------------------------------------------------------
+    # Clean procedural organic fungal textures (ZERO humus_albedo.jpg dirt/leaves!)
+    fungal_specs = [
+        # tallow_bell_stalk: creamy waxy tallow flesh with subtle dark umber-ochre gill striations & mottling
+        ("tallow_bell_stalk", "tallow"),
+        # pitcher_cowl_fungus: mottled warm ochre-umber striated funnel flesh with velvety micro-pores
+        ("pitcher_cowl_fungus", "pitcher"),
+        # lattice_veil_stinkhorn: pitted olive-sepia gleba & pale spongy flesh with cellular pits
+        ("lattice_veil_stinkhorn", "stinkhorn"),
+    ]
+    for idx, (sid, fmode) in enumerate(fungal_specs):
+        if sid in WAVE1_PRESERVE:
+            continue
+        n_broad = tileable_fbm(3100 + idx * 17, octaves=5, base_freq=5)
+        n_fine = tileable_fbm(3200 + idx * 17, octaves=5, base_freq=18)
+        w_f1, w_edge, w_cid = tileable_worley(3300 + idx * 17, cells=18 if fmode == "stinkhorn" else 14, jitter=0.90)
+        w2_f1, _, _ = tileable_worley(3400 + idx * 17, cells=36, jitter=0.85)
+
+        if fmode == "tallow":
+            # Creamy waxy tallow cap/gills with subtle radial organic striations and warm sepia speckles
+            warp = (n_broad - 0.5) * 0.14 + (n_fine - 0.5) * 0.04
+            rad_striation = 0.5 + 0.5 * np.sin((u * 18.0 + warp * 8.0) * math.tau)
+            gill_grooves = np.clip(rad_striation * 0.65 + n_fine * 0.35, 0.0, 1.0)
+            fleck = np.clip((w2_f1 - 0.55) * 3.2, 0.0, 1.0) * (0.4 + 0.6 * n_broad)
+            cream = np.array([0.84, 0.78, 0.65], dtype=np.float32)
+            amber_wash = np.array([0.62, 0.49, 0.33], dtype=np.float32)
+            dark_umber = np.array([0.26, 0.19, 0.13], dtype=np.float32)
+            alb = cream * (0.86 + 0.22 * n_broad[..., None])
+            alb = alb * (1.0 - 0.38 * (1.0 - gill_grooves[..., None])) + amber_wash * (0.38 * (1.0 - gill_grooves[..., None]))
+            alb = alb * (1.0 - fleck[..., None] * 0.55) + dark_umber * (fleck[..., None] * 0.55)
+            h = gill_grooves * 0.45 + n_fine * 0.35 + (1.0 - fleck) * 0.20
+            nrm = height_to_normal(h, 2.8)
+            rgh = np.clip(0.30 + 0.18 * (1.0 - gill_grooves) + 0.12 * n_fine, 0.18, 0.78)
+            ao = np.clip(0.58 + 0.42 * h, 0.35, 1.0)
+            thick = np.clip(0.45 + 0.35 * gill_grooves, 0.15, 0.90)
+        elif fmode == "pitcher":
+            # Mottled warm ochre-umber striated funnel flesh (no dirt/dandelions!)
+            warp = (n_broad - 0.5) * 0.22
+            striate = 0.5 + 0.5 * np.sin((u * 12.0 + warp * 6.0 + n_fine * 1.2) * math.tau)
+            blister = np.clip(1.0 - w_f1 * 1.4, 0.0, 1.0)
+            ochre = np.array([0.64, 0.44, 0.26], dtype=np.float32)
+            sienna = np.array([0.42, 0.26, 0.15], dtype=np.float32)
+            pale_rim = np.array([0.78, 0.66, 0.48], dtype=np.float32)
+            alb = ochre * (0.80 + 0.32 * n_broad[..., None])
+            alb = alb * (1.0 - 0.48 * (1.0 - striate[..., None])) + sienna * (0.48 * (1.0 - striate[..., None]))
+            alb = alb * (1.0 - blister[..., None] * 0.25) + pale_rim * (blister[..., None] * 0.25)
+            alb *= 0.88 + 0.24 * n_fine[..., None]
+            h = striate * 0.42 + n_fine * 0.33 + blister * 0.25
+            nrm = height_to_normal(h, 3.2)
+            rgh = np.clip(0.46 + 0.22 * (1.0 - n_broad) - 0.10 * blister, 0.26, 0.88)
+            ao = np.clip(0.52 + 0.48 * h, 0.30, 1.0)
+            thick = np.clip(0.42 + 0.35 * n_broad, 0.15, 0.88)
+        else:
+            # lattice_veil_stinkhorn: pitted olive-sepia gleba & pale spongy flesh
+            pit = np.clip(w_f1 * 1.35, 0.0, 1.0) ** 1.3
+            ridge = np.clip(1.0 - w_edge * 1.8, 0.0, 1.0)
+            gleba = np.array([0.34, 0.33, 0.20], dtype=np.float32)
+            sepia = np.array([0.22, 0.19, 0.13], dtype=np.float32)
+            spongy = np.array([0.76, 0.68, 0.56], dtype=np.float32)
+            alb = gleba * (0.85 + 0.30 * n_broad[..., None])
+            alb = alb * (1.0 - (1.0 - pit[..., None]) * 0.45) + sepia * ((1.0 - pit[..., None]) * 0.45)
+            alb = alb * (1.0 - ridge[..., None] * 0.42) + spongy * (ridge[..., None] * 0.42)
+            alb *= 0.90 + 0.20 * n_fine[..., None]
+            h = ridge * 0.55 + pit * 0.25 + n_fine * 0.20
+            nrm = height_to_normal(h, 3.8)
+            rgh = np.clip(0.32 + 0.28 * ridge + 0.14 * n_fine, 0.16, 0.86)
+            ao = np.clip(0.42 + 0.58 * h, 0.24, 1.0)
+            thick = np.clip(0.38 + 0.32 * ridge, 0.12, 0.85)
+        save_pbr_set(sid, np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=None, metallic=0.0)
+
     tileable_flora = [
         # id, cc0_src, tint, accent, pattern_mode, rgh_bias, sss
-        ("tallow_bell_stalk", humus_alb, (0.86, 0.80, 0.66), (0.34, 0.24, 0.16), "gills", 0.32, 0.52),
-        ("lattice_veil_stinkhorn", humus_alb, (0.84, 0.46, 0.36), (0.28, 0.24, 0.16), "pores", 0.38, 0.45),
-        ("pitcher_cowl_fungus", humus_alb, (0.58, 0.39, 0.26), (0.22, 0.14, 0.10), "gills", 0.34, 0.48),
-        ("chalk_plate_shelf_cluster", rock_alb, (0.84, 0.82, 0.75), (0.48, 0.52, 0.40), "rings", 0.72, 0.28),
-        ("pebble_toe_succulent", rock_alb, (0.46, 0.52, 0.38), (0.68, 0.42, 0.34), "cells", 0.42, 0.56),
-        ("turgor_bladder_lichen", moss_alb, (0.48, 0.58, 0.44), (0.72, 0.76, 0.62), "cells", 0.46, 0.58),
-        ("glass_bead_mist_lichen", moss_alb, (0.54, 0.64, 0.56), (0.82, 0.90, 0.88), "cells", 0.28, 0.72),
-        ("rust_comb_bark_moss", moss_alb, (0.56, 0.32, 0.16), (0.32, 0.44, 0.22), "combs", 0.74, 0.34),
+        ("chalk_plate_shelf_cluster", rock_alb, (0.86, 0.83, 0.76), (0.50, 0.54, 0.41), "shelf_bands", 0.72, 0.28),
+        ("pebble_toe_succulent", rock_alb, (0.48, 0.54, 0.40), (0.68, 0.44, 0.35), "cells", 0.42, 0.56),
+        ("turgor_bladder_lichen", moss_alb, (0.50, 0.60, 0.45), (0.74, 0.78, 0.64), "cells", 0.46, 0.58),
+        ("glass_bead_mist_lichen", moss_alb, (0.56, 0.65, 0.58), (0.82, 0.90, 0.88), "cells", 0.28, 0.72),
+        ("rust_comb_bark_moss", moss_alb, (0.58, 0.34, 0.18), (0.34, 0.46, 0.23), "moss_tufts", 0.74, 0.34),
     ]
     for idx, (sid, cc_alb, tint, acc, mode, rbias, sss_val) in enumerate(tileable_flora):
         if sid in WAVE1_PRESERVE:
             continue
-        noise = fbm_noise(3000 + idx, 5)
-        if mode == "gills":
-            pat = 0.5 + 0.5 * np.sin((u * 32.0 + noise * 0.5) * math.tau)
-        elif mode == "rings":
-            r = np.sqrt((u - 0.5) ** 2 + (v - 0.5) ** 2)
-            pat = 0.5 + 0.5 * np.sin((r * 16.0 + noise * 0.7) * math.tau)
-        elif mode == "veins":
-            pat = np.exp(-((np.sin((u * 9.0 + noise * 2.2) * math.tau)) ** 2) * 8.0)
-        elif mode == "pores":
-            pat = 0.5 + 0.5 * np.sin(u * 22.0 * math.tau) * np.sin(v * 22.0 * math.tau)
-        elif mode == "combs":
-            pat = 0.5 + 0.5 * np.sin((v * 28.0 + noise * 0.8) * math.tau)
+        noise = tileable_fbm(3500 + idx * 13, octaves=5, base_freq=6)
+        fine_n = tileable_fbm(3600 + idx * 13, octaves=4, base_freq=18)
+        wf1, wedge, wcid = tileable_worley(3700 + idx * 13, cells=16, jitter=0.9)
+        if mode == "shelf_bands":
+            # Organic wavy growth zones (v = radial from bark to margin), not hard concentric bullseye
+            pat = 0.5 + 0.5 * np.sin((v * 5.0 + noise * 1.4 + fine_n * 0.35) * math.tau)
+            pat = np.clip(pat * 0.70 + (1.0 - wf1) * 0.30, 0.0, 1.0)
+        elif mode == "moss_tufts":
+            # Organic clustered rusty-olive moss tufts (no horizontal zebra stripes!)
+            pat = np.clip((1.0 - wf1 * 1.15) * 0.55 + noise * 0.45, 0.0, 1.0)
         else:
-            pat = np.clip(n_cells * 1.4 - 0.2, 0.0, 1.0)
+            pat = np.clip((1.0 - wf1 * 1.1) * 0.50 + noise * 0.35 + wcid * 0.15, 0.0, 1.0)
 
-        alb = cc_alb * np.array(tint, dtype=np.float32) * (0.75 + 0.45 * noise[..., None])
-        alb = alb * (1.0 - pat[..., None] * 0.45) + np.array(acc, dtype=np.float32) * (pat[..., None] * 0.45)
-        h = pat * 0.55 + noise * 0.45
+        alb = cc_alb * np.array(tint, dtype=np.float32) * (0.80 + 0.42 * noise[..., None])
+        alb = alb * (1.0 - pat[..., None] * 0.42) + np.array(acc, dtype=np.float32) * (pat[..., None] * 0.42)
+        h = pat * 0.52 + fine_n * 0.33 + noise * 0.15
         base_n = rock_nrm if cc_alb is rock_alb else (moss_nrm if cc_alb is moss_alb else humus_nrm)
-        nrm = combine_normals(base_n * 0.5, height_to_normal(h, 3.4), 0.75)
-        rgh = np.clip(rbias + (noise - 0.5) * 0.18 - pat * 0.12, 0.14, 0.94)
+        nrm = combine_normals(base_n * 0.45, height_to_normal(h, 3.2), 0.72)
+        rgh = np.clip(rbias + (noise - 0.5) * 0.18 - pat * 0.10, 0.16, 0.94)
         ao = np.clip(0.55 + 0.45 * h, 0.30, 1.0)
         thick = np.clip(sss_val * (0.65 + 0.35 * pat), 0.12, 0.92)
-        save_pbr_set(sid, alb, nrm, rgh, ao, thick, alpha=None, metallic=0.0)
+        save_pbr_set(sid, np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=None, metallic=0.0)
 
     # ------------------------------------------------------------------
-    # 4. All 7 Utility Fauna (chitin / stone-mosaic / lichenous / glossy)
+    # 4. All 7 Utility Fauna (organic mottled chitin, pebbled mineral mosaic, lichen-flecked skin — ZERO zebra bars!)
     # ------------------------------------------------------------------
     fauna_specs = [
-        # id, base_cc0, tint, accent, pattern, rgh_bias
-        ("pebble_back_shredder", rock_alb, (0.44, 0.38, 0.30), (0.62, 0.56, 0.46), "plates", 0.58),
-        ("glass_edge_aerator", rock_alb, (0.46, 0.54, 0.52), (0.74, 0.84, 0.82), "ribs", 0.24),
-        ("lichen_fringe_grazer", moss_alb, (0.42, 0.50, 0.34), (0.66, 0.72, 0.54), "lichen", 0.64),
-        ("spore_mite_courier", humus_alb, (0.58, 0.36, 0.20), (0.86, 0.62, 0.28), "granules", 0.36),
-        ("cup_skimmer_amphipod", rock_alb, (0.38, 0.46, 0.44), (0.64, 0.72, 0.66), "ribs", 0.26),
-        ("caddis_masonry_shredder", rock_alb, (0.42, 0.36, 0.30), (0.58, 0.50, 0.42), "mosaic", 0.78),
-        ("snorkel_silt_grazer", humus_alb, (0.34, 0.30, 0.24), (0.52, 0.48, 0.38), "ribs", 0.40),
+        # id, base_tint, accent_tint, speckle_tint, pattern, rgh_bias, met
+        ("pebble_back_shredder", (0.36, 0.31, 0.25), (0.56, 0.50, 0.41), (0.20, 0.18, 0.15), "pebbled_chitin", 0.52, 0.0),
+        ("glass_edge_aerator", (0.34, 0.45, 0.42), (0.58, 0.70, 0.66), (0.20, 0.27, 0.26), "mottled_chitin", 0.24, 0.06),
+        ("lichen_fringe_grazer", (0.36, 0.44, 0.30), (0.60, 0.67, 0.48), (0.22, 0.28, 0.18), "lichen_skin", 0.62, 0.0),
+        ("spore_mite_courier", (0.54, 0.32, 0.17), (0.80, 0.56, 0.26), (0.26, 0.14, 0.08), "granule_chitin", 0.34, 0.04),
+        ("cup_skimmer_amphipod", (0.30, 0.40, 0.38), (0.54, 0.64, 0.58), (0.18, 0.24, 0.22), "mottled_chitin", 0.22, 0.06),
+        ("caddis_masonry_shredder", (0.40, 0.35, 0.29), (0.62, 0.55, 0.45), (0.23, 0.20, 0.16), "mineral_mosaic", 0.76, 0.0),
+        ("snorkel_silt_grazer", (0.33, 0.29, 0.23), (0.52, 0.47, 0.37), (0.18, 0.16, 0.13), "mottled_shell", 0.38, 0.0),
     ]
-    for idx, (sid, cc_alb, tint, acc, mode, rbias) in enumerate(fauna_specs):
-        noise = fbm_noise(4000 + idx, 5)
-        if mode == "plates":
-            pat = 0.5 + 0.5 * np.sin((v * 10.0 + noise * 0.4) * math.tau)
-        elif mode == "ribs":
-            pat = 0.5 + 0.5 * np.sin((v * 16.0 + noise * 0.25) * math.tau)
-        elif mode == "mosaic":
-            pat = np.clip(np.sin(u * 14.0 * math.tau) * np.sin(v * 14.0 * math.tau) * 0.5 + 0.5 + (noise - 0.5) * 0.5, 0.0, 1.0)
-        elif mode == "lichen":
-            pat = np.clip(n_cells * 1.35 - 0.15, 0.0, 1.0)
-        else:
-            pat = np.clip(noise * 1.3 - 0.15, 0.0, 1.0)
+    for idx, (sid, btint, atint, stint, mode, rbias, met) in enumerate(fauna_specs):
+        n_broad = tileable_fbm(4100 + idx * 19, octaves=5, base_freq=5)
+        n_fine = tileable_fbm(4200 + idx * 19, octaves=5, base_freq=18)
+        wf1, wedge, wcid = tileable_worley(4300 + idx * 19, cells=14 if mode == "mineral_mosaic" else 18, jitter=0.92)
+        wf2, _, wcid2 = tileable_worley(4400 + idx * 19, cells=32, jitter=0.90)
 
-        alb = cc_alb * np.array(tint, dtype=np.float32) * (0.76 + 0.48 * noise[..., None])
-        alb = alb * (1.0 - pat[..., None] * 0.42) + np.array(acc, dtype=np.float32) * (pat[..., None] * 0.42)
-        h = pat * 0.6 + noise * 0.4
-        base_n = rock_nrm if cc_alb is rock_alb else (moss_nrm if cc_alb is moss_alb else humus_nrm)
-        nrm = combine_normals(base_n * 0.55, height_to_normal(h, 3.6), 0.7)
-        rgh = np.clip(rbias + (noise - 0.5) * 0.16 - pat * 0.10, 0.16, 0.92)
+        base_c = np.array(btint, dtype=np.float32)
+        acc_c = np.array(atint, dtype=np.float32)
+        spk_c = np.array(stint, dtype=np.float32)
+
+        if mode == "mineral_mosaic":
+            # Distinct organic Voronoi stone/grit plates cemented with dark silk mortar
+            mortar = np.clip(1.0 - wedge * 2.6, 0.0, 1.0)
+            grain = (rock_alb - 0.5) * 0.24
+            alb = base_c * (0.72 + 0.52 * wcid[..., None]) + acc_c * (0.28 * wcid2[..., None]) + grain
+            alb = alb * (1.0 - mortar[..., None] * 0.62) + spk_c * (mortar[..., None] * 0.62)
+            h = np.clip((1.0 - mortar) * (0.55 + 0.30 * wcid) + n_fine * 0.15, 0.0, 1.0)
+            base_n = rock_nrm * 0.45
+        elif mode == "pebbled_chitin":
+            # Organic nodular carapace plates with micro-pebble bumps and mottled chitin
+            nodule = np.clip(1.0 - wf1 * 1.35, 0.0, 1.0) ** 1.4
+            speck = np.clip(1.0 - wf2 * 1.6, 0.0, 1.0)
+            alb = base_c * (0.80 + 0.36 * n_broad[..., None])
+            alb = alb * (1.0 - nodule[..., None] * 0.45) + acc_c * (nodule[..., None] * 0.45)
+            alb = alb * (1.0 - speck[..., None] * 0.30) + spk_c * (speck[..., None] * 0.30)
+            h = nodule * 0.55 + n_fine * 0.30 + n_broad * 0.15
+            base_n = rock_nrm * 0.35
+        elif mode == "lichen_skin":
+            # Soft mottled lichen-flecked mantle skin
+            patch = np.clip((n_broad - 0.35) * 1.8, 0.0, 1.0)
+            fleck = np.clip(1.0 - wf2 * 1.5, 0.0, 1.0)
+            alb = base_c * (0.82 + 0.34 * n_fine[..., None])
+            alb = alb * (1.0 - patch[..., None] * 0.55) + acc_c * (patch[..., None] * 0.55)
+            alb = alb * (1.0 - fleck[..., None] * 0.32) + spk_c * (fleck[..., None] * 0.32)
+            h = patch * 0.40 + n_fine * 0.40 + (1.0 - wf1) * 0.20
+            base_n = moss_nrm * 0.40
+        elif mode == "granule_chitin":
+            # Glossy speckled mite cuticle with amber spore-dusting granules
+            gran = np.clip(1.0 - wf2 * 1.55, 0.0, 1.0)
+            mottle = np.clip(n_broad * 1.2 - 0.1, 0.0, 1.0)
+            alb = base_c * (0.78 + 0.42 * mottle[..., None])
+            alb = alb * (1.0 - gran[..., None] * 0.48) + acc_c * (gran[..., None] * 0.48)
+            alb = alb * (1.0 - (1.0 - mottle[..., None]) * 0.28) + spk_c * ((1.0 - mottle[..., None]) * 0.28)
+            h = gran * 0.45 + n_fine * 0.35 + n_broad * 0.20
+            base_n = rock_nrm * 0.22
+        elif mode == "mottled_shell":
+            # Organic speckled aquatic snail shell & fleshy mottled mantle (no zebra stripes!)
+            swirl = np.clip(0.5 + 0.5 * np.sin((n_broad * 3.5 + u * 2.0 + v * 1.5) * math.tau), 0.0, 1.0)
+            freckle = np.clip(1.0 - wf2 * 1.6, 0.0, 1.0)
+            alb = base_c * (0.82 + 0.32 * n_broad[..., None])
+            alb = alb * (1.0 - swirl[..., None] * 0.32) + acc_c * (swirl[..., None] * 0.32)
+            alb = alb * (1.0 - freckle[..., None] * 0.35) + spk_c * (freckle[..., None] * 0.35)
+            h = n_fine * 0.45 + swirl * 0.30 + (1.0 - wf1) * 0.25
+            base_n = rock_nrm * 0.25
+        else:
+            # mottled_chitin: translucent-looking dappled aquatic crustacean/aerator chitin (zero zebra bars)
+            dapple = np.clip((n_broad * 0.65 + (1.0 - wf1) * 0.35 - 0.25) * 1.6, 0.0, 1.0)
+            speck = np.clip(1.0 - wf2 * 1.65, 0.0, 1.0)
+            alb = base_c * (0.82 + 0.34 * n_broad[..., None])
+            alb = alb * (1.0 - dapple[..., None] * 0.45) + acc_c * (dapple[..., None] * 0.45)
+            alb = alb * (1.0 - speck[..., None] * 0.30) + spk_c * (speck[..., None] * 0.30)
+            h = dapple * 0.38 + n_fine * 0.42 + speck * 0.20
+            base_n = rock_nrm * 0.20
+
+        nrm = combine_normals(base_n, height_to_normal(h, 3.0), 0.72)
+        rgh = np.clip(rbias + (n_broad - 0.5) * 0.16 + (0.5 - h) * 0.14, 0.14, 0.92)
         ao = np.clip(0.55 + 0.45 * h, 0.32, 1.0)
         thick = np.full_like(ao, 0.25)
-        save_pbr_set(sid, alb, nrm, rgh, ao, thick, alpha=None, metallic=0.08 if mode == "ribs" else 0.0)
+        save_pbr_set(sid, np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=None, metallic=met)
 
     print("Generated PBR texture sets for all remaining species.")
 

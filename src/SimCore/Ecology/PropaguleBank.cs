@@ -60,6 +60,19 @@ public sealed class PropaguleBank
         if (moist < def.NicheEnvelope.HardMinMoisture)
             return 0f;
 
+        float slopeNy = grid.SampleTerrainNormal(posCm.X, posCm.Z).Y;
+        bool isRigidUpright = def.SpeciesId is
+            "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "soot_velvet_giant_forb" or
+            "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pelt_shield_forb" or
+            "bellows_frond_cycad" or "knuckle_cane_reed" or "bell_rung_cane_horsetail";
+        if (isRigidUpright && slopeNy < 0.74f)
+            return 0f;
+        if (!isRigidUpright && slopeNy < 0.62f)
+            return 0f;
+        float slopeScore = isRigidUpright && slopeNy < 0.88f
+            ? System.Math.Clamp((slopeNy - 0.74f) / 0.14f, 0.2f, 1.0f)
+            : 1.0f;
+
         float mMin = def.NicheEnvelope.MoistureRange[0] + genome.MoistureOptShift;
         float mMax = def.NicheEnvelope.MoistureRange[1] + genome.MoistureOptShift;
         float mScore = moist >= mMin && moist <= mMax ? 1.0f : MathF.Max(0f, 1.0f - MathF.Min(MathF.Abs(moist - mMin), MathF.Abs(moist - mMax)) * 3.5f);
@@ -69,6 +82,6 @@ public sealed class PropaguleBank
         float pMax = def.NicheEnvelope.ParLightRange[1] + genome.LightOptShift;
         float pScore = par >= pMin && par <= pMax ? 1.0f : MathF.Max(0f, 1.0f - MathF.Min(MathF.Abs(par - pMin), MathF.Abs(par - pMax)) * 3.0f);
 
-        return mScore * pScore;
+        return mScore * pScore * slopeScore;
     }
 }

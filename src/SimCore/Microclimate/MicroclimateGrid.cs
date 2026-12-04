@@ -35,6 +35,7 @@ public sealed class MicroclimateGrid
     public HexDomain Hex { get; } = new(8.0f);
     public PilotTreeState? PilotTree { get; set; }
     public float TemperatureBaseC { get; set; } = 19.5f;
+    public readonly List<(float XSim, float ZSim, float RadiusSim)> HardscapeFootprints = new();
 
     private readonly VivariumLayout _layout;
     private bool _parDirty = true;
@@ -118,16 +119,31 @@ public sealed class MicroclimateGrid
                     }
                     float distSq = dx * dx + dz * dz;
                     float rSq = MathF.Max(1.0f, f.RadiusCm * f.RadiusCm);
-                    float w = MathF.Exp(-distSq / (0.65f * rSq));
-                    if (f.Type == "hill")
+                    float falloff = f.Sharp ? 0.42f : 0.65f;
+                    float w = MathF.Exp(-distSq / (falloff * rSq));
+                    if (f.Type is "hill" or "ridge" or "ledge")
                         h += f.AmountCm * w;
                     else if (f.Type == "basin")
                     {
                         h -= f.AmountCm * w;
-                        if (f.BedHeightCm.HasValue && distSq < rSq * 0.85f)
+                        if (f.BedHeightCm.HasValue && distSq < rSq * 0.95f)
                         {
-                            float blend = MathF.Exp(-distSq / (0.35f * rSq));
-                            h = h * (1f - blend) + f.BedHeightCm.Value * blend;
+                            float blend = MathF.Exp(-distSq / (0.40f * rSq));
+                            float target = h * (1f - blend) + f.BedHeightCm.Value * blend;
+                            h = MathF.Min(h, target);
+                        }
+                    }
+                    else if (f.Type == "channel")
+                    {
+                        if (f.BedHeightCm.HasValue && distSq < rSq * 0.95f)
+                        {
+                            float blend = MathF.Exp(-distSq / (0.42f * rSq)) * 0.68f;
+                            float target = h * (1f - blend) + f.BedHeightCm.Value * blend;
+                            h = MathF.Min(h, target);
+                        }
+                        else
+                        {
+                            h -= f.AmountCm * w;
                         }
                     }
                 }
@@ -149,6 +165,57 @@ public sealed class MicroclimateGrid
                 CellSubstrate[idx] = sub;
             }
         }
+
+        // Ensure water-rich presets genuinely hold standing/flowing water inside the hex
+        bool wantsWater = preset.PresetId is
+            "isolated_pond" or "bayou_marsh" or "permanent_marsh" or "deep_inlet" or
+            "woodland_vernal_pools" or "winding_pools" or "braided_springs" or "cascading_falls" or
+            "estuary_delta" or "oxbow_creek" or "creek" or "default" or "peat_fen" or "shoreline" or
+            "misty_cloud_forest";
+        if (wantsWater)
+        {
+            int wetCount = 0;
+            for (int z = 2; z < Nz - 2; z++)
+            {
+                float zCm = (z + 0.5f) * CellZCm;
+                for (int x = 2; x < Nx - 2; x++)
+                {
+                    float xCm = (x + 0.5f) * CellXCm;
+                    if (!Hex.ContainsSim(xCm, zCm, 3.0f)) continue;
+                    if (TerrainHeightCm[z * Nx + x] <= preset.WaterLevelCm - 1.0f) wetCount++;
+                }
+            }
+            if (wetCount < 48)
+            {
+                float bx = 31.0f, bz = 30.0f;
+                foreach (var f in preset.Features)
+                {
+                    if (f.Type == "basin" && Hex.ContainsSim(f.XCm, f.ZCm, 5.0f))
+                    {
+                        bx = f.XCm; bz = f.ZCm; break;
+                    }
+                }
+                float rSq = 10.5f * 10.5f;
+                float targetBed = MathF.Max(1.8f, preset.WaterLevelCm - 2.35f);
+                for (int z = 0; z < Nz; z++)
+                {
+                    float zCm = (z + 0.5f) * CellZCm;
+                    for (int x = 0; x < Nx; x++)
+                    {
+                        float xCm = (x + 0.5f) * CellXCm;
+                        if (!Hex.ContainsSim(xCm, zCm, 2.5f)) continue;
+                        float d2 = (xCm - bx) * (xCm - bx) + (zCm - bz) * (zCm - bz);
+                        if (d2 > rSq * 2.2f) continue;
+                        float w = MathF.Exp(-d2 / (0.65f * rSq));
+                        int idx = z * Nx + x;
+                        TerrainHeightCm[idx] = MathF.Min(TerrainHeightCm[idx], TerrainHeightCm[idx] * (1f - w) + targetBed * w);
+                        if (TerrainHeightCm[idx] < preset.WaterLevelCm - 0.3f)
+                            CellSubstrate[idx] = 1;
+                    }
+                }
+            }
+        }
+
         _parDirty = true;
     }
 
@@ -169,8 +236,14 @@ public sealed class MicroclimateGrid
         }
     }
 
+    public void ClearHardscapeProps()
+    {
+        HardscapeFootprints.Clear();
+    }
+
     public void AddHardscapeProp(Vec3 centerCm, float radiusCm)
     {
+        HardscapeFootprints.Add((centerCm.X, centerCm.Z, radiusCm));
         for (int y = 0; y < Ny; y++)
         {
             float yCm = (y + 0.5f) * CellYCm;
@@ -187,6 +260,52 @@ public sealed class MicroclimateGrid
             }
         }
         _parDirty = true;
+    }
+
+    public bool IsBlockedByHardscapeOrRoot(float xSim, float zSim, float extraPadSim = 0.4f)
+    {
+        for (int i = 0; i < HardscapeFootprints.Count; i++)
+        {
+            var fp = HardscapeFootprints[i];
+            float r = fp.RadiusSim + extraPadSim;
+            float dx = xSim - fp.XSim;
+            float dz = zSim - fp.ZSim;
+            if (dx * dx + dz * dz < r * r) return true;
+        }
+
+        if (PilotTree != null)
+        {
+            var w = HexDomain.SimToWorldXZ(xSim, zSim);
+            float padM = extraPadSim * HexDomain.SimUnitsToMeters;
+            float trunkR = PilotTree.Def.TrunkRadiusM * 0.85f + padM;
+            float tdx = w.X - PilotTree.AnchorM.X;
+            float tdz = w.Y - PilotTree.AnchorM.Y;
+            if (tdx * tdx + tdz * tdz < trunkR * trunkR) return true;
+
+            foreach (var path in PilotTree.Roots)
+            {
+                for (int s = 0; s < path.Samples.Count; s++)
+                {
+                    var smp = path.Samples[s];
+                    float rr = smp.WidthM * 0.80f + padM * 0.6f;
+                    float rdx = w.X - smp.PosM.X;
+                    float rdz = w.Y - smp.PosM.Y;
+                    if (rdx * rdx + rdz * rdz < rr * rr) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public Vec3 SampleTerrainNormal(float xCm, float zCm)
+    {
+        float dx = CellXCm;
+        float dz = CellZCm;
+        float hl = SampleTerrainHeightCm(xCm - dx, zCm);
+        float hr = SampleTerrainHeightCm(xCm + dx, zCm);
+        float hd = SampleTerrainHeightCm(xCm, zCm - dz);
+        float hu = SampleTerrainHeightCm(xCm, zCm + dz);
+        return new Vec3(hl - hr, 2f * dx, hd - hu).Normalized();
     }
 
     public void SculptTerrain(float xCm, float zCm, float radiusCm, float deltaCm, int mode)

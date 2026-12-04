@@ -20,9 +20,30 @@ varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 
 float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.23);
     return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+        mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+        u.y);
+}
+
+float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+        v += a * vnoise(p);
+        p = p * 2.04 + vec2(17.3, 29.1);
+        a *= 0.5;
+    }
+    return v;
 }
 
 void vertex() {
@@ -32,13 +53,14 @@ void vertex() {
 
 void fragment() {
     vec2 tiled_uv = UV * uv_scale;
-    vec3 base_col = texture(base_albedo, tiled_uv).rgb;
-    vec3 base_n = texture(base_normal, tiled_uv).rgb;
-    float base_r = texture(base_roughness, tiled_uv).r;
+    vec2 rot_uv = vec2(tiled_uv.x * 0.80 - tiled_uv.y * 0.60, tiled_uv.x * 0.60 + tiled_uv.y * 0.80) * 0.37;
+    vec3 base_col = mix(texture(base_albedo, tiled_uv).rgb, texture(base_albedo, rot_uv).rgb, 0.42);
+    vec3 base_n = mix(texture(base_normal, tiled_uv).rgb, texture(base_normal, rot_uv).rgb, 0.42);
+    float base_r = mix(texture(base_roughness, tiled_uv).r, texture(base_roughness, rot_uv).r, 0.42);
 
     vec3 col = base_col;
     vec3 n_map = base_n;
-    float rough = base_r;
+    float rough = clamp(base_r, 0.68, 0.96);
     float clearcoat = 0.0;
 
     // Map world XZ (-4.0..+4.0m) to SimCore 2D grid UV (0..1)
@@ -46,49 +68,76 @@ void fragment() {
     vec4 col_data = texture(colony_field_tex, sim_uv);
     float moisture = clamp(col_data.b + ambient_wetness * 0.35, 0.0, 1.0);
 
-    bool is_cut_wall = abs(v_world_normal.y) < 0.35;
+    bool is_cut_wall = abs(v_world_normal.y) < 0.38;
     if (is_cut_wall) {
-        // Stratified hexagonal island rim cut-face (UV.y = 0 at rim bottom, 1 at top)
+        // Multi-octave domain-warped geological strata seamlessly matching the dark warm bedrock underside (zero pale cake stripe!)
         float strata_t = clamp(UV.y, 0.0, 1.0);
-        float n_gravel = hash21(floor(v_world_pos.xz * 24.0 + vec2(strata_t * 18.0)));
-        float n_strata = sin(v_world_pos.x * 3.5 + v_world_pos.z * 3.1) * 0.04;
+        vec2 wall_p = vec2(v_world_pos.x * 1.4 + v_world_pos.z * 1.3, v_world_pos.y * 2.2);
+        vec2 warp = vec2(fbm(wall_p * 1.5 + vec2(3.1, 7.4)), fbm(wall_p * 1.5 + vec2(9.2, 2.8))) - 0.5;
+        float strata_warped = strata_t + warp.y * 0.24 + (fbm(wall_p * 3.8) - 0.5) * 0.09;
+        float grain = fbm(wall_p * 7.5 + warp * 2.4);
+        float fine_gravel = vnoise(wall_p * 26.0 + warp * 4.0);
+        float fracture = smoothstep(0.64, 0.86, fbm(vec2(wall_p.x * 4.2 + warp.x * 3.5, wall_p.y * 9.0)));
 
-        if (strata_t + n_strata < 0.35) {
-            col = mix(vec3(0.14, 0.13, 0.12), vec3(0.26, 0.23, 0.20), n_gravel);
-            rough = 0.72;
-        } else if (strata_t + n_strata < 0.55) {
-            col = mix(vec3(0.08, 0.07, 0.065), vec3(0.15, 0.13, 0.11), n_gravel);
-            rough = 0.85;
-        } else {
-            col = mix(base_col * 0.72, vec3(0.16, 0.11, 0.07), 0.35);
-            float root_thread = smoothstep(0.95, 0.995, sin(v_world_pos.x * 14.0 + strata_t * 18.0) * cos(strata_t * 24.0 + v_world_pos.z * 12.0));
-            col = mix(col, vec3(0.42, 0.36, 0.25), root_thread * 0.55);
-            rough = 0.50;
-        }
+        // Harmonized dark warm bedrock -> rich umber subsoil -> organic root-threaded topsoil
+        vec3 bedrock = mix(vec3(0.060, 0.044, 0.032), vec3(0.118, 0.086, 0.058), grain) * (0.80 + 0.36 * fine_gravel);
+        bedrock *= 1.0 - fracture * 0.55;
+        vec3 subsoil = mix(vec3(0.072, 0.052, 0.036), vec3(0.138, 0.098, 0.064), grain) * (0.86 + 0.28 * fine_gravel);
+        vec3 topsoil = mix(base_col * 0.64, vec3(0.115, 0.078, 0.048), 0.48) * (0.84 + 0.32 * grain);
+
+        // Domain-warped organic root fibers (ZERO sin*cos polka dots!)
+        vec2 root_p = wall_p * vec2(3.6, 2.4) + warp * 2.8;
+        float r_ridge1 = abs(fbm(root_p * 2.2) - 0.52);
+        float r_ridge2 = abs(fbm(root_p * 4.4 + vec2(5.1, 1.9)) - 0.49);
+        float root_fiber = (1.0 - smoothstep(0.012, 0.042, r_ridge1)) * 0.72 + (1.0 - smoothstep(0.010, 0.032, r_ridge2)) * 0.45;
+        float root_zone = smoothstep(0.42, 0.68, strata_warped);
+        topsoil = mix(topsoil, vec3(0.32, 0.23, 0.14), clamp(root_fiber, 0.0, 1.0) * root_zone * 0.65);
+
+        // Irregular organic mossy lip spilling sporadically over upper rim edge
+        float top_moss = smoothstep(0.84, 0.99, strata_warped) * smoothstep(0.38, 0.72, grain);
+        vec3 rim_moss = texture(moss_albedo, wall_p * 0.9).rgb * vec3(0.38, 0.54, 0.24);
+
+        float t_sub = smoothstep(0.24, 0.46, strata_warped);
+        float t_top = smoothstep(0.50, 0.72, strata_warped);
+        col = mix(bedrock, subsoil, t_sub);
+        col = mix(col, topsoil, t_top);
+        col = mix(col, rim_moss, top_moss * 0.78);
+        rough = mix(0.86, 0.92, t_top) - fracture * 0.05;
     } else if (enable_colonies) {
-        float moss_cov = smoothstep(0.08, 0.65, col_data.r);
-        float lichen_cov = smoothstep(0.10, 0.65, col_data.g);
-        float crust = clamp(col_data.a * 2.5, 0.0, 1.0);
+        // High-frequency multi-scale fBM edge erosion so 64x64 colony_field_tex patches read as ragged organic moss/lichen (zero blurry circles!)
+        vec2 wp_xz = v_world_pos.xz;
+        float brk_m = fbm(wp_xz * 8.4 + vec2(3.7, 9.1));
+        float brk_f = vnoise(wp_xz * 26.0 + vec2(11.3, 4.9));
+        float edge_n = (brk_m - 0.5) * 0.72 + (brk_f - 0.5) * 0.34;
 
-        vec3 moss_c = texture(moss_albedo, tiled_uv * 1.4).rgb * vec3(0.75, 0.95, 0.62);
+        float moss_raw = col_data.r;
+        float lichen_raw = col_data.g;
+        float moss_cov = smoothstep(0.18, 0.54, moss_raw + edge_n * smoothstep(0.02, 0.34, moss_raw));
+        float lichen_cov = smoothstep(0.24, 0.58, lichen_raw + edge_n * 1.25 * smoothstep(0.03, 0.36, lichen_raw));
+        float crust = smoothstep(0.28, 0.74, col_data.a * 2.0 + (brk_f - 0.5) * 0.62) * moss_cov;
+
+        vec3 moss_tex = texture(moss_albedo, tiled_uv * 1.4).rgb;
         vec3 moss_n = texture(moss_normal, tiled_uv * 1.4).rgb;
+        vec3 moss_c = moss_tex * vec3(0.48, 0.72, 0.32) * (0.82 + 0.34 * brk_m);
 
-        // Calcifying drip-moss chalky mineral tips
-        moss_c = mix(moss_c, vec3(0.78, 0.80, 0.74), crust * 0.55);
+        // True linear-space warm earthy mineral-moss tips (never chalky pale cyan-grey linear blowout!)
+        moss_c = mix(moss_c, moss_tex * vec3(0.42, 0.44, 0.28), crust * 0.30);
 
         col = mix(col, moss_c, moss_cov * 0.88);
-        n_map = mix(n_map, moss_n, moss_cov * 0.8);
-        rough = mix(rough, 0.82, moss_cov * 0.7);
+        n_map = mix(n_map, moss_n, moss_cov * 0.82);
+        rough = mix(rough, 0.90, moss_cov * 0.75);
 
-        // Turgor Bladder-Lichen olive-gray thallus
-        vec3 lichen_c = vec3(0.28, 0.33, 0.22);
-        col = mix(col, lichen_c, lichen_cov * 0.72);
+        // True linear-space textured olive-brown lichen thallus (modulated by moss_tex/normal so ZERO ghostly flat pale smears on dark soil!)
+        vec3 lichen_c = mix(base_col * vec3(1.15, 1.35, 0.88), moss_tex * vec3(0.26, 0.34, 0.16), 0.68) * (0.78 + 0.40 * brk_f);
+        col = mix(col, lichen_c, lichen_cov * 0.48);
+        n_map = mix(n_map, moss_n, lichen_cov * 0.45);
+        rough = mix(rough, 0.92, lichen_cov * 0.50);
     }
 
-    // Porous wetness physics: darken albedo 35-45% & drop roughness
-    float wet_factor = smoothstep(0.45, 0.95, moisture);
-    col *= mix(1.0, 0.60, wet_factor);
-    rough = mix(rough, 0.14, wet_factor * 0.80);
+    // Porous wetness physics: rich dark velvety damp humus without chrome glare!
+    float wet_factor = smoothstep(0.42, 0.92, moisture);
+    col *= mix(1.0, 0.50, wet_factor);
+    rough = clamp(mix(rough, 0.66, wet_factor * 0.62), 0.64, 0.96);
 
     if (overlay_mode > 0) {
         vec3 ov = texture(overlay_field_tex, sim_uv).rgb;
@@ -100,5 +149,6 @@ void fragment() {
     ALBEDO = col;
     NORMAL_MAP = n_map;
     ROUGHNESS = rough;
+    SPECULAR = mix(0.14, 0.18, wet_factor);
     CLEARCOAT = clearcoat;
 }

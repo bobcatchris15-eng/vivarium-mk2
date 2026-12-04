@@ -34,7 +34,7 @@ public sealed class ShallowHydrologySolver
         SeedInitialCreekWater();
     }
 
-    public void SeedInitialCreekWater(float targetWaterLevelCm = 4.65f)
+    public void SeedInitialCreekWater(float targetWaterLevelCm = 4.65f, float dryBankMoisture = 0.48f)
     {
         for (int i = 0; i < Count; i++)
         {
@@ -46,7 +46,7 @@ public sealed class ShallowHydrologySolver
             }
             float effBed = BedHeightCm[i] + MineralDamCm[i];
             WaterDepthCm[i] = MathF.Max(0f, targetWaterLevelCm - effBed);
-            CapillaryMoisture[i] = WaterDepthCm[i] > 0.02f ? 1.0f : 0.48f;
+            CapillaryMoisture[i] = WaterDepthCm[i] > 0.02f ? 1.0f : dryBankMoisture;
         }
     }
 
@@ -77,12 +77,17 @@ public sealed class ShallowHydrologySolver
                 for (int x = 0; x < Nx; x++)
                 {
                     int i = z * Nx + x;
+                    if (_inHexMask != null && !_inHexMask[i])
+                    {
+                        _fluxL[i] = _fluxR[i] = _fluxD[i] = _fluxU[i] = 0f;
+                        continue;
+                    }
                     float h = BedHeightCm[i] + MineralDamCm[i] + WaterDepthCm[i];
 
-                    float fL = x > 0 ? MathF.Max(0f, _fluxL[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i - 1] + MineralDamCm[i - 1] + WaterDepthCm[i - 1]))) : 0f;
-                    float fR = x < Nx - 1 ? MathF.Max(0f, _fluxR[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i + 1] + MineralDamCm[i + 1] + WaterDepthCm[i + 1]))) : 0f;
-                    float fD = z > 0 ? MathF.Max(0f, _fluxD[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i - Nx] + MineralDamCm[i - Nx] + WaterDepthCm[i - Nx]))) : 0f;
-                    float fU = z < Nz - 1 ? MathF.Max(0f, _fluxU[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i + Nx] + MineralDamCm[i + Nx] + WaterDepthCm[i + Nx]))) : 0f;
+                    float fL = (x > 0 && (_inHexMask == null || _inHexMask[i - 1])) ? MathF.Max(0f, _fluxL[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i - 1] + MineralDamCm[i - 1] + WaterDepthCm[i - 1]))) : 0f;
+                    float fR = (x < Nx - 1 && (_inHexMask == null || _inHexMask[i + 1])) ? MathF.Max(0f, _fluxR[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i + 1] + MineralDamCm[i + 1] + WaterDepthCm[i + 1]))) : 0f;
+                    float fD = (z > 0 && (_inHexMask == null || _inHexMask[i - Nx])) ? MathF.Max(0f, _fluxD[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i - Nx] + MineralDamCm[i - Nx] + WaterDepthCm[i - Nx]))) : 0f;
+                    float fU = (z < Nz - 1 && (_inHexMask == null || _inHexMask[i + Nx])) ? MathF.Max(0f, _fluxU[i] * damping + subDt * pipeFactor * (h - (BedHeightCm[i + Nx] + MineralDamCm[i + Nx] + WaterDepthCm[i + Nx]))) : 0f;
 
                     float totalOut = (fL + fR + fD + fU) * subDt;
                     if (totalOut > WaterDepthCm[i] && totalOut > 1e-8f)
@@ -120,7 +125,7 @@ public sealed class ShallowHydrologySolver
         }
     }
 
-    public void StepCapillaryDiffusion(float[] aerationField, float mistAdd)
+    public void StepCapillaryDiffusion(float[] aerationField, float mistAdd, float moistureFloor = 0.48f)
     {
         for (int z = 0; z < Nz; z++)
         {
@@ -143,7 +148,7 @@ public sealed class ShallowHydrologySolver
 
                 float avg = sum / weight;
                 float drainRate = 0.002f + 0.003f * aerationField[i];
-                float target = System.Math.Clamp(avg - drainRate + mistAdd, 0.48f, 0.98f);
+                float target = System.Math.Clamp(avg - drainRate + mistAdd, moistureFloor, 0.98f);
                 _moistureScratch[i] = CapillaryMoisture[i] + (target - CapillaryMoisture[i]) * 0.25f;
             }
         }

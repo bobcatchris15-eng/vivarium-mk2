@@ -61,7 +61,9 @@ public sealed class FspmPlant
     public int PlantId { get; }
     public FloraSpeciesDef Species { get; }
     public Genome Genome { get; }
-    public Vec3 RootPosCm { get; }
+    public Vec3 RootPosCm { get; private set; }
+    public Vec3 AttachNormal { get; set; } = Vec3.Up;
+    public bool IsEpiphyticOrElevated { get; set; }
     public float CarbonPool { get; private set; } = 1.8f;
     private float _spreadTimerDays;
 
@@ -72,6 +74,33 @@ public sealed class FspmPlant
     private int _nextNodeId = 1;
     private int _nextBudId = 1;
     private int _nextOrganId = 1;
+
+    public void ReanchorToGround(float newGroundYCm, Vec3 newNormal)
+    {
+        float dy = newGroundYCm - RootPosCm.Y;
+        if (MathF.Abs(dy) > 1e-4f)
+        {
+            RootPosCm = new Vec3(RootPosCm.X, newGroundYCm, RootPosCm.Z);
+            for (int i = 0; i < Internodes.Count; i++)
+            {
+                var n = Internodes[i];
+                n.BasePosCm = new Vec3(n.BasePosCm.X, n.BasePosCm.Y + dy, n.BasePosCm.Z);
+            }
+        }
+        AttachNormal = newNormal;
+    }
+
+    public void ReanchorToPosition(Vec3 newPosCm, Vec3 newNormal)
+    {
+        Vec3 delta = newPosCm - RootPosCm;
+        RootPosCm = newPosCm;
+        for (int i = 0; i < Internodes.Count; i++)
+        {
+            var n = Internodes[i];
+            n.BasePosCm += delta;
+        }
+        AttachNormal = newNormal;
+    }
 
     public FspmPlant(int plantId, FloraSpeciesDef species, Vec3 rootPosCm, Vec3 initialDir, Genome? genome = null)
     {
@@ -164,7 +193,7 @@ public sealed class FspmPlant
                 float lx = System.Math.Clamp(worldPos.X + rng.Range(-1.5f, 1.5f), 2f, 58f);
                 float lz = System.Math.Clamp(worldPos.Z + rng.Range(-1.5f, 1.5f), 2f, 58f);
                 float floorY = grid.SampleTerrainHeightCm(lx, lz);
-                var dropPos = new Vec3(lx, floorY + 0.15f, lz);
+                var dropPos = new Vec3(lx, floorY + 0.04f, lz);
                 substrate.SpawnLitterToken(dropPos, 4.5f, Species.Organs.LitterNRatio, Species.Organs.LitterCaRatio);
             }
         }
@@ -176,8 +205,11 @@ public sealed class FspmPlant
             {
                 _spreadTimerDays = 0f;
                 float r = Species.Morphogenesis.SpreadRadiusCm;
-                float sx = System.Math.Clamp(RootPosCm.X + rng.Range(-r, r), 3f, 57f);
-                float sz = System.Math.Clamp(RootPosCm.Z + rng.Range(-r, r), 3f, 57f);
+                float rawX = RootPosCm.X + rng.Range(-r, r);
+                float rawZ = RootPosCm.Z + rng.Range(-r, r);
+                var clamped = grid.Hex.ClampInsideSim(rawX, rawZ, 2.2f);
+                float sx = clamped.X;
+                float sz = clamped.Y;
                 float sy = grid.SampleTerrainHeightCm(sx, sz);
                 propagules.Deposit(Species.SpeciesId, new Vec3(sx, sy, sz), Genome.Mutate(rng));
             }
@@ -235,6 +267,18 @@ public sealed class FspmPlant
                     steer += (tangent + hug) * Species.Morphogenesis.ThigmotropismWeight;
                 }
 
+                // Ground-support tropism: creep along terrain surface instead of diving into soil
+                if (!IsEpiphyticOrElevated && node.ParentId > 0)
+                {
+                    float floorY = grid.SampleTerrainHeightCm(tip.X, tip.Z);
+                    if (tip.Y < floorY + 0.8f)
+                    {
+                        Vec3 terrainNrm = grid.SampleTerrainNormal(tip.X, tip.Z);
+                        Vec3 tangent = (node.Direction - terrainNrm * Vec3.Dot(node.Direction, terrainNrm)).Normalized();
+                        steer += tangent * 0.7f + terrainNrm * 0.6f;
+                    }
+                }
+
                 float flex = (1.0f - node.Lignification / 0.7f) * System.Math.Clamp(dtDays * 1.4f, 0.01f, 0.35f);
                 node.Direction = Vec3.Lerp(node.Direction, steer.Normalized(), flex).Normalized();
 
@@ -244,6 +288,27 @@ public sealed class FspmPlant
                 {
                     Vec3 inward = new Vec3(30f - tip.X, 22f - tip.Y, 30f - tip.Z).Normalized();
                     node.Direction = Vec3.Lerp(node.Direction, inward, 0.35f).Normalized();
+                }
+            }
+
+            if (!IsEpiphyticOrElevated && node.ParentId > 0 && node.LengthCm > 0.05f)
+            {
+                Vec3 curTip = node.TipPosCm;
+                float tipFloor = grid.SampleTerrainHeightCm(curTip.X, curTip.Z) + 0.15f;
+                if (curTip.Y < tipFloor)
+                {
+                    float dyNeeded = tipFloor - node.BasePosCm.Y;
+                    float dirY = System.Math.Clamp(dyNeeded / node.LengthCm, -0.98f, 0.98f);
+                    float horizSq = node.Direction.X * node.Direction.X + node.Direction.Z * node.Direction.Z;
+                    if (horizSq > 1e-6f)
+                    {
+                        float horizScale = MathF.Sqrt(MathF.Max(0f, 1f - dirY * dirY) / horizSq);
+                        node.Direction = new Vec3(node.Direction.X * horizScale, dirY, node.Direction.Z * horizScale).Normalized();
+                    }
+                    else
+                    {
+                        node.Direction = Vec3.Up;
+                    }
                 }
             }
 

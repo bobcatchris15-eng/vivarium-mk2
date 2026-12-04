@@ -137,22 +137,31 @@ public sealed class UtilityFaunaSystem
         }
         if (spec.MeshId == "fauna_burrower" || spec.UtilityClass == "soil_bioturbator")
         {
-            float bx = rng.Range(10f, 50f);
-            float bz = 59.6f;
-            float floorY = grid.SampleTerrainHeightCm(bx, bz);
-            pos = new Vec3(bx, MathF.Max(1.8f, floorY - rng.Range(1.2f, 2.8f)), bz);
+            Vec2 clampedB = grid.Hex.ClampInsideSim(rng.Range(12f, 48f), rng.Range(38f, 52f), 2.5f);
+            float floorY = grid.SampleTerrainHeightCm(clampedB.X, clampedB.Y);
+            pos = new Vec3(clampedB.X, MathF.Max(1.8f, floorY - 0.15f), clampedB.Y);
             return true;
         }
         if (spec.UtilityClass == "flying_grazer_scavenger")
         {
-            float fx = rng.Range(10f, 50f);
-            float fz = rng.Range(10f, 50f);
-            pos = new Vec3(fx, grid.SampleTerrainHeightCm(fx, fz) + rng.Range(8f, 18f), fz);
+            Vec2 clampedF = grid.Hex.ClampInsideSim(rng.Range(10f, 50f), rng.Range(10f, 50f), 2.5f);
+            pos = new Vec3(clampedF.X, grid.SampleTerrainHeightCm(clampedF.X, clampedF.Y) + rng.Range(6f, 15f), clampedF.Y);
+            return true;
+        }
+        if (spec.UtilityClass == "canopy_pruner_courier" && grid.PilotTree != null)
+        {
+            var pt = grid.PilotTree;
+            float ang = rng.Range(0f, MathF.PI * 2f);
+            float rM = pt.Def.TrunkRadiusM * 0.78f;
+            var simPt = VivariumMk2.SimCore.World.HexDomain.WorldXZToSim(pt.AnchorM.X + MathF.Cos(ang) * rM, pt.AnchorM.Y + MathF.Sin(ang) * rM);
+            var cl = grid.Hex.ClampInsideSim(simPt.X, simPt.Y, 2.0f);
+            float groundY = grid.SampleTerrainHeightCm(cl.X, cl.Y);
+            pos = new Vec3(cl.X, groundY + rng.Range(1.5f, 9.0f), cl.Y);
             return true;
         }
 
         Vec2 clamped = grid.Hex.ClampInsideSim(rng.Range(10f, 50f), rng.Range(10f, 50f), 2.5f);
-        pos = new Vec3(clamped.X, grid.SampleTerrainHeightCm(clamped.X, clamped.Y) + 0.25f, clamped.Y);
+        pos = new Vec3(clamped.X, grid.SampleTerrainHeightCm(clamped.X, clamped.Y) + 0.05f, clamped.Y);
         return true;
     }
 
@@ -293,10 +302,9 @@ public sealed class UtilityFaunaSystem
             }
             else
             {
-                float tx = rng.Range(6f, 54f);
-                float tz = rng.Range(6f, 54f);
-                float ty = grid.SampleTerrainHeightCm(tx, tz) + rng.Range(7f, 24f);
-                a.TargetPosCm = new Vec3(tx, ty, tz);
+                Vec2 cl = grid.Hex.ClampInsideSim(rng.Range(8f, 52f), rng.Range(8f, 52f), 2.5f);
+                float ty = grid.SampleTerrainHeightCm(cl.X, cl.Y) + rng.Range(6f, 16f);
+                a.TargetPosCm = new Vec3(cl.X, ty, cl.Y);
 
                 if (a.CarriedSpores > 0 && a.CarriedSpeciesId != null)
                 {
@@ -308,7 +316,7 @@ public sealed class UtilityFaunaSystem
             }
             a.StateTimerDays = 0f;
         }
-        Move3D(a, dtRealSec, 1.25f);
+        Move3D(a, dtRealSec, 1.25f, grid);
     }
 
     private void StepPredator(FaunaAgent a, float dtDays, float dtRealSec, MicroclimateGrid grid, ShallowHydrologySolver hydro, SubstrateField substrate, DeterministicRng rng)
@@ -347,7 +355,7 @@ public sealed class UtilityFaunaSystem
         {
             float tx = rng.Range(6f, 54f);
             float tz = rng.Range(6f, 54f);
-            a.TargetPosCm = new Vec3(tx, grid.SampleTerrainHeightCm(tx, tz) + 0.3f, tz);
+            a.TargetPosCm = new Vec3(tx, grid.SampleTerrainHeightCm(tx, tz) + 0.05f, tz);
             a.StateTimerDays = 0f;
         }
         MoveOnFloor(a, dtRealSec, grid);
@@ -392,7 +400,7 @@ public sealed class UtilityFaunaSystem
         {
             float tx = rng.Range(8f, 52f);
             float tz = rng.Range(8f, 52f);
-            a.TargetPosCm = new Vec3(tx, grid.SampleTerrainHeightCm(tx, tz) + 0.3f, tz);
+            a.TargetPosCm = new Vec3(tx, grid.SampleTerrainHeightCm(tx, tz) + 0.05f, tz);
             a.StateTimerDays = 0f;
         }
         MoveOnFloor(a, dtRealSec, grid);
@@ -411,14 +419,12 @@ public sealed class UtilityFaunaSystem
 
         if ((a.TargetPosCm - a.PositionCm).LengthSquared() < 2.2f || a.StateTimerDays > 2.5f)
         {
-            float nx = System.Math.Clamp(a.PositionCm.X + rng.Range(-10f, 10f), 6f, 54f);
-            float nz = rng.NextFloat() < 0.75f ? 59.6f : rng.Range(42f, 59.5f);
-            float floorY = grid.SampleTerrainHeightCm(nx, nz);
-            float ny = System.Math.Clamp(floorY - rng.Range(1.2f, 3.2f), 1.2f, MathF.Max(1.4f, floorY - 0.6f));
-            a.TargetPosCm = new Vec3(nx, ny, nz);
+            Vec2 clamped = grid.Hex.ClampInsideSim(a.PositionCm.X + rng.Range(-8f, 8f), a.PositionCm.Z + rng.Range(-8f, 8f), 2.2f);
+            float floorY = grid.SampleTerrainHeightCm(clamped.X, clamped.Y);
+            a.TargetPosCm = new Vec3(clamped.X, MathF.Max(1.5f, floorY - 0.1f), clamped.Y);
             a.StateTimerDays = 0f;
         }
-        Move3D(a, dtRealSec, 0.5f);
+        Move3D(a, dtRealSec, 0.5f, grid);
     }
 
     private void StepPrunerCourier(
@@ -441,7 +447,7 @@ public sealed class UtilityFaunaSystem
                 a.State = FaunaTaskState.Foraging;
                 a.StateTimerDays = 0f;
             }
-            else Move3D(a, dtRealSec, 0.8f);
+            else Move3D(a, dtRealSec, 0.8f, grid);
             return;
         }
 
@@ -463,25 +469,37 @@ public sealed class UtilityFaunaSystem
                         a.State = FaunaTaskState.TransportingSpores;
                         float crossX = a.PositionCm.X < 30f ? rng.Range(36f, 52f) : rng.Range(8f, 24f);
                         float crossZ = rng.Range(14f, 48f);
-                        a.TargetPosCm = new Vec3(crossX, grid.SampleTerrainHeightCm(crossX, crossZ) + 0.5f, crossZ);
+                        Vec2 cl = grid.Hex.ClampInsideSim(crossX, crossZ, 2.2f);
+                        a.TargetPosCm = new Vec3(cl.X, grid.SampleTerrainHeightCm(cl.X, cl.Y) + 0.5f, cl.Y);
                         a.StateTimerDays = 0f;
                         return;
                     }
                 }
-                Move3D(a, dtRealSec, 0.8f);
+                Move3D(a, dtRealSec, 0.8f, grid);
                 return;
             }
         }
 
         if ((a.TargetPosCm - a.PositionCm).LengthSquared() < 4.0f || a.StateTimerDays > 2.0f)
         {
-            float tx = rng.Range(14f, 46f);
-            float tz = rng.Range(16f, 42f);
-            a.TargetPosCm = new Vec3(tx, rng.Range(12f, 28f), tz);
+            if (grid.PilotTree != null)
+            {
+                var pt = grid.PilotTree;
+                float ang = rng.Range(0f, MathF.PI * 2f);
+                float rM = pt.Def.TrunkRadiusM * 0.78f;
+                var simPt = VivariumMk2.SimCore.World.HexDomain.WorldXZToSim(pt.AnchorM.X + MathF.Cos(ang) * rM, pt.AnchorM.Y + MathF.Sin(ang) * rM);
+                Vec2 cl = grid.Hex.ClampInsideSim(simPt.X, simPt.Y, 2.0f);
+                a.TargetPosCm = new Vec3(cl.X, grid.SampleTerrainHeightCm(cl.X, cl.Y) + rng.Range(1.2f, 9.5f), cl.Y);
+            }
+            else
+            {
+                Vec2 cl = grid.Hex.ClampInsideSim(rng.Range(14f, 46f), rng.Range(16f, 42f), 2.5f);
+                a.TargetPosCm = new Vec3(cl.X, grid.SampleTerrainHeightCm(cl.X, cl.Y) + rng.Range(1.5f, 8.0f), cl.Y);
+            }
             a.TargetPlantIdx = rng.RangeInt(0, System.Math.Max(1, vascularPlants.Count));
             a.StateTimerDays = 0f;
         }
-        Move3D(a, dtRealSec, 0.7f);
+        Move3D(a, dtRealSec, 0.7f, grid);
     }
 
     private static void MoveOnFloor(FaunaAgent a, float dtRealSec, MicroclimateGrid grid)
@@ -494,12 +512,12 @@ public sealed class UtilityFaunaSystem
             Vec3 dir = flat * (1f / len);
             float step = MathF.Min(len, a.Species.SpeedCmPerSec * dtRealSec);
             Vec2 clamped = grid.Hex.ClampInsideSim(a.PositionCm.X + dir.X * step, a.PositionCm.Z + dir.Z * step, 2.0f);
-            a.PositionCm = new Vec3(clamped.X, grid.SampleTerrainHeightCm(clamped.X, clamped.Y) + 0.25f, clamped.Y);
+            a.PositionCm = new Vec3(clamped.X, grid.SampleTerrainHeightCm(clamped.X, clamped.Y) + 0.05f, clamped.Y);
             a.YawRad = MathF.Atan2(dir.X, dir.Z);
         }
     }
 
-    private static void Move3D(FaunaAgent a, float dtRealSec, float speedScale)
+    private static void Move3D(FaunaAgent a, float dtRealSec, float speedScale, MicroclimateGrid? grid = null)
     {
         Vec3 diff = a.TargetPosCm - a.PositionCm;
         float len = diff.Length();
@@ -507,7 +525,13 @@ public sealed class UtilityFaunaSystem
         {
             Vec3 dir = diff * (1f / len);
             float step = MathF.Min(len, a.Species.SpeedCmPerSec * speedScale * dtRealSec);
-            a.PositionCm = a.PositionCm + dir * step;
+            Vec3 next = a.PositionCm + dir * step;
+            if (grid != null)
+            {
+                Vec2 cl = grid.Hex.ClampInsideSim(next.X, next.Z, 1.8f);
+                next = new Vec3(cl.X, next.Y, cl.Y);
+            }
+            a.PositionCm = next;
             a.YawRad = MathF.Atan2(dir.X, dir.Z);
         }
     }

@@ -249,4 +249,98 @@ public class SimCoreTests
         Assert.True(sim.IntroduceFauna(fauna.SpeciesId, center));
         Assert.True(sim.PokeAt(center, 6.0f) >= 1);
     }
+
+    [Fact]
+    public void FspmGrowth_NeverClipsBelowTerrain_OnSteepSlopes()
+    {
+        var layout = VivariumLayout.CreateDefault();
+        var grid = new MicroclimateGrid(layout);
+        for (int z = 0; z < MicroclimateGrid.Nz; z++)
+            for (int x = 0; x < MicroclimateGrid.Nx; x++)
+                grid.TerrainHeightCm[z * MicroclimateGrid.Nx + x] = 4.0f + 0.22f * x;
+
+        var substrate = new SubstrateField();
+        var registry = SpeciesRegistry.LoadFromDirectory(FindDataDir("species"));
+        var runner = registry.GetFlora("wire_stitch_runner");
+        var rng = new DeterministicRng(101);
+
+        var rootPos = new Vec3(30f, grid.SampleTerrainHeightCm(30f, 30f), 30f);
+        var plant = new FspmPlant(1, runner, rootPos, new Vec3(0.92f, 0.38f, 0.0f).Normalized());
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.70f);
+
+        for (int day = 0; day < 45; day++)
+        {
+            grid.StepMicroclimate(0.5f, moist);
+            plant.Step(0.5f, grid, layout, substrate, rng);
+        }
+
+        Assert.True(plant.Internodes.Count > 2);
+        foreach (var node in plant.Internodes)
+        {
+            if (!node.Alive || node.ParentId <= 0) continue;
+            var tip = node.TipPosCm;
+            float floorY = grid.SampleTerrainHeightCm(tip.X, tip.Z);
+            Assert.True(tip.Y >= floorY - 1e-3f, $"Internode {node.Id} clipped below terrain: tipY={tip.Y:F3}, floorY={floorY:F3}");
+        }
+    }
+
+    [Fact]
+    public void TerrainSculpt_ReanchorsPlantsAndLitterToGround()
+    {
+        var sim = new VivariumSimulation(4242UL, FindDataDir("species"), null, FindDataDir("presets"));
+        var groundPlant = sim.VascularPlants.First(p => !p.IsEpiphyticOrElevated);
+        float px = groundPlant.RootPosCm.X;
+        float pz = groundPlant.RootPosCm.Z;
+        float hBefore = sim.Microclimate.SampleTerrainHeightCm(px, pz);
+
+        sim.SculptTerrain(px, pz, 5.0f, 3.0f, 0);
+        float hRaised = sim.Microclimate.SampleTerrainHeightCm(px, pz);
+        Assert.True(hRaised > hBefore + 1.0f);
+        Assert.InRange(MathF.Abs(groundPlant.RootPosCm.Y - hRaised), 0f, 0.01f);
+
+        sim.SculptTerrain(px, pz, 5.0f, 4.0f, 1);
+        float hLowered = sim.Microclimate.SampleTerrainHeightCm(px, pz);
+        Assert.InRange(MathF.Abs(groundPlant.RootPosCm.Y - hLowered), 0f, 0.01f);
+
+        foreach (var tok in sim.Substrate.LitterTokens)
+        {
+            if (!tok.Active) continue;
+            float floor = sim.Microclimate.SampleTerrainHeightCm(tok.PositionCm.X, tok.PositionCm.Z);
+            Assert.InRange(MathF.Abs(tok.PositionCm.Y - (floor + 0.04f)), 0f, 0.01f);
+        }
+    }
+
+    [Fact]
+    public void InitialEcosystem_RespectsSlopesWaterMarginsAndHexBounds()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        string[] checkPresets = ["default", "cascading_falls", "isolated_pond", "bayou_marsh", "arid_canyon"];
+
+        foreach (string pid in checkPresets)
+        {
+            var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, pid);
+            Assert.True(sim.VascularPlants.Count > 10, $"Preset {pid} seeded too few plants ({sim.VascularPlants.Count}).");
+
+            foreach (var p in sim.VascularPlants)
+            {
+                Assert.True(sim.Microclimate.Hex.ContainsSim(p.RootPosCm.X, p.RootPosCm.Z, 0.5f),
+                    $"Plant {p.Species.SpeciesId} outside hex in {pid}");
+                if (p.IsEpiphyticOrElevated) continue;
+
+                float slopeNy = sim.Microclimate.SampleTerrainNormal(p.RootPosCm.X, p.RootPosCm.Z).Y;
+                Assert.True(slopeNy >= 0.62f, $"Plant {p.Species.SpeciesId} on cliff slopeNy={slopeNy:F2} in {pid}");
+
+                if (p.Species.Morphogenesis.GrowthMode != "aquatic_vascular")
+                {
+                    int ix = System.Math.Clamp((int)(p.RootPosCm.X / sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                    int iz = System.Math.Clamp((int)(p.RootPosCm.Z / sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                    float wd = sim.Hydrology.WaterDepthCm[iz * MicroclimateGrid.Nx + ix];
+                    Assert.True(wd <= p.Species.NicheEnvelope.MaxWaterDepthCm + 0.05f,
+                        $"Terrestrial {p.Species.SpeciesId} in deep water {wd:F2} cm in {pid}");
+                }
+            }
+        }
+    }
 }

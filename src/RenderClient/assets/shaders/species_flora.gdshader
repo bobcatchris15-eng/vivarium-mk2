@@ -5,11 +5,24 @@ uniform float ambient_wetness : hint_range(0.0, 1.0) = 0.28;
 uniform float hex_apothem = 3.4641016;
 uniform float wind_strength : hint_range(0.0, 0.08) = 0.016;
 
+uniform sampler2D terrain_height_tex : filter_linear, repeat_disable;
+uniform bool enable_terrain_conform = false;
+uniform int ground_conform_mode = 1;
+uniform float basal_conform_height = 0.24;
+uniform float root_anchor_radius = 0.09;
+uniform float ground_clearance = 0.012;
+uniform float support_cushion = 0.055;
+
 varying vec3 v_world_pos;
 varying vec4 v_color;
 varying vec2 v_uv;
-varying vec4 v_custom; // (maturity, turgor, senescence, pigment_shift)
+varying vec4 v_custom; // (signed maturity, turgor, senescence, pigment_shift)
 varying float v_local_y;
+
+float sample_terrain_y(vec2 xz) {
+    vec2 uv = clamp(xz / 8.0 + 0.5, vec2(0.0078125), vec2(0.9921875));
+    return texture(terrain_height_tex, uv).r;
+}
 
 void vertex() {
     v_custom = INSTANCE_CUSTOM;
@@ -22,9 +35,52 @@ void vertex() {
     float tip2 = tip * tip;
 
     // Turgor wilt droop (swaying disabled)
-    VERTEX.y -= (1.0 - turgor) * 0.06 * tip2;
+    vec3 local_v = VERTEX;
+    local_v.y -= (1.0 - turgor) * 0.06 * tip2;
 
-    v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    vec3 world_pos = (MODEL_MATRIX * vec4(local_v, 1.0)).xyz;
+    vec3 world_nrm = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+
+    if (enable_terrain_conform) {
+        float h_local = sample_terrain_y(world_pos.xz);
+        float eps = 0.125;
+        float dh_dx = (sample_terrain_y(world_pos.xz + vec2(eps, 0.0)) - sample_terrain_y(world_pos.xz - vec2(eps, 0.0))) / (2.0 * eps);
+        float dh_dz = (sample_terrain_y(world_pos.xz + vec2(0.0, eps)) - sample_terrain_y(world_pos.xz - vec2(0.0, eps))) / (2.0 * eps);
+        vec3 terrain_nrm = normalize(vec3(-dh_dx, 1.0, -dh_dz));
+
+        bool is_ground_rooted = (v_custom.x >= 0.0) && (ground_conform_mode != 2);
+        if (is_ground_rooted) {
+            vec3 inst_origin = MODEL_MATRIX[3].xyz;
+            float h_root = sample_terrain_y(inst_origin.xz);
+            float delta_h = h_local - h_root;
+            float local_h = max(VERTEX.y, 0.0);
+            float radial_d = length(world_pos.xz - inst_origin.xz);
+            float is_leaf_or_organ = COLOR.a < 0.25 ? 1.0 : 0.0;
+
+            float base_w = exp(-local_h / max(0.08, basal_conform_height));
+            world_pos.y += delta_h * base_w;
+            world_nrm = normalize(vec3(world_nrm.x - world_nrm.y * dh_dx * base_w, world_nrm.y, world_nrm.z - world_nrm.y * dh_dz * base_w));
+
+            float away_from_root = clamp(smoothstep(0.025, 0.085, local_h) + smoothstep(root_anchor_radius * 0.85, root_anchor_radius + 0.08, radial_d), 0.0, 1.0);
+            float support_mask = max(is_leaf_or_organ, away_from_root);
+            float clear = mix(0.008, ground_clearance, is_leaf_or_organ);
+            float floor_y = h_local + clear;
+            float k = support_cushion;
+            float h_s = max(k - abs(world_pos.y - floor_y), 0.0) / k;
+            float supported_y = max(world_pos.y, floor_y) + h_s * h_s * k * 0.25;
+            float lift = (supported_y - world_pos.y) * support_mask;
+            world_pos.y += lift;
+            float support_blend = clamp(lift / max(0.02, k), 0.0, 1.0) * 0.55;
+            world_nrm = normalize(mix(world_nrm, terrain_nrm, support_blend));
+        }
+
+        VERTEX = (inverse(MODEL_MATRIX) * vec4(world_pos, 1.0)).xyz;
+        NORMAL = normalize(transpose(mat3(MODEL_MATRIX)) * world_nrm);
+    } else {
+        VERTEX = local_v;
+    }
+
+    v_world_pos = world_pos;
 }
 
 void fragment() {

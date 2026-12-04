@@ -169,19 +169,24 @@ public sealed class GrowthBridge
             archetypeMeshes[a].VisibleInstanceCount = counts[a];
     }
 
-    public void PackFaunaMultiMeshes(float alpha, MultiMesh[] guildMeshes)
+    public void PackFaunaMultiMeshes(
+        float alpha,
+        Func<string, MultiMesh?> getOrCreateFaunaMultiMesh,
+        Action resetFaunaVisibleCounts)
     {
+        resetFaunaVisibleCounts();
         float t = Mathf.Clamp(alpha, 0f, 1f);
-        Span<int> counts = stackalloc int[guildMeshes.Length];
+        const float S = VivariumMk2.SimCore.World.HexDomain.SimUnitsToMeters;
 
         for (int i = 0; i < Curr.FaunaCount; i++)
         {
             var c = Curr.Fauna[i];
-            int g = c.GuildIndex;
-            if ((uint)g >= (uint)guildMeshes.Length) continue;
-            int instIdx = counts[g];
-            if (instIdx >= guildMeshes[g].InstanceCount) continue;
-            counts[g]++;
+            if (string.IsNullOrEmpty(c.SpeciesId)) continue;
+            var mm = getOrCreateFaunaMultiMesh(c.SpeciesId);
+            if (mm == null) continue;
+
+            int instIdx = mm.VisibleInstanceCount;
+            if (instIdx >= mm.InstanceCount) continue;
 
             var posCm = c.PositionCm;
             float yaw = c.YawRad;
@@ -192,17 +197,22 @@ public sealed class GrowthBridge
                 yaw = Mathf.LerpAngle(p.YawRad, c.YawRad, t);
             }
 
-            const float S = VivariumMk2.SimCore.World.HexDomain.SimUnitsToMeters;
             Vector3 posM = new((posCm.X - 30f) * S, posCm.Y * S, (posCm.Z - 30f) * S);
             float sM = c.ScaleCm * S * 0.45f;
-            Basis basis = Basis.Identity.Rotated(Vector3.Up, yaw).Scaled(new Vector3(sM, sM, sM));
-            guildMeshes[g].SetInstanceTransform(instIdx, new Transform3D(basis, posM));
-            guildMeshes[g].SetInstanceColor(instIdx, new Color(c.ColorR, c.ColorG, c.ColorB, 1.0f));
-            guildMeshes[g].SetInstanceCustomData(instIdx, new Color(c.GaitPhase, 0f, 0f, 1f));
+            Vector3 up = new(c.SurfaceNormal.X, c.SurfaceNormal.Y, c.SurfaceNormal.Z);
+            if (up.LengthSquared() < 1e-4f) up = Vector3.Up;
+            up = up.Normalized();
+            Vector3 refAx = Mathf.Abs(up.Y) < 0.92f ? Vector3.Up : Vector3.Right;
+            Vector3 right = refAx.Cross(up).Normalized();
+            Vector3 fwd = up.Cross(right).Normalized();
+            Basis basis = new Basis(right, up, fwd).Rotated(up, yaw).Scaled(new Vector3(sM, sM, sM));
+            mm.SetInstanceTransform(instIdx, new Transform3D(basis, posM));
+            if (mm.UseColors)
+                mm.SetInstanceColor(instIdx, new Color(c.ColorR, c.ColorG, c.ColorB, 1.0f));
+            float faunaSeed = Mathf.Abs((c.AgentId * 0.6180339887f) % 1.0f);
+            mm.SetInstanceCustomData(instIdx, new Color(c.GaitPhase, faunaSeed, 0f, 1f));
+            mm.VisibleInstanceCount = instIdx + 1;
         }
-
-        for (int g = 0; g < guildMeshes.Length; g++)
-            guildMeshes[g].VisibleInstanceCount = counts[g];
     }
 
     public void PackLitterMultiMesh(MultiMesh litterMm)
@@ -212,15 +222,22 @@ public sealed class GrowthBridge
         {
             const float S = VivariumMk2.SimCore.World.HexDomain.SimUnitsToMeters;
             var l = Curr.Litter[i];
-            Vector3 posM = new((l.PositionCm.X - 30f) * S, l.PositionCm.Y * S, (l.PositionCm.Z - 30f) * S);
+            // Seat visually flush at +0.015 sim units above terrain (SimCore keeps +0.04f for contract/tests)
+            Vector3 posM = new((l.PositionCm.X - 30f) * S, (l.PositionCm.Y - 0.025f) * S, (l.PositionCm.Z - 30f) * S);
             float sM = l.ScaleCm * S * 1.1f;
             float yaw = (l.LitterId * 1.618f) % Mathf.Tau;
             float pitch = ((l.LitterId * 37) % 10 - 5) * 0.03f;
             float roll = ((l.LitterId * 73) % 10 - 5) * 0.04f;
-            Basis basis = Basis.Identity
-                .Rotated(Vector3.Up, yaw)
-                .Rotated(Vector3.Right, pitch)
-                .Rotated(Vector3.Forward, roll)
+            Vector3 up = new(l.SurfaceNormal.X, l.SurfaceNormal.Y, l.SurfaceNormal.Z);
+            if (up.LengthSquared() < 1e-4f) up = Vector3.Up;
+            up = up.Normalized();
+            Vector3 refAx = Mathf.Abs(up.Y) < 0.92f ? Vector3.Up : Vector3.Right;
+            Vector3 right = refAx.Cross(up).Normalized();
+            Vector3 fwd = up.Cross(right).Normalized();
+            Basis basis = new Basis(right, up, fwd)
+                .Rotated(up, yaw)
+                .Rotated(right, pitch)
+                .Rotated(fwd, roll)
                 .Scaled(new Vector3(sM, sM, sM));
             litterMm.SetInstanceTransform(i, new Transform3D(basis, posM));
         }
@@ -229,7 +246,7 @@ public sealed class GrowthBridge
 
     public void PackSpeciesFloraMultiMeshes(
         float alpha,
-        Func<string, int, MultiMesh?> getOrCreateSpeciesMultiMesh,
+        Func<string, int, int, MultiMesh?> getOrCreateSpeciesMultiMesh,
         Action resetVisibleCounts)
     {
         resetVisibleCounts();
@@ -256,7 +273,8 @@ public sealed class GrowthBridge
             }
 
             int stage = maturity >= 0.68f ? 2 : 1;
-            var mm = getOrCreateSpeciesMultiMesh(c.SpeciesId, stage);
+            int variantIdx = stage >= 2 ? (System.Math.Abs(c.PlantId) % 3) : 0;
+            var mm = getOrCreateSpeciesMultiMesh(c.SpeciesId, stage, variantIdx);
             if (mm == null) continue;
 
             int instIdx = mm.VisibleInstanceCount;
@@ -278,12 +296,95 @@ public sealed class GrowthBridge
                 }
             }
 
-            Vector3 posM = new((posCm.X - 30f) * S, posCm.Y * S - 0.012f, (posCm.Z - 30f) * S);
             float scale = Mathf.Lerp(0.84f, 1.06f, maturity) * c.SizeScale;
-            Basis basis = Basis.Identity.Rotated(Vector3.Up, c.YawRad).Scaled(new Vector3(scale, scale, scale));
+            bool isFloating = c.SpeciesId == "coin_pelt_floating_mat" && c.WaterSurfaceCm > posCm.Y + 0.05f;
+            float rootTuck = (c.IsElevated || isFloating || c.SpeciesId is
+                "wire_stitch_runner" or "silt_cress_creeper" or "calcifying_drip_moss" or
+                "turgor_bladder_lichen" or "bristle_mat_turf" or "dew_lens_puddle_violet" or
+                "pebble_toe_succulent" or "glass_bead_mist_lichen" or "cleft_ear_herb" or
+                "litter_tongue_sedge" or "spore_quill_lawn_rush" or "pebble_clasp_river_pod" or
+                "bubble_comb_creek_moss" or "rust_comb_bark_moss" or "siphon_bulb_air_vine")
+                ? 0.0f : 0.004f;
+            // Rebuilt coin_pelt_floating_mat pads sit directly at local z = 0.0 -> zero magic -0.172f offset!
+            float yM = isFloating
+                ? c.WaterSurfaceCm * S + 0.002f
+                : posCm.Y * S - rootTuck;
+
+            Vector3 posM = new((posCm.X - 30f) * S, yM, (posCm.Z - 30f) * S);
+            Basis basis;
+
+            if (c.SpeciesId is "chalk_plate_shelf_cluster" or "tank_cradle_rosette" && c.IsElevated)
+            {
+                // Keep shelf conks & water-holding bromeliad funnel upright with -X clasp/holdfast roots anchored into trunk bark!
+                Vector3 outX = new Vector3(c.AttachNormal.X, 0f, c.AttachNormal.Z);
+                if (outX.LengthSquared() < 1e-4f) outX = Vector3.Right;
+                outX = outX.Normalized();
+                Vector3 upY = c.SpeciesId == "tank_cradle_rosette"
+                    ? (Vector3.Up + outX * 0.16f).Normalized()
+                    : Vector3.Up;
+                Vector3 fwdZ = outX.Cross(upY).Normalized();
+                outX = upY.Cross(fwdZ).Normalized();
+                if (c.SpeciesId == "chalk_plate_shelf_cluster")
+                {
+                    // Seat shelf cluster slightly deeper into host bark contour so flat mycelial back pad is never exposed
+                    posM -= outX * (0.032f * scale);
+                }
+                basis = new Basis(outX, upY, fwdZ).Scaled(new Vector3(scale, scale, scale));
+            }
+            else if (c.SpeciesId == "rust_comb_bark_moss" && c.IsElevated)
+            {
+                // Keep trunk-curved moss cushion aligned horizontally around vertical trunk circumference (no random spin!)
+                Vector3 up = new(c.AttachNormal.X, c.AttachNormal.Y, c.AttachNormal.Z);
+                if (up.LengthSquared() < 1e-4f) up = Vector3.Right;
+                up = up.Normalized();
+                Vector3 right = Vector3.Up.Cross(up);
+                if (right.LengthSquared() < 1e-4f) right = Vector3.Right;
+                else right = right.Normalized();
+                Vector3 fwd = up.Cross(right).Normalized();
+                basis = new Basis(right, up, fwd).Scaled(new Vector3(scale, scale, scale));
+            }
+            else if (c.IsElevated)
+            {
+                Vector3 up = new(c.AttachNormal.X, c.AttachNormal.Y, c.AttachNormal.Z);
+                if (up.LengthSquared() < 1e-4f) up = Vector3.Up;
+                up = up.Normalized();
+                Vector3 refAx = Mathf.Abs(up.Y) < 0.92f ? Vector3.Up : Vector3.Right;
+                Vector3 right = refAx.Cross(up).Normalized();
+                Vector3 fwd = up.Cross(right).Normalized();
+                basis = new Basis(right, up, fwd).Rotated(up, c.YawRad).Scaled(new Vector3(scale, scale, scale));
+            }
+            else if (c.SpeciesId == "ribbon_vein_current_weed" && (c.FlowDir.X * c.FlowDir.X + c.FlowDir.Y * c.FlowDir.Y) > 1e-4f)
+            {
+                Vector3 flow = new(c.FlowDir.X, 0f, c.FlowDir.Y);
+                Vector3 tiltUp = (Vector3.Up + flow.Normalized() * 0.35f).Normalized();
+                Vector3 right = Vector3.Up.Cross(tiltUp).LengthSquared() > 1e-4f ? Vector3.Up.Cross(tiltUp).Normalized() : Vector3.Right;
+                Vector3 fwd = tiltUp.Cross(right).Normalized();
+                float depthM = Mathf.Max(0.025f, (c.WaterSurfaceCm - posCm.Y) * S);
+                float hScale = Mathf.Min(scale, depthM * 1.85f);
+                basis = new Basis(right, tiltUp, fwd).Rotated(tiltUp, c.YawRad).Scaled(new Vector3(scale, hScale, scale));
+            }
+            else if (c.SpeciesId is "ribbon_vein_current_weed" or "lantern_bladder_wort" or "silt_curtain_horn_alga" or "bubble_comb_creek_moss")
+            {
+                float depthM = Mathf.Max(0.025f, (c.WaterSurfaceCm - posCm.Y) * S);
+                float maxVertScale = c.SpeciesId switch
+                {
+                    "ribbon_vein_current_weed" => depthM * 1.85f,
+                    "lantern_bladder_wort" or "silt_curtain_horn_alga" => depthM * 3.2f,
+                    _ => depthM * 4.5f
+                };
+                float hScale = Mathf.Min(scale, Mathf.Max(0.28f * scale, maxVertScale));
+                basis = Basis.Identity.Rotated(Vector3.Up, c.YawRad).Scaled(new Vector3(scale, hScale, scale));
+            }
+            else
+            {
+                basis = Basis.Identity.Rotated(Vector3.Up, c.YawRad).Scaled(new Vector3(scale, scale, scale));
+            }
 
             mm.SetInstanceTransform(instIdx, new Transform3D(basis, posM));
-            mm.SetInstanceCustomData(instIdx, new Color(maturity, turgor, senescence, c.PigmentShift));
+            float matSigned = (c.IsElevated || isFloating) ? -Mathf.Max(0.01f, maturity) : Mathf.Max(0.01f, maturity);
+            // Pack deterministic per-instance seed (PlantId golden-ratio hash + PigmentShift) into INSTANCE_CUSTOM.w
+            float instSeed = Mathf.PosMod(c.PlantId * 0.6180339887f + c.PigmentShift * 0.37f, 1.0f);
+            mm.SetInstanceCustomData(instIdx, new Color(matSigned, turgor, senescence, instSeed));
             mm.VisibleInstanceCount = instIdx + 1;
         }
     }
