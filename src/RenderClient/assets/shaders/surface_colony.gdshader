@@ -10,6 +10,7 @@ uniform sampler2D moss_normal : hint_normal, filter_linear_mipmap, repeat_enable
 uniform sampler2D colony_field_tex : filter_linear, repeat_disable; // R=moss, G=lichen, B=moisture, A=mineral_crust
 uniform sampler2D physarum_tex : filter_linear, repeat_disable;     // R=slime vein intensity
 uniform sampler2D overlay_field_tex : filter_linear, repeat_disable; // R=PAR, G=Moisture, B=Nitrogen
+uniform sampler2D water_depth_tex : filter_linear, repeat_disable, hint_default_black;
 
 uniform int overlay_mode = 0; // 0=Off, 1=PAR, 2=Moisture, 3=Nitrogen
 uniform float uv_scale = 3.0;
@@ -67,6 +68,8 @@ void fragment() {
     vec2 sim_uv = clamp(v_world_pos.xz / 8.0 + 0.5, vec2(0.0), vec2(1.0));
     vec4 col_data = texture(colony_field_tex, sim_uv);
     float moisture = clamp(col_data.b + ambient_wetness * 0.35, 0.0, 1.0);
+    float water_depth_cm = texture(water_depth_tex, sim_uv).r * 10.0;
+    float submerge = smoothstep(0.02, 0.18, water_depth_cm);
 
     bool is_cut_wall = abs(v_world_normal.y) < 0.38;
     if (is_cut_wall) {
@@ -112,8 +115,8 @@ void fragment() {
 
         float moss_raw = col_data.r;
         float lichen_raw = col_data.g;
-        float moss_cov = smoothstep(0.18, 0.54, moss_raw + edge_n * smoothstep(0.02, 0.34, moss_raw));
-        float lichen_cov = smoothstep(0.24, 0.58, lichen_raw + edge_n * 1.25 * smoothstep(0.03, 0.36, lichen_raw));
+        float moss_cov = smoothstep(0.18, 0.54, moss_raw + edge_n * smoothstep(0.02, 0.34, moss_raw)) * (1.0 - submerge * 0.92);
+        float lichen_cov = smoothstep(0.24, 0.58, lichen_raw + edge_n * 1.25 * smoothstep(0.03, 0.36, lichen_raw)) * (1.0 - submerge * 0.92);
         float crust = smoothstep(0.28, 0.74, col_data.a * 2.0 + (brk_f - 0.5) * 0.62) * moss_cov;
 
         vec3 moss_tex = texture(moss_albedo, tiled_uv * 1.4).rgb;
@@ -132,6 +135,19 @@ void fragment() {
         col = mix(col, lichen_c, lichen_cov * 0.48);
         n_map = mix(n_map, moss_n, lichen_cov * 0.45);
         rough = mix(rough, 0.92, lichen_cov * 0.50);
+    }
+
+    // Submerged riverbed converts visually to fine olive-umber silt & sand specks
+    if (!is_cut_wall && submerge > 0.001) {
+        float silt_tone = fbm(v_world_pos.xz * 7.5 + vec2(4.2, 8.7));
+        float fine_grain = vnoise(v_world_pos.xz * 42.0 + vec2(1.9, 6.3));
+        float pebble_specks = smoothstep(0.76, 0.92, vnoise(v_world_pos.xz * 58.0 + vec2(11.1, 3.4)));
+        vec3 silt_col = mix(vec3(0.085, 0.075, 0.052), vec3(0.165, 0.142, 0.098), silt_tone) * (0.86 + 0.24 * fine_grain);
+        silt_col = mix(silt_col, vec3(0.048, 0.042, 0.032), pebble_specks * 0.42);
+        silt_col *= mix(1.0, 0.72, smoothstep(0.25, 3.0, water_depth_cm));
+        col = mix(col, silt_col, submerge * 0.92);
+        n_map = mix(n_map, vec3(0.5, 0.5, 1.0), submerge * 0.70);
+        rough = mix(rough, 0.52, submerge * 0.80);
     }
 
     // Porous wetness physics: rich dark velvety damp humus without chrome glare!

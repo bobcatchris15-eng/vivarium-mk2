@@ -43,15 +43,14 @@ public sealed class SurfaceColonyField
             for (int x = 0; x < Nx; x++)
             {
                 int i = z * Nx + x;
-                // Drip-moss seeds along wet creek margins (non-submerged but adjacent to water)
-                if (hydro.WaterDepthCm[i] < 0.15f && hydro.CapillaryMoisture[i] > 0.72f && rng.NextFloat() < 0.22f)
-                    MossCoverage[i] = rng.Range(0.25f, 0.55f);
+                // Drip-moss seeds along wet creek margins & damp mesic soil (dry biomes & out-of-hex cells stay 0 moss)
+                if (hydro.WaterDepthCm[i] < 0.18f && hydro.CapillaryMoisture[i] > 0.44f && rng.NextFloat() < 0.28f)
+                    MossCoverage[i] = rng.Range(0.28f, 0.62f);
 
-                // Bladder-lichen seeds on damp mid-elevation banks/driftwood projection
-                float xCm = (x + 0.5f) * (60f / Nx);
-                float zCm = (z + 0.5f) * (60f / Nz);
-                if (xCm > 12f && xCm < 48f && zCm > 16f && zCm < 44f && rng.NextFloat() < 0.08f)
-                    LichenCoverage[i] = rng.Range(0.20f, 0.45f);
+                // Bladder-lichen seeds across damp-to-mesic banks & outcrops (out-of-hex cells are 0.20f)
+                float m = hydro.CapillaryMoisture[i];
+                if (m >= 0.22f && m <= 0.72f && hydro.WaterDepthCm[i] < 0.05f && rng.NextFloat() < 0.14f)
+                    LichenCoverage[i] = rng.Range(0.20f, 0.48f);
             }
         }
     }

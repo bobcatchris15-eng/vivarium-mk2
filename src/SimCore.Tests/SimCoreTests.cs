@@ -33,7 +33,7 @@ public class SimCoreTests
         var presets = PresetRegistry.LoadFromDirectory(FindDataDir("presets"));
 
         Assert.Equal(19, presets.All.Count);
-        Assert.Equal(38, species.FloraList.Count);
+        Assert.Equal(66, species.FloraList.Count);
         Assert.Equal(7, species.FaunaList.Count);
 
         foreach (var fa in species.FaunaList)
@@ -342,5 +342,203 @@ public class SimCoreTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void ExpandedCatalog_HasRichShrubMidCanopyAndGroundcoverDiversity_AndCoversIsland()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var species = SpeciesRegistry.LoadFromDirectory(speciesDir);
+
+        int woodyCount = species.FloraList.Count(s => s.PlacementGroup == "woody");
+        int midCanopyCount = species.FloraList.Count(s => s.Guild.StartsWith("microcanopy_", StringComparison.Ordinal));
+        int groundcoverCount = species.FloraList.Count(s => s.Guild.StartsWith("groundcover_", StringComparison.Ordinal));
+        Assert.True(woodyCount >= 10, $"Expected >= 10 woody species, got {woodyCount}");
+        Assert.True(midCanopyCount >= 15, $"Expected >= 15 mid-canopy species, got {midCanopyCount}");
+        Assert.True(groundcoverCount >= 18, $"Expected >= 18 groundcover species, got {groundcoverCount}");
+
+        foreach (string pid in new[] { "default", "misty_cloud_forest" })
+        {
+            var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, pid);
+            Assert.True(sim.VascularPlants.Count >= 260, $"Expected >= 260 plants in {pid}, got {sim.VascularPlants.Count}");
+            int distinct = sim.VascularPlants.Select(p => p.Species.SpeciesId).Distinct().Count();
+            Assert.True(distinct >= 22, $"Expected >= 22 distinct species in {pid}, got {distinct}");
+
+            int shrubs = sim.VascularPlants.Count(p => p.Species.Guild.EndsWith("_shrub", StringComparison.Ordinal));
+            int mid = sim.VascularPlants.Count(p => p.Species.Guild.StartsWith("microcanopy_", StringComparison.Ordinal));
+            int ground = sim.VascularPlants.Count(p => p.Species.Guild.StartsWith("groundcover_", StringComparison.Ordinal));
+            Assert.True(shrubs >= 3, $"Expected >= 3 shrubs in {pid}, got {shrubs}");
+            Assert.True(mid >= 8, $"Expected >= 8 mid-canopy plants in {pid}, got {mid}");
+            Assert.True(ground >= 100, $"Expected >= 100 groundcover plants in {pid}, got {ground}");
+
+            bool qNW = sim.VascularPlants.Any(p => p.RootPosCm.X < 25f && p.RootPosCm.Z < 25f);
+            bool qNE = sim.VascularPlants.Any(p => p.RootPosCm.X > 35f && p.RootPosCm.Z < 25f);
+            bool qSW = sim.VascularPlants.Any(p => p.RootPosCm.X < 25f && p.RootPosCm.Z > 35f);
+            bool qSE = sim.VascularPlants.Any(p => p.RootPosCm.X > 35f && p.RootPosCm.Z > 35f);
+            Assert.True(qNW && qNE && qSW && qSE, $"Expected all 4 quadrants populated in {pid}");
+        }
+    }
+
+    [Fact]
+    public void Hydrology_WaterTable_RefillsWhenTerrainLowered_AndAbsorbsExcess()
+    {
+        var terrain = new float[ShallowHydrologySolver.Count];
+        Array.Fill(terrain, 8.0f);
+        var solver = new ShallowHydrologySolver(terrain);
+        solver.ConfigureWaterTable(5.0f, enabled: true, rimSpillover: false);
+        solver.SeedInitialCreekWater(5.0f, 0.45f);
+
+        int cx = 32, cz = 32;
+        int idx = cz * ShallowHydrologySolver.Nx + cx;
+        Assert.Equal(0f, solver.WaterDepthCm[idx]);
+
+        // Lower bed below water table -> groundwater refills to 5.0 cm
+        solver.BedHeightCm[idx] = 3.0f;
+        solver.EnforceWaterTableImmediate();
+        Assert.InRange(solver.WaterDepthCm[idx], 1.99f, 2.01f);
+
+        // Add excess water above water table -> aquifer absorbs it back toward 2.0 cm depth
+        solver.WaterDepthCm[idx] = 4.5f;
+        for (int s = 0; s < 80; s++) solver.StepWater(0.05f, substeps: 4);
+        Assert.InRange(solver.WaterDepthCm[idx], 1.95f, 2.15f);
+    }
+
+    [Fact]
+    public void Hydrology_Spring_FillsDepression_OverflowsLip_AndFlowsDownhill()
+    {
+        var terrain = new float[ShallowHydrologySolver.Count];
+        for (int z = 0; z < ShallowHydrologySolver.Nz; z++)
+        {
+            for (int x = 0; x < ShallowHydrologySolver.Nx; x++)
+            {
+                // Sloped ramp descending along +X, with a depression centered at (20, 32)
+                float baseH = 12.0f - (x - 16) * 0.15f;
+                float dx = x - 20f;
+                float dz = z - 32f;
+                float d2 = dx * dx + dz * dz;
+                if (d2 < 16f) baseH -= 2.2f * (1f - d2 / 16f);
+                terrain[z * ShallowHydrologySolver.Nx + x] = baseH;
+            }
+        }
+
+        var solver = new ShallowHydrologySolver(terrain);
+        for (int i = 0; i < ShallowHydrologySolver.Count; i++) solver.WaterDepthCm[i] = 0f;
+        solver.ConfigureWaterTable(2.0f, enabled: false, rimSpillover: false);
+
+        float cellSim = 60.0f / ShallowHydrologySolver.Nx;
+        solver.AddSpring((20 + 0.5f) * cellSim, (32 + 0.5f) * cellSim, flowRateCmPerSec: 8.0f, radiusCm: 1.5f);
+
+        // Step long enough for the depression to fill, crest the lip, and flow downhill to x=28
+        for (int s = 0; s < 300; s++) solver.StepWater(0.05f, substeps: 4);
+
+        int pitIdx = 32 * ShallowHydrologySolver.Nx + 20;
+        int downhillIdx = 32 * ShallowHydrologySolver.Nx + 28;
+        Assert.True(solver.WaterDepthCm[pitIdx] > 1.5f, $"Expected pit to fill, depth={solver.WaterDepthCm[pitIdx]:F3}");
+        Assert.True(solver.WaterDepthCm[downhillIdx] > 0.08f, $"Expected overflow downhill, depth={solver.WaterDepthCm[downhillIdx]:F3}");
+        Assert.True(solver.VelocityX[downhillIdx] > 0.05f, $"Expected +X flow velocity, vx={solver.VelocityX[downhillIdx]:F3}");
+    }
+
+    [Fact]
+    public void Hydrology_RimSpillover_DrainsCleanlyAtHexEdge_WithoutFlooding()
+    {
+        var hex = new HexDomain(8.0f);
+        var inHex = new bool[ShallowHydrologySolver.Count];
+        var terrain = new float[ShallowHydrologySolver.Count];
+        float cellSim = 60.0f / ShallowHydrologySolver.Nx;
+
+        for (int z = 0; z < ShallowHydrologySolver.Nz; z++)
+        {
+            float zCm = (z + 0.5f) * cellSim;
+            for (int x = 0; x < ShallowHydrologySolver.Nx; x++)
+            {
+                float xCm = (x + 0.5f) * cellSim;
+                int i = z * ShallowHydrologySolver.Nx + x;
+                inHex[i] = hex.ContainsSim(xCm, zCm, 0f);
+                terrain[i] = 10.0f - x * 0.08f; // Slopes toward +X hex rim
+            }
+        }
+
+        var solver = new ShallowHydrologySolver(terrain, inHex);
+        for (int i = 0; i < ShallowHydrologySolver.Count; i++) solver.WaterDepthCm[i] = 0f;
+        solver.ConfigureWaterTable(2.0f, enabled: true, rimSpillover: true);
+        solver.AddSpring(30.0f, 30.0f, flowRateCmPerSec: 6.0f, radiusCm: 1.6f);
+
+        for (int s = 0; s < 200; s++) solver.StepWater(0.05f, substeps: 4);
+        float volMid = solver.TotalWaterVolumeCm3(cellSim * cellSim);
+        for (int s = 0; s < 200; s++) solver.StepWater(0.05f, substeps: 4);
+        float volEnd = solver.TotalWaterVolumeCm3(cellSim * cellSim);
+
+        // Steady-state reached via rim spillover: volume should stabilize rather than grow linearly forever
+        Assert.True(volEnd < volMid * 1.25f + 50f, $"Expected steady-state spillover, volMid={volMid:F1}, volEnd={volEnd:F1}");
+    }
+
+    [Fact]
+    public void WorldSerializer_RoundTripsSpringsAndWaterTable()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, "default");
+        sim.SetWaterTableCm(5.25f);
+        var added = sim.PlaceSpring(25.0f, 25.0f, 6.2f, 1.8f);
+        Assert.NotNull(added);
+
+        string tmpPath = Path.Combine(Path.GetTempPath(), $"vivarium_hydro_test_{Guid.NewGuid():N}.json");
+        try
+        {
+            VivariumMk2.SimCore.Persistence.WorldSerializer.SaveToFile(sim, tmpPath);
+
+            var sim2 = new VivariumSimulation(1UL, speciesDir, null, presetsDir, "arid_canyon");
+            VivariumMk2.SimCore.Persistence.WorldSerializer.LoadFromFile(sim2, tmpPath);
+
+            Assert.InRange(sim2.Hydrology.WaterTableCm, 5.24f, 5.26f);
+            Assert.Contains(sim2.Hydrology.Springs, s =>
+                MathF.Abs(s.XCm - 25.0f) < 0.01f &&
+                MathF.Abs(s.ZCm - 25.0f) < 0.01f &&
+                MathF.Abs(s.FlowRateCmPerSec - 6.2f) < 0.01f);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath)) File.Delete(tmpPath);
+        }
+    }
+
+    [Fact]
+    public void Terrain_DigCreek_CarvesSheerDiscOncePerStroke_AndDoesNotKeepDiggingOnHold()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, "default");
+
+        // Flatten a dry highland patch at 7.0 cm (above WaterTableCm = 4.4 cm)
+        for (int i = 0; i < ShallowHydrologySolver.Count; i++)
+        {
+            sim.Microclimate.TerrainHeightCm[i] = 7.0f;
+            sim.Hydrology.BedHeightCm[i] = 7.0f;
+            sim.Hydrology.WaterDepthCm[i] = 0f;
+        }
+        sim.SetWaterTableCm(4.8f);
+
+        float cellSim = 60.0f / MicroclimateGrid.Nx;
+        var center = new Vec2(30.0f, 30.0f);
+        float radiusCm = 4.5f;
+        int centerIdx = (int)(30.0f / cellSim) * MicroclimateGrid.Nx + (int)(30.0f / cellSim);
+        int rimOutsideIdx = (int)(30.0f / cellSim) * MicroclimateGrid.Nx + (int)((30.0f + 6.0f) / cellSim);
+
+        // Stroke 1: holding stationary at the same point 10 times with the same baseline only digs once (~1.5 cm)
+        var baseline1 = (float[])sim.Microclimate.TerrainHeightCm.Clone();
+        Assert.True(sim.DigCreekSegment(center, center, radiusCm, 1.5f, baseline1));
+        for (int hold = 0; hold < 10; hold++)
+            Assert.False(sim.DigCreekSegment(center, center, radiusCm, 1.5f, baseline1));
+
+        Assert.InRange(sim.Microclimate.TerrainHeightCm[centerIdx], 5.49f, 5.51f);
+        Assert.InRange(sim.Microclimate.TerrainHeightCm[rimOutsideIdx], 6.99f, 7.01f);
+        Assert.Equal(0f, sim.Hydrology.WaterDepthCm[centerIdx]);
+
+        // Stroke 2: releasing and clicking again with a new baseline digs one more shallow tier (4.0 cm < 4.8 cm water table)
+        var baseline2 = (float[])sim.Microclimate.TerrainHeightCm.Clone();
+        Assert.True(sim.DigCreekSegment(center, center, radiusCm, 1.5f, baseline2));
+        Assert.InRange(sim.Microclimate.TerrainHeightCm[centerIdx], 3.99f, 4.01f);
+        Assert.InRange(sim.Hydrology.WaterDepthCm[centerIdx], 0.79f, 0.81f);
     }
 }

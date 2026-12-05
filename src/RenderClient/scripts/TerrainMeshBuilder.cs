@@ -359,55 +359,26 @@ public static class TerrainMeshBuilder
         return st.Commit();
     }
 
-    public static ArrayMesh BuildWaterSurfaceMesh(float[] heightsCm, float[] waterDepthCm, HexDomain hex)
+    public static ArrayMesh BuildWaterSurfaceMesh(float[] heightsCm, float[] waterDepthCm, HexDomain hex, float[]? mineralDamCm = null)
     {
         int nx = MicroclimateGrid.Nx;
         int nz = MicroclimateGrid.Nz;
         float cellSim = 60.0f / nx;
-        const float minRenderDepthCm = 0.24f;
+        const float minRenderDepthCm = 0.06f;
 
-        // 1. Suppress isolated dry-hillside damp smudges (require >= 3 wet neighbors) and smooth connected water planes
+        // 1. Mark all active water cells (keep narrow downhill streams and steep cascades intact!)
         var validWet = new bool[nx * nz];
         var surfCm = new float[nx * nz];
-        for (int z = 0; z < nz; z++)
+        for (int i = 0; i < nx * nz; i++)
         {
-            for (int x = 0; x < nx; x++)
-            {
-                int idx = z * nx + x;
-                if (waterDepthCm[idx] < minRenderDepthCm) continue;
-                int wetN = 0;
-                for (int dz = -1; dz <= 1; dz++)
-                {
-                    int nzI = z + dz;
-                    if (nzI < 0 || nzI >= nz) continue;
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        if (dx == 0 && dz == 0) continue;
-                        int nxI = x + dx;
-                        if (nxI < 0 || nxI >= nx) continue;
-                        if (waterDepthCm[nzI * nx + nxI] >= minRenderDepthCm * 0.75f) wetN++;
-                    }
-                }
-                if (wetN >= 3)
-                {
-                    // Suppress thin uphill water-ramp films clinging to steep banks/trunks
-                    float hC = heightsCm[idx];
-                    float hL = x > 0 ? heightsCm[idx - 1] : hC;
-                    float hR = x + 1 < nx ? heightsCm[idx + 1] : hC;
-                    float hD = z > 0 ? heightsCm[idx - nx] : hC;
-                    float hU = z + 1 < nz ? heightsCm[idx + nx] : hC;
-                    float maxStep = Mathf.Max(Mathf.Abs(hR - hL), Mathf.Abs(hU - hD)) * 0.5f;
-                    if (maxStep > 1.25f && waterDepthCm[idx] < 0.75f) continue;
-
-                    validWet[idx] = true;
-                    surfCm[idx] = hC + waterDepthCm[idx];
-                }
-            }
+            if (waterDepthCm[i] < minRenderDepthCm) continue;
+            validWet[i] = true;
+            surfCm[i] = heightsCm[i] + (mineralDamCm != null ? mineralDamCm[i] : 0f) + waterDepthCm[i];
         }
 
-        // 14-pass relaxation so connected pool & creek surfaces flatten into mirror-smooth sheets (zero faceted steps!)
+        // 2-pass edge-preserving bilateral smoothing so flat pools are mirror-smooth while cascades keep crisp steps
         var surfNext = new float[nx * nz];
-        for (int pass = 0; pass < 14; pass++)
+        for (int pass = 0; pass < 2; pass++)
         {
             for (int z = 0; z < nz; z++)
             {
@@ -415,8 +386,9 @@ public static class TerrainMeshBuilder
                 {
                     int idx = z * nx + x;
                     if (!validWet[idx]) continue;
-                    float sum = surfCm[idx];
-                    int cnt = 1;
+                    float cH = surfCm[idx];
+                    float sum = cH;
+                    float wSum = 1.0f;
                     for (int dz = -1; dz <= 1; dz++)
                     {
                         int nzI = z + dz;
@@ -427,14 +399,14 @@ public static class TerrainMeshBuilder
                             int nxI = x + dx;
                             if (nxI < 0 || nxI >= nx) continue;
                             int nIdx = nzI * nx + nxI;
-                            if (validWet[nIdx])
-                            {
-                                sum += surfCm[nIdx];
-                                cnt++;
-                            }
+                            if (!validWet[nIdx]) continue;
+                            float diff = surfCm[nIdx] - cH;
+                            float w = Mathf.Exp(-(diff * diff) / 0.20f);
+                            sum += surfCm[nIdx] * w;
+                            wSum += w;
                         }
                     }
-                    surfNext[idx] = sum / cnt;
+                    surfNext[idx] = sum / wSum;
                 }
             }
             (surfCm, surfNext) = (surfNext, surfCm);
@@ -443,22 +415,45 @@ public static class TerrainMeshBuilder
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
+        float SampleCornerSurfCm(int ix, int iz)
+        {
+            int cx = Mathf.Clamp(ix, 0, nx - 1);
+            int cz = Mathf.Clamp(iz, 0, nz - 1);
+            int idx = cz * nx + cx;
+            if (validWet[idx]) return surfCm[idx];
+            return heightsCm[idx] + (mineralDamCm != null ? mineralDamCm[idx] : 0f);
+        }
+
+        Vector3 EvalWaterNormal(int ix, int iz)
+        {
+            float hl = SampleCornerSurfCm(ix - 1, iz) * S;
+            float hr = SampleCornerSurfCm(ix + 1, iz) * S;
+            float hd = SampleCornerSurfCm(ix, iz - 1) * S;
+            float hu = SampleCornerSurfCm(ix, iz + 1) * S;
+            float stepM = cellSim * S;
+            Vector3 n = new Vector3(hl - hr, 2f * stepM, hd - hu).Normalized();
+            if (n.Y < 0.65f)
+                n = new Vector3(n.X, 0.65f, n.Z).Normalized();
+            return n;
+        }
+
         Vector3 SampleWaterWorld(int ix, int iz)
         {
             int cx = Mathf.Clamp(ix, 0, nx - 1);
             int cz = Mathf.Clamp(iz, 0, nz - 1);
             int idx = cz * nx + cx;
 
-            // Strictly clamp every water quad corner inside the hex boundary (zero stair-stepped void overhangs!)
+            // Clamp to exact hex boundary (matches BuildFloatingHexIsland)
             float xSim = (ix + 0.5f) * cellSim;
             float zSim = (iz + 0.5f) * cellSim;
-            var clampedSim = hex.ClampInsideSim(xSim, zSim, 0.45f);
+            bool outsideHex = !hex.ContainsSim(xSim, zSim, 0.0f);
+            var clampedSim = hex.ClampInsideSim(xSim, zSim, 0.0f);
             var wXZ = HexDomain.SimToWorldXZ(clampedSim.X, clampedSim.Y);
 
             if (validWet[idx])
                 return new Vector3(wXZ.X, surfCm[idx] * S, wXZ.Y);
 
-            // For dry shoreline halo corners, match the horizontal water plane of adjacent wet cells
+            // For dry shoreline halo corners, match adjacent wet surface unless that would create a mid-air shelf over lower dry terrain
             float sumY = 0f;
             int wetN = 0;
             for (int dz = -1; dz <= 1; dz++)
@@ -476,22 +471,35 @@ public static class TerrainMeshBuilder
                     }
                 }
             }
-            float yM = wetN > 0 ? (sumY / wetN) : (heightsCm[idx] * S - 0.02f);
-            return new Vector3(wXZ.X, yM, wXZ.Y);
+
+            float dryBedM = heightsCm[idx] * S;
+            if (wetN > 0)
+            {
+                float avgWetY = sumY / wetN;
+                float yM = (!outsideHex && avgWetY > dryBedM + 0.04f) ? dryBedM - 0.004f : avgWetY;
+                return new Vector3(wXZ.X, yM, wXZ.Y);
+            }
+            return new Vector3(wXZ.X, dryBedM - 0.02f, wXZ.Y);
         }
 
-        for (int iz = 0; iz < nz - 1; iz++)
+        // 2. Top water surface quads (extending cleanly to hex rim)
+        for (int iz = -1; iz < nz; iz++)
         {
-            for (int ix = 0; ix < nx - 1; ix++)
+            for (int ix = -1; ix < nx; ix++)
             {
                 float cxM = ((ix + 1.0f) * cellSim - 30f) * S;
                 float czM = ((iz + 1.0f) * cellSim - 30f) * S;
-                if (!hex.ContainsM(cxM, czM, 0.06f)) continue;
+                if (!hex.ContainsM(cxM, czM, -0.18f)) continue;
 
-                int i00 = iz * nx + ix;
-                int i10 = iz * nx + (ix + 1);
-                int i01 = (iz + 1) * nx + ix;
-                int i11 = (iz + 1) * nx + (ix + 1);
+                int x0 = Mathf.Clamp(ix, 0, nx - 1);
+                int x1 = Mathf.Clamp(ix + 1, 0, nx - 1);
+                int z0 = Mathf.Clamp(iz, 0, nz - 1);
+                int z1 = Mathf.Clamp(iz + 1, 0, nz - 1);
+
+                int i00 = z0 * nx + x0;
+                int i10 = z0 * nx + x1;
+                int i01 = z1 * nx + x0;
+                int i11 = z1 * nx + x1;
 
                 bool hasWater = validWet[i00] || validWet[i10] || validWet[i01] || validWet[i11];
                 if (!hasWater) continue;
@@ -501,18 +509,93 @@ public static class TerrainMeshBuilder
                 Vector3 p01 = SampleWaterWorld(ix, iz + 1);
                 Vector3 p11 = SampleWaterWorld(ix + 1, iz + 1);
 
+                Vector3 n00 = EvalWaterNormal(ix, iz);
+                Vector3 n10 = EvalWaterNormal(ix + 1, iz);
+                Vector3 n01 = EvalWaterNormal(ix, iz + 1);
+                Vector3 n11 = EvalWaterNormal(ix + 1, iz + 1);
+
                 Vector2 u00 = new((ix + 0.5f) / nx, (iz + 0.5f) / nz);
                 Vector2 u10 = new((ix + 1.5f) / nx, (iz + 0.5f) / nz);
                 Vector2 u01 = new((ix + 0.5f) / nx, (iz + 1.5f) / nz);
                 Vector2 u11 = new((ix + 1.5f) / nx, (iz + 1.5f) / nz);
 
-                st.SetNormal(Vector3.Up); st.SetUV(u00); st.AddVertex(p00);
-                st.SetNormal(Vector3.Up); st.SetUV(u10); st.AddVertex(p10);
-                st.SetNormal(Vector3.Up); st.SetUV(u11); st.AddVertex(p11);
+                st.SetNormal(n00); st.SetUV(u00); st.AddVertex(p00);
+                st.SetNormal(n10); st.SetUV(u10); st.AddVertex(p10);
+                st.SetNormal(n11); st.SetUV(u11); st.AddVertex(p11);
 
-                st.SetNormal(Vector3.Up); st.SetUV(u00); st.AddVertex(p00);
-                st.SetNormal(Vector3.Up); st.SetUV(u11); st.AddVertex(p11);
-                st.SetNormal(Vector3.Up); st.SetUV(u01); st.AddVertex(p01);
+                st.SetNormal(n00); st.SetUV(u00); st.AddVertex(p00);
+                st.SetNormal(n11); st.SetUV(u11); st.AddVertex(p11);
+                st.SetNormal(n01); st.SetUV(u01); st.AddVertex(p01);
+            }
+        }
+
+        // 3. Clean transparent aquarium-wall cross-section along the 6 hex edges (no animated waterfall)
+        float SampleWaterEdgeM(float xM, float zM, float yBedM)
+        {
+            var sim = HexDomain.WorldXZToSim(xM, zM);
+            float fx = Mathf.Clamp(sim.X / cellSim - 0.5f, 0f, nx - 1.001f);
+            float fz = Mathf.Clamp(sim.Y / cellSim - 0.5f, 0f, nz - 1.001f);
+            int x0 = (int)fx;
+            int z0 = (int)fz;
+            int x1 = Mathf.Min(nx - 1, x0 + 1);
+            int z1 = Mathf.Min(nz - 1, z0 + 1);
+            float tx = fx - x0;
+            float tz = fz - z0;
+
+            int[] idxs = [z0 * nx + x0, z0 * nx + x1, z1 * nx + x0, z1 * nx + x1];
+            float[] ws = [(1f - tx) * (1f - tz), tx * (1f - tz), (1f - tx) * tz, tx * tz];
+            float sum = 0f;
+            float wSum = 0f;
+            for (int c = 0; c < 4; c++)
+            {
+                if (validWet[idxs[c]])
+                {
+                    sum += surfCm[idxs[c]] * S * ws[c];
+                    wSum += ws[c];
+                }
+            }
+            return wSum > 1e-4f ? sum / wSum : yBedM;
+        }
+
+        const int rimSegs = 40;
+        for (int k = 0; k < 6; k++)
+        {
+            var a = hex.VerticesM[k];
+            var b = hex.VerticesM[(k + 1) % 6];
+            var nrm = hex.EdgeNormals[k];
+            Vector3 edgeNormal = new(nrm.X, 0f, nrm.Y);
+
+            for (int e = 0; e < rimSegs; e++)
+            {
+                float t0 = (float)e / rimSegs;
+                float t1 = (float)(e + 1) / rimSegs;
+                float x0 = Mathf.Lerp(a.X, b.X, t0);
+                float z0 = Mathf.Lerp(a.Y, b.Y, t0);
+                float x1 = Mathf.Lerp(a.X, b.X, t1);
+                float z1 = Mathf.Lerp(a.Y, b.Y, t1);
+
+                float yBed0 = SampleBilinearM(heightsCm, x0, z0);
+                float yBed1 = SampleBilinearM(heightsCm, x1, z1);
+                float ySurf0 = SampleWaterEdgeM(x0 - nrm.X * 0.05f, z0 - nrm.Y * 0.05f, yBed0);
+                float ySurf1 = SampleWaterEdgeM(x1 - nrm.X * 0.05f, z1 - nrm.Y * 0.05f, yBed1);
+
+                if (Mathf.Max(ySurf0 - yBed0, ySurf1 - yBed1) <= 0.006f) continue;
+
+                float yTop0 = Mathf.Max(yBed0, ySurf0);
+                float yTop1 = Mathf.Max(yBed1, ySurf1);
+
+                Vector3 p00 = new(x0, yTop0, z0);
+                Vector3 p10 = new(x1, yTop1, z1);
+                Vector3 p01 = new(x0, yBed0, z0);
+                Vector3 p11 = new(x1, yBed1, z1);
+
+                st.SetNormal(edgeNormal); st.SetUV(new Vector2(t0, 1.0f)); st.AddVertex(p00);
+                st.SetNormal(edgeNormal); st.SetUV(new Vector2(t0, 0.0f)); st.AddVertex(p01);
+                st.SetNormal(edgeNormal); st.SetUV(new Vector2(t1, 0.0f)); st.AddVertex(p11);
+
+                st.SetNormal(edgeNormal); st.SetUV(new Vector2(t0, 1.0f)); st.AddVertex(p00);
+                st.SetNormal(edgeNormal); st.SetUV(new Vector2(t1, 0.0f)); st.AddVertex(p11);
+                st.SetNormal(edgeNormal); st.SetUV(new Vector2(t1, 1.0f)); st.AddVertex(p10);
             }
         }
 

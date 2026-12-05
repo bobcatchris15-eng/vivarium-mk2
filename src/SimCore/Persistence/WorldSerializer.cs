@@ -37,12 +37,22 @@ public sealed class SavedFauna
     public Genome Genome { get; set; }
 }
 
+public sealed class SavedSpring
+{
+    public int Id { get; set; }
+    public float XCm { get; set; }
+    public float ZCm { get; set; }
+    public float FlowRateCmPerSec { get; set; }
+    public float RadiusCm { get; set; }
+}
+
 public sealed class WorldSaveData
 {
-    public int FormatVersion { get; set; } = 2;
+    public int FormatVersion { get; set; } = 3;
     public string PresetId { get; set; } = "default";
     public long TickNumber { get; set; }
     public double SimulatedDays { get; set; }
+    public float? WaterTableCm { get; set; }
     public float[] TerrainHeightCm { get; set; } = [];
     public float[] WaterDepthCm { get; set; } = [];
     public float[] MineralDamCm { get; set; } = [];
@@ -53,6 +63,7 @@ public sealed class WorldSaveData
     public float[] CoarseLitter { get; set; } = [];
     public float[] Aeration { get; set; } = [];
     public float[] PhysarumTrail { get; set; } = [];
+    public List<SavedSpring> Springs { get; set; } = new();
     public List<SavedPlant> Plants { get; set; } = new();
     public List<SavedFauna> Fauna { get; set; } = new();
 }
@@ -69,6 +80,7 @@ public static class WorldSerializer
             PresetId = sim.ActivePreset.PresetId,
             TickNumber = sim.TickNumber,
             SimulatedDays = sim.SimulatedDays,
+            WaterTableCm = sim.Hydrology.WaterTableCm,
             TerrainHeightCm = (float[])sim.Microclimate.TerrainHeightCm.Clone(),
             WaterDepthCm = (float[])sim.Hydrology.WaterDepthCm.Clone(),
             MineralDamCm = (float[])sim.Hydrology.MineralDamCm.Clone(),
@@ -80,6 +92,18 @@ public static class WorldSerializer
             Aeration = (float[])sim.Substrate.Aeration.Clone(),
             PhysarumTrail = (float[])sim.Physarum.TrailMap.Clone()
         };
+
+        foreach (var sp in sim.Hydrology.Springs)
+        {
+            data.Springs.Add(new SavedSpring
+            {
+                Id = sp.Id,
+                XCm = sp.XCm,
+                ZCm = sp.ZCm,
+                FlowRateCmPerSec = sp.FlowRateCmPerSec,
+                RadiusCm = sp.RadiusCm
+            });
+        }
 
         foreach (var p in sim.VascularPlants)
         {
@@ -126,6 +150,16 @@ public static class WorldSerializer
 
         sim.LoadPreset(data.PresetId);
         sim.RestoreClock(data.TickNumber, data.SimulatedDays);
+
+        if (data.WaterTableCm.HasValue)
+            sim.Hydrology.WaterTableCm = data.WaterTableCm.Value;
+
+        if (data.FormatVersion >= 3)
+        {
+            sim.Hydrology.ClearSprings();
+            foreach (var sp in data.Springs)
+                sim.Hydrology.AddSpring(sp.XCm, sp.ZCm, sp.FlowRateCmPerSec, sp.RadiusCm);
+        }
 
         if (data.TerrainHeightCm.Length == sim.Microclimate.TerrainHeightCm.Length)
         {

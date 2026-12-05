@@ -1,537 +1,545 @@
 {
-  "preset_id": "creek",
-  "name": "Whispering Creek",
-  "seed": 58210,
-  "world_diameter_m": 8.0,
-  "enclosure_shape": "hex",
-  "base_height_cm": 7.27,
-  "relief_cm": 0.3,
-  "slope_x": -0.04,
-  "slope_z": -0.08,
-  "rock_exposure": 0.18,
-  "water_level_cm": 4.4,
-  "mist_frequency": 0.4,
-  "temperature_base_c": 20.0,
-  "features": [
-    {
-      "type": "hill",
-      "x_cm": 10.8,
-      "z_cm": 42.0,
-      "radius_cm": 12.6,
-      "amount_cm": 0.54,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "hill",
-      "x_cm": 45.9,
-      "z_cm": 15.3,
-      "radius_cm": 13.5,
-      "amount_cm": 0.7,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "basin",
-      "x_cm": 47.25,
-      "z_cm": 48.75,
-      "radius_cm": 14.62,
-      "amount_cm": 1.1,
-      "bed_height_cm": 3.69,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "basin",
-      "x_cm": 42.0,
-      "z_cm": 44.25,
-      "radius_cm": 9.0,
-      "amount_cm": 0.44,
-      "bed_height_cm": 4.39,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "basin",
-      "x_cm": 18.51,
-      "z_cm": 26.21,
-      "radius_cm": 4.12,
-      "amount_cm": 0.0,
-      "bed_height_cm": 5.39,
-      "outline": "bean",
-      "sharp": true
-    },
-    {
-      "type": "basin",
-      "x_cm": 34.49,
-      "z_cm": 29.18,
-      "radius_cm": 4.5,
-      "amount_cm": 0.0,
-      "bed_height_cm": 4.72,
-      "outline": "lobed",
-      "sharp": true
-    },
-    {
-      "type": "basin",
-      "x_cm": 42.64,
-      "z_cm": 41.73,
-      "radius_cm": 4.12,
-      "amount_cm": 0.0,
-      "bed_height_cm": 3.52,
-      "outline": "bean",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 11.4,
-      "z_cm": 14.4,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.45,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 12.26,
-      "z_cm": 14.96,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.4,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 13.22,
-      "z_cm": 15.4,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.37,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 14.25,
-      "z_cm": 15.79,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.31,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 15.3,
-      "z_cm": 16.18,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.21,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 16.29,
-      "z_cm": 16.63,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.13,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 17.16,
-      "z_cm": 17.22,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.12,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 17.86,
-      "z_cm": 18.03,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.11,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.35,
-      "z_cm": 19.13,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 6.04,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.65,
-      "z_cm": 20.57,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.83,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.76,
-      "z_cm": 22.29,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.42,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.7,
-      "z_cm": 24.21,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.4,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.51,
-      "z_cm": 26.21,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.39,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.28,
-      "z_cm": 28.2,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.37,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.13,
-      "z_cm": 30.08,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.36,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.2,
-      "z_cm": 31.71,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.34,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.6,
-      "z_cm": 32.97,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.33,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 19.41,
-      "z_cm": 33.8,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.31,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 20.65,
-      "z_cm": 34.16,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.3,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 22.31,
-      "z_cm": 34.05,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.29,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 24.37,
-      "z_cm": 33.51,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 5.25,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 26.73,
-      "z_cm": 32.62,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.76,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 29.29,
-      "z_cm": 31.48,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.75,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 31.92,
-      "z_cm": 30.28,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.74,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 34.49,
-      "z_cm": 29.18,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.72,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 36.85,
-      "z_cm": 28.33,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.71,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 38.91,
-      "z_cm": 27.82,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.7,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 40.57,
-      "z_cm": 27.73,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.68,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 41.81,
-      "z_cm": 28.11,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.67,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 42.6,
-      "z_cm": 28.96,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.65,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 43.0,
-      "z_cm": 30.24,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.64,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 43.08,
-      "z_cm": 31.88,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.63,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 42.97,
-      "z_cm": 33.77,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.57,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 42.79,
-      "z_cm": 35.82,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 4.44,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 42.65,
-      "z_cm": 37.91,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.55,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 42.59,
-      "z_cm": 39.91,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.53,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 42.64,
-      "z_cm": 41.73,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.52,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 42.82,
-      "z_cm": 43.29,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.5,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 43.19,
-      "z_cm": 44.59,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.49,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 43.76,
-      "z_cm": 45.67,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.47,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 44.53,
-      "z_cm": 46.62,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.46,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 45.3,
-      "z_cm": 47.3,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.45,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 46.13,
-      "z_cm": 47.95,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.43,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 46.96,
-      "z_cm": 48.64,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.42,
-      "outline": "round",
-      "sharp": true
-    },
-    {
-      "type": "channel",
-      "x_cm": 47.72,
-      "z_cm": 49.4,
-      "radius_cm": 6.0,
-      "amount_cm": 0.99,
-      "bed_height_cm": 3.41,
-      "outline": "round",
-      "sharp": true
-    }
-  ]
+    "preset_id":  "creek",
+    "name":  "Whispering Creek",
+    "seed":  58210,
+    "world_diameter_m":  8.0,
+    "enclosure_shape":  "hex",
+    "base_height_cm":  7.27,
+    "relief_cm":  0.3,
+    "slope_x":  -0.04,
+    "slope_z":  -0.08,
+    "rock_exposure":  0.18,
+    "water_level_cm":  4.4,
+    "mist_frequency":  0.4,
+    "temperature_base_c":  20.0,
+    "features":  [
+                     {
+                         "type":  "hill",
+                         "x_cm":  10.8,
+                         "z_cm":  42.0,
+                         "radius_cm":  12.6,
+                         "amount_cm":  0.54,
+                         "bed_height_cm":  null,
+                         "outline":  "round",
+                         "sharp":  false
+                     },
+                     {
+                         "type":  "hill",
+                         "x_cm":  45.9,
+                         "z_cm":  15.3,
+                         "radius_cm":  13.5,
+                         "amount_cm":  0.7,
+                         "bed_height_cm":  null,
+                         "outline":  "round",
+                         "sharp":  false
+                     },
+                     {
+                         "type":  "basin",
+                         "x_cm":  47.25,
+                         "z_cm":  48.75,
+                         "radius_cm":  14.62,
+                         "amount_cm":  1.1,
+                         "bed_height_cm":  3.69,
+                         "outline":  "round",
+                         "sharp":  false
+                     },
+                     {
+                         "type":  "basin",
+                         "x_cm":  42.0,
+                         "z_cm":  44.25,
+                         "radius_cm":  9.0,
+                         "amount_cm":  0.44,
+                         "bed_height_cm":  4.39,
+                         "outline":  "round",
+                         "sharp":  false
+                     },
+                     {
+                         "type":  "basin",
+                         "x_cm":  18.51,
+                         "z_cm":  26.21,
+                         "radius_cm":  4.12,
+                         "amount_cm":  0.0,
+                         "bed_height_cm":  5.39,
+                         "outline":  "bean",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "basin",
+                         "x_cm":  34.49,
+                         "z_cm":  29.18,
+                         "radius_cm":  4.5,
+                         "amount_cm":  0.0,
+                         "bed_height_cm":  4.72,
+                         "outline":  "lobed",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "basin",
+                         "x_cm":  42.64,
+                         "z_cm":  41.73,
+                         "radius_cm":  4.12,
+                         "amount_cm":  0.0,
+                         "bed_height_cm":  3.52,
+                         "outline":  "bean",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  11.4,
+                         "z_cm":  14.4,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.45,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  12.26,
+                         "z_cm":  14.96,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.4,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  13.22,
+                         "z_cm":  15.4,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.37,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  14.25,
+                         "z_cm":  15.79,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.31,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  15.3,
+                         "z_cm":  16.18,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.21,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  16.29,
+                         "z_cm":  16.63,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.13,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  17.16,
+                         "z_cm":  17.22,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.12,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  17.86,
+                         "z_cm":  18.03,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.11,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.35,
+                         "z_cm":  19.13,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  6.04,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.65,
+                         "z_cm":  20.57,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.83,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.76,
+                         "z_cm":  22.29,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.42,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.7,
+                         "z_cm":  24.21,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.4,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.51,
+                         "z_cm":  26.21,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.39,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.28,
+                         "z_cm":  28.2,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.37,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.13,
+                         "z_cm":  30.08,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.36,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.2,
+                         "z_cm":  31.71,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.34,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  18.6,
+                         "z_cm":  32.97,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.33,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  19.41,
+                         "z_cm":  33.8,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.31,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  20.65,
+                         "z_cm":  34.16,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.3,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  22.31,
+                         "z_cm":  34.05,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.29,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  24.37,
+                         "z_cm":  33.51,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  5.25,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  26.73,
+                         "z_cm":  32.62,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.76,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  29.29,
+                         "z_cm":  31.48,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.75,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  31.92,
+                         "z_cm":  30.28,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.74,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  34.49,
+                         "z_cm":  29.18,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.72,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  36.85,
+                         "z_cm":  28.33,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.71,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  38.91,
+                         "z_cm":  27.82,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.7,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  40.57,
+                         "z_cm":  27.73,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.68,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  41.81,
+                         "z_cm":  28.11,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.67,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  42.6,
+                         "z_cm":  28.96,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.65,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  43.0,
+                         "z_cm":  30.24,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.64,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  43.08,
+                         "z_cm":  31.88,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.63,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  42.97,
+                         "z_cm":  33.77,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.57,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  42.79,
+                         "z_cm":  35.82,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  4.44,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  42.65,
+                         "z_cm":  37.91,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.55,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  42.59,
+                         "z_cm":  39.91,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.53,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  42.64,
+                         "z_cm":  41.73,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.52,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  42.82,
+                         "z_cm":  43.29,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.5,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  43.19,
+                         "z_cm":  44.59,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.49,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  43.76,
+                         "z_cm":  45.67,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.47,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  44.53,
+                         "z_cm":  46.62,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.46,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  45.3,
+                         "z_cm":  47.3,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.45,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  46.13,
+                         "z_cm":  47.95,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.43,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  46.96,
+                         "z_cm":  48.64,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.42,
+                         "outline":  "round",
+                         "sharp":  true
+                     },
+                     {
+                         "type":  "channel",
+                         "x_cm":  47.72,
+                         "z_cm":  49.4,
+                         "radius_cm":  6.0,
+                         "amount_cm":  0.99,
+                         "bed_height_cm":  3.41,
+                         "outline":  "round",
+                         "sharp":  true
+                     }
+                 ],
+    "springs":  [
+                    {
+                        "radius_cm":  1.6,
+                        "x_cm":  13,
+                        "z_cm":  15.5,
+                        "flow_rate":  4.5
+                    }
+                ]
 }

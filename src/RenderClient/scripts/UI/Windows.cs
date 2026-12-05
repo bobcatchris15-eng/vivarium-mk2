@@ -149,7 +149,9 @@ public partial class Windows : Control
 
     private void BuildCatalog()
     {
-        var (_, body) = Add("Catalog", "Species catalog (38 flora · 7 fauna)", new Vector2(680, 580));
+        int floraCount = Controller?.Sim?.Species?.FloraList?.Count ?? 66;
+        int faunaCount = Controller?.Sim?.Species?.FaunaList?.Count ?? 7;
+        var (_, body) = Add("Catalog", $"Species catalog ({floraCount} flora · {faunaCount} fauna)", new Vector2(680, 580));
         body.AddChild(UiKit.Label("Choose any species to introduce onto the island. Hover terrain after selecting to check habitat suitability.", 13, UiKit.Muted, wrap: true));
 
         _catalogSearch = new LineEdit
@@ -233,8 +235,9 @@ public partial class Windows : Control
                 foreach (var sp in items)
                 {
                     string subs = sp.NicheEnvelope.SubstrateAffinity.Length > 0 ? string.Join(", ", sp.NicheEnvelope.SubstrateAffinity) : "soil";
+                    string guildLabel = string.IsNullOrEmpty(sp.Guild) ? sp.Archetype : $"{sp.Archetype} · {sp.Guild.Replace('_', ' ')}";
                     string niche = $"Substrates: {subs} · PAR {sp.NicheEnvelope.ParLightRange[0]:0.0}–{sp.NicheEnvelope.ParLightRange[1]:0.0} · Moist {sp.NicheEnvelope.MoistureRange[0]:0.0}–{sp.NicheEnvelope.MoistureRange[1]:0.0}";
-                    AddEntry(sp.SpeciesId, sp.DisplayName, sp.Archetype, sp.Role, niche, fauna: false);
+                    AddEntry(sp.SpeciesId, sp.DisplayName, guildLabel, sp.Role, niche, fauna: false);
                 }
             }
         }

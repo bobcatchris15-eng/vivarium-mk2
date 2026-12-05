@@ -1,0 +1,84 @@
+{
+  "species_id": "black_wire_maidenhair_patch",
+  "display_name": "Black-Wire Maidenhair",
+  "archetype": "plant",
+  "placement_group": "terrestrial",
+  "guild": "groundcover_fern_mat",
+  "role": "Multi-crown patch of delicate fan-shaped chartreuse pinnae floating on glossy black wire stipes.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.05,
+      0.55
+    ],
+    "moisture_range": [
+      0.45,
+      0.96
+    ],
+    "hard_min_moisture": 0.26,
+    "max_water_depth_cm": 0.4,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "humus",
+      "rock"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.04000000000000001,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 9.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "frond_bipinnate_fern",
+    "archetype_mesh": "organs/frond_bipinnate_fern.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 2.1,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.28,
+      0.5,
+      0.22
+    ],
+    "color2": [
+      0.12,
+      0.1,
+      0.1
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.44,
+    "roughness_wax": 0.26,
+    "clearcoat": 0.4,
+    "trichome": 0.18
+  }
+}

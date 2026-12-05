@@ -70,7 +70,7 @@ public partial class Inspector : GlassPanel
 
         var sim = Controller.Sim;
         _tabs.Visible = _sel.Kind is HitKind.Flora or HitKind.Fauna;
-        _remove.Visible = _sel.Kind is HitKind.Flora or HitKind.Rock;
+        _remove.Visible = _sel.Kind is HitKind.Flora or HitKind.Rock or HitKind.Spring;
         _focus.Visible = true;
 
         string? text = _sel.Kind switch
@@ -78,6 +78,7 @@ public partial class Inspector : GlassPanel
             HitKind.Flora => FloraText(sim),
             HitKind.Fauna => FaunaText(sim),
             HitKind.Rock => RockText(),
+            HitKind.Spring => SpringText(sim),
             HitKind.Terrain or HitKind.Water => TerrainText(sim),
             _ => null
         };
@@ -159,6 +160,15 @@ public partial class Inspector : GlassPanel
         return $"Position ({rec.WorldPosM.X:0.00} m, {rec.WorldPosM.Z:0.00} m)\nScale {rec.Scale:0.00} · Radius {rec.RadiusM:0.00} m\nProvides sheltered hardscape & shade.";
     }
 
+    private string? SpringText(VivariumSimulation sim)
+    {
+        var sp = sim.Hydrology.Springs.FirstOrDefault(s => s.Id == _sel.EntityId);
+        if (sp == null) return null;
+        _title.Text = $"Water Spring #{sp.Id}";
+        var wXZ = SimCore.World.HexDomain.SimToWorldXZ(sp.XCm, sp.ZCm);
+        return $"World ({wXZ.X:0.00} m, {wXZ.Y:0.00} m)\nFlow rate [b]{sp.FlowRateCmPerSec:0.0}[/b] cm/s · Radius {sp.RadiusCm:0.0} cm\nContinuous uphill water source. Press Del or Remove to delete.";
+    }
+
     private string TerrainText(VivariumSimulation sim)
     {
         var p = _sel.SimPosCm;
@@ -177,7 +187,7 @@ public partial class Inspector : GlassPanel
 
         var sb = new StringBuilder();
         sb.AppendLine($"World ({_sel.WorldPosM.X:0.00} m, {_sel.WorldPosM.Z:0.00} m) · Elev {p.Y:0.0} cm");
-        sb.AppendLine($"Substrate [b]{sub}[/b] · Water {depthCm:0.0} cm");
+        sb.AppendLine($"Substrate [b]{sub}[/b] · Water {depthCm:0.0} cm (table {sim.Hydrology.WaterTableCm:0.0} cm)");
         sb.AppendLine($"Light PAR  {par:0.00}  {UiKit.Bar(par)}");
         sb.AppendLine($"Moisture   {moist:0.00}  {UiKit.Bar(moist)}");
         sb.AppendLine($"Nitrogen   {nitro:0.00}  {UiKit.Bar(nitro / 1.5)}");

@@ -15,12 +15,12 @@ public sealed class GrowthBridge
     public SimSnapshot Prev { get; } = new();
     public SimSnapshot Curr { get; } = new();
 
-    private readonly Dictionary<int, int> _prevInternodeLookup = new(2048);
-    private readonly Dictionary<int, int> _prevOrganLookup = new(4096);
+    private readonly Dictionary<int, int> _prevInternodeLookup = new(4096);
+    private readonly Dictionary<int, int> _prevOrganLookup = new(8192);
     private readonly Dictionary<int, int> _prevFaunaLookup = new(64);
-    private readonly Dictionary<int, int> _prevPlantLookup = new(256);
+    private readonly Dictionary<int, int> _prevPlantLookup = new(1024);
 
-    public InternodeSnap[] InterpInternodes { get; } = new InternodeSnap[2048];
+    public InternodeSnap[] InterpInternodes { get; } = new InternodeSnap[4096];
     public int InterpInternodeCount { get; private set; }
 
     public bool HasBothSnapshots { get; private set; }
@@ -303,7 +303,11 @@ public sealed class GrowthBridge
                 "turgor_bladder_lichen" or "bristle_mat_turf" or "dew_lens_puddle_violet" or
                 "pebble_toe_succulent" or "glass_bead_mist_lichen" or "cleft_ear_herb" or
                 "litter_tongue_sedge" or "spore_quill_lawn_rush" or "pebble_clasp_river_pod" or
-                "bubble_comb_creek_moss" or "rust_comb_bark_moss" or "siphon_bulb_air_vine")
+                "bubble_comb_creek_moss" or "rust_comb_bark_moss" or "siphon_bulb_air_vine" or
+                "jade_shamrock_sorrel_mat" or "creeping_garnet_cotoneaster" or "peacock_scale_spikemoss" or
+                "copper_rim_pennywort_mat" or "frost_vein_deadnettle_patch" or "black_wire_maidenhair_patch" or
+                "sunstone_thyme_cushion" or "velvet_lobelia_trail_mat" or "silver_awn_meadow_sward" or
+                "ruby_bead_stonecrop_mat" or "fen_pearl_cranberry_weave" or "emerald_velvet_bolster_moss")
                 ? 0.0f : 0.004f;
             // Rebuilt coin_pelt_floating_mat pads sit directly at local z = 0.0 -> zero magic -0.172f offset!
             float yM = isFloating

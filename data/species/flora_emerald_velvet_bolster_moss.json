@@ -1,0 +1,85 @@
+{
+  "species_id": "emerald_velvet_bolster_moss",
+  "display_name": "Emerald-Velvet Bolster-Moss",
+  "archetype": "moss",
+  "placement_group": "moss_lichen",
+  "guild": "groundcover_moss_mat",
+  "role": "Broad multi-pillow deep woodland bolster-moss colony bridging shaded forest soil and roots.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.04,
+      0.62
+    ],
+    "moisture_range": [
+      0.42,
+      0.98
+    ],
+    "hard_min_moisture": 0.24,
+    "max_water_depth_cm": 0.6,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "humus",
+      "wood",
+      "rock"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.032,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 9.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "moss_cushion_feathery",
+    "archetype_mesh": "organs/moss_cushion_feathery.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 2.1,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.12,
+      0.42,
+      0.14
+    ],
+    "color2": [
+      0.46,
+      0.58,
+      0.24
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.68,
+    "roughness_wax": 0.5,
+    "clearcoat": 0.18,
+    "trichome": 0.18
+  }
+}

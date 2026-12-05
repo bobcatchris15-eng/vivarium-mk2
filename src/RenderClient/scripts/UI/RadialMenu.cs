@@ -43,8 +43,8 @@ public partial class RadialMenu : Control
 
     private static readonly (string Id, string Glyph, string Name, CaretakerToolKind[] Members)[] Groups =
     {
-        ("Terrain", "▲", "Terrain", new[] { CaretakerToolKind.TerrainRaise, CaretakerToolKind.TerrainLower, CaretakerToolKind.TerrainSmooth }),
-        ("Water", "≋", "Water", new[] { CaretakerToolKind.PourWater, CaretakerToolKind.DrainWater }),
+        ("Terrain", "▲", "Terrain", new[] { CaretakerToolKind.TerrainRaise, CaretakerToolKind.TerrainLower, CaretakerToolKind.TerrainSmooth, CaretakerToolKind.DigCreek }),
+        ("Water", "≋", "Water", new[] { CaretakerToolKind.PourWater, CaretakerToolKind.DrainWater, CaretakerToolKind.PlaceSpring }),
         ("Views", "◉", "Views", Array.Empty<CaretakerToolKind>())
     };
 
@@ -53,8 +53,10 @@ public partial class RadialMenu : Control
         (CaretakerToolKind.TerrainRaise, "▲", "Raise"),
         (CaretakerToolKind.TerrainLower, "▼", "Lower"),
         (CaretakerToolKind.TerrainSmooth, "∿", "Smooth"),
+        (CaretakerToolKind.DigCreek, "▽", "Dig creek"),
         (CaretakerToolKind.PourWater, "⇣", "Pour"),
-        (CaretakerToolKind.DrainWater, "⇡", "Soak up")
+        (CaretakerToolKind.DrainWater, "⇡", "Soak up"),
+        (CaretakerToolKind.PlaceSpring, "⊙", "Spring")
     };
 
     private static readonly (string Id, string Glyph, string ButtonName, string FullName)[] FloraGroups =

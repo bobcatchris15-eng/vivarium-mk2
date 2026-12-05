@@ -211,6 +211,22 @@ def tileable_fbm(seed: int, octaves: int = 5, base_freq: int = 6) -> np.ndarray:
 
 
 def main() -> None:
+    import sys
+
+    only_ids: set[str] | None = None
+    for i, arg in enumerate(sys.argv[1:], start=1):
+        if arg == "--only" and i < len(sys.argv) - 1:
+            only_ids = {s.strip() for s in sys.argv[i + 1].split(",") if s.strip()}
+        elif arg.startswith("--only="):
+            only_ids = {s.strip() for s in arg.split("=", 1)[1].split(",") if s.strip()}
+
+    def should_gen(sid: str) -> bool:
+        if sid in WAVE1_PRESERVE:
+            return False
+        if only_ids is not None:
+            return sid in only_ids
+        return True
+
     bark_alb, bark_nrm, bark_rgh = load_cc0_map("bark")
     moss_alb, moss_nrm, moss_rgh = load_cc0_map("moss")
     rock_alb, rock_nrm, rock_rgh = load_cc0_map("rock")
@@ -233,7 +249,7 @@ def main() -> None:
         ("gutter_frond_crown_palm", bark_alb, bark_nrm, bark_rgh, (0.44, 0.37, 0.26), (0.28, 0.40, 0.22), 18.0, 0.75, 0.0, False),
     ]
     for idx, (sid, ba, bn, br, tint, acc, sfreq, rbias, met, peel) in enumerate(pilot_specs):
-        if sid in WAVE1_PRESERVE:
+        if not should_gen(sid):
             continue
         noise = fbm_noise(1000 + idx, 5)
         fine_n = fbm_noise(1100 + idx, 5)
@@ -289,9 +305,35 @@ def main() -> None:
         ("lantern_bladder_wort", (0.27, 0.41, 0.22), (0.50, 0.56, 0.32), 0.46, 1.2, 0.5, 24.0, 0.08, 15.0, 0.0, 0.0, 0.25, 0.72),
         ("chimney_spore_bog_lotus", (0.22, 0.35, 0.23), (0.46, 0.50, 0.33), 0.86, 0.9, 0.85, 0.0, 0.0, 12.0, 0.0, 0.0, 0.36, 0.55),
         ("silt_curtain_horn_alga", (0.21, 0.33, 0.21), (0.38, 0.46, 0.30), 0.34, 1.3, 0.45, 22.0, 0.09, 20.0, 8.0, 0.09, 0.24, 0.70),
+
+        # Expanded 24 cutout species (shrubs, mid-canopy, dense groundcovers)
+        ("tiered_pagoda_dogwood", (0.16, 0.34, 0.20), (0.76, 0.80, 0.64), 0.66, 1.25, 0.65, 0.0, 0.0, 11.0, 0.0, 0.0, 0.44, 0.44),
+        ("wax_lantern_kalmia", (0.19, 0.36, 0.18), (0.44, 0.52, 0.26), 0.48, 1.35, 0.55, 0.0, 0.0, 12.0, 0.0, 0.0, 0.36, 0.48),
+        ("copper_scale_tea_bush", (0.42, 0.21, 0.13), (0.32, 0.36, 0.18), 0.52, 1.30, 0.60, 20.0, 0.03, 14.0, 0.0, 0.0, 0.34, 0.46),
+        ("brook_tassel_willowwort", (0.25, 0.42, 0.26), (0.58, 0.66, 0.38), 0.26, 1.55, 0.45, 18.0, 0.015, 18.0, 0.0, 0.0, 0.42, 0.50),
+        ("fenestrate_rib_aralia", (0.14, 0.34, 0.17), (0.34, 0.50, 0.24), 0.84, 1.10, 0.75, 12.0, 0.03, 12.0, 7.0, 0.14, 0.44, 0.46),
+        ("resin_needle_krummholz", (0.17, 0.31, 0.21), (0.36, 0.44, 0.28), 0.24, 1.65, 0.35, 26.0, 0.06, 22.0, 0.0, 0.0, 0.40, 0.38),
+        ("cinder_plume_bottlebrush", (0.28, 0.37, 0.27), (0.52, 0.56, 0.40), 0.26, 1.60, 0.40, 22.0, 0.04, 20.0, 0.0, 0.0, 0.52, 0.36),
+        ("peat_wing_myrtle", (0.22, 0.37, 0.30), (0.46, 0.54, 0.42), 0.46, 1.35, 0.55, 14.0, 0.025, 13.0, 0.0, 0.0, 0.42, 0.44),
+        ("shuttlecock_plume_fern", (0.18, 0.41, 0.16), (0.36, 0.48, 0.22), 0.50, 1.40, 0.50, 22.0, 0.09, 18.0, 14.0, 0.15, 0.44, 0.48),
+        ("ribbed_drum_hosta", (0.16, 0.35, 0.29), (0.54, 0.66, 0.28), 0.82, 1.10, 0.75, 0.0, 0.0, 14.0, 0.0, 0.0, 0.38, 0.50),
+        ("mottled_parasol_mandrake", (0.22, 0.36, 0.17), (0.48, 0.42, 0.24), 0.84, 1.00, 0.80, 0.0, 0.0, 11.0, 8.0, 0.11, 0.42, 0.48),
+        ("mist_feather_spire_forb", (0.22, 0.31, 0.16), (0.46, 0.48, 0.26), 0.62, 1.25, 0.65, 20.0, 0.05, 15.0, 6.0, 0.08, 0.48, 0.44),
+        ("slate_sabre_flag", (0.24, 0.38, 0.37), (0.46, 0.56, 0.52), 0.22, 1.70, 0.40, 0.0, 0.0, 20.0, 0.0, 0.0, 0.40, 0.46),
+        ("whorl_plume_mare_tail", (0.27, 0.48, 0.20), (0.48, 0.62, 0.30), 0.28, 1.50, 0.45, 26.0, 0.07, 22.0, 0.0, 0.0, 0.48, 0.44),
+        ("flint_dagger_rosette", (0.32, 0.42, 0.42), (0.54, 0.56, 0.48), 0.28, 1.75, 0.40, 16.0, 0.015, 16.0, 0.0, 0.0, 0.36, 0.34),
+        ("jade_shamrock_sorrel_mat", (0.18, 0.43, 0.20), (0.44, 0.18, 0.26), 0.82, 0.90, 0.85, 0.0, 0.0, 10.0, 6.0, 0.18, 0.42, 0.52),
+        ("creeping_garnet_cotoneaster", (0.16, 0.28, 0.16), (0.36, 0.42, 0.22), 0.72, 1.15, 0.70, 0.0, 0.0, 10.0, 0.0, 0.0, 0.34, 0.44),
+        ("peacock_scale_spikemoss", (0.12, 0.38, 0.32), (0.24, 0.52, 0.36), 0.48, 1.35, 0.50, 24.0, 0.08, 18.0, 10.0, 0.10, 0.36, 0.54),
+        ("copper_rim_pennywort_mat", (0.25, 0.44, 0.20), (0.56, 0.30, 0.16), 0.88, 0.85, 0.90, 12.0, 0.02, 10.0, 0.0, 0.0, 0.30, 0.60),
+        ("frost_vein_deadnettle_patch", (0.24, 0.36, 0.22), (0.72, 0.78, 0.70), 0.74, 1.15, 0.75, 16.0, 0.035, 13.0, 0.0, 0.0, 0.52, 0.42),
+        ("black_wire_maidenhair_patch", (0.26, 0.48, 0.21), (0.46, 0.62, 0.30), 0.78, 0.95, 0.80, 14.0, 0.04, 14.0, 6.0, 0.10, 0.40, 0.56),
+        ("velvet_lobelia_trail_mat", (0.16, 0.34, 0.18), (0.34, 0.46, 0.26), 0.68, 1.10, 0.72, 14.0, 0.03, 12.0, 5.0, 0.06, 0.40, 0.50),
+        ("silver_awn_meadow_sward", (0.30, 0.42, 0.31), (0.64, 0.64, 0.48), 0.18, 1.75, 0.35, 0.0, 0.0, 20.0, 0.0, 0.0, 0.52, 0.40),
+        ("fen_pearl_cranberry_weave", (0.22, 0.35, 0.20), (0.46, 0.32, 0.24), 0.68, 1.15, 0.70, 0.0, 0.0, 11.0, 0.0, 0.0, 0.36, 0.48),
     ]
     for idx, (sid, bcol, vcol, asp, tt, bt, sf, sa, vf, lf, la, rgh_val, sss_val) in enumerate(cutout_specs):
-        if sid in WAVE1_PRESERVE:
+        if not should_gen(sid):
             continue
         noise = fbm_noise(2000 + idx, 4)
         alpha, vein_h, midrib = leaf_card_alpha_and_veins(u, v, asp, tt, bt, sf, sa, vf, lf, la, noise)
@@ -319,7 +361,7 @@ def main() -> None:
         ("lattice_veil_stinkhorn", "stinkhorn"),
     ]
     for idx, (sid, fmode) in enumerate(fungal_specs):
-        if sid in WAVE1_PRESERVE:
+        if not should_gen(sid):
             continue
         n_broad = tileable_fbm(3100 + idx * 17, octaves=5, base_freq=5)
         n_fine = tileable_fbm(3200 + idx * 17, octaves=5, base_freq=18)
@@ -385,9 +427,13 @@ def main() -> None:
         ("turgor_bladder_lichen", moss_alb, (0.50, 0.60, 0.45), (0.74, 0.78, 0.64), "cells", 0.46, 0.58),
         ("glass_bead_mist_lichen", moss_alb, (0.56, 0.65, 0.58), (0.82, 0.90, 0.88), "cells", 0.28, 0.72),
         ("rust_comb_bark_moss", moss_alb, (0.58, 0.34, 0.18), (0.34, 0.46, 0.23), "moss_tufts", 0.74, 0.34),
+        ("amber_antler_clavaria", rock_alb, (0.84, 0.56, 0.18), (0.88, 0.80, 0.62), "cells", 0.40, 0.50),
+        ("sunstone_thyme_cushion", moss_alb, (0.38, 0.46, 0.28), (0.76, 0.52, 0.46), "moss_tufts", 0.62, 0.30),
+        ("ruby_bead_stonecrop_mat", rock_alb, (0.40, 0.52, 0.24), (0.68, 0.20, 0.22), "cells", 0.32, 0.58),
+        ("emerald_velvet_bolster_moss", moss_alb, (0.20, 0.52, 0.20), (0.46, 0.62, 0.26), "moss_tufts", 0.68, 0.32),
     ]
     for idx, (sid, cc_alb, tint, acc, mode, rbias, sss_val) in enumerate(tileable_flora):
-        if sid in WAVE1_PRESERVE:
+        if not should_gen(sid):
             continue
         noise = tileable_fbm(3500 + idx * 13, octaves=5, base_freq=6)
         fine_n = tileable_fbm(3600 + idx * 13, octaves=4, base_freq=18)
@@ -426,6 +472,8 @@ def main() -> None:
         ("snorkel_silt_grazer", (0.33, 0.29, 0.23), (0.52, 0.47, 0.37), (0.18, 0.16, 0.13), "mottled_shell", 0.38, 0.0),
     ]
     for idx, (sid, btint, atint, stint, mode, rbias, met) in enumerate(fauna_specs):
+        if only_ids is not None and sid not in only_ids:
+            continue
         n_broad = tileable_fbm(4100 + idx * 19, octaves=5, base_freq=5)
         n_fine = tileable_fbm(4200 + idx * 19, octaves=5, base_freq=18)
         wf1, wedge, wcid = tileable_worley(4300 + idx * 19, cells=14 if mode == "mineral_mosaic" else 18, jitter=0.92)

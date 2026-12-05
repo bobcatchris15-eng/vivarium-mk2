@@ -153,7 +153,9 @@ public partial class UiRoot : Control
             CaretakerToolKind.Nutrients => $"hold & drag · radius {Controller.NutrientRadiusM:0.00} m · [ ] resize",
             CaretakerToolKind.PlaceRock => $"scale {Controller.RockScale:0.00} · [ ] resize, R rotate",
             CaretakerToolKind.TerrainRaise or CaretakerToolKind.TerrainLower or CaretakerToolKind.TerrainSmooth => $"hold & drag · radius {Controller.SculptRadiusM:0.00} m · [ ] resize, G next",
+            CaretakerToolKind.DigCreek => $"click & drag shallow creekbed · radius {Controller.SculptRadiusM:0.00} m · [ ] resize, G next",
             CaretakerToolKind.PourWater or CaretakerToolKind.DrainWater => $"hold & drag · radius {Controller.WaterRadiusM:0.00} m · [ ] resize, H next",
+            CaretakerToolKind.PlaceSpring => $"click to place or remove · flow {Controller.SpringFlowRate:0.0} · [ ] adjust, H next",
             CaretakerToolKind.IntroduceFlora => Controller.HoverHit.IsHit
                 ? (Controller.HoverPreviewError == null
                     ? $"suitability {Controller.HoverSuitability * 100f:0}% · click to plant"
@@ -272,7 +274,7 @@ public partial class UiRoot : Control
             : "";
 
         _probe.Text =
-            $"Substrate [b]{sub}[/b] · Water {depth:0.0} cm\n" +
+            $"Substrate [b]{sub}[/b] · Water {depth:0.0} cm (table {sim.Hydrology.WaterTableCm:0.0} cm)\n" +
             $"Light PAR  {par:0.00}  {UiKit.Bar(par)}\n" +
             $"Moisture   {moist:0.00}  {UiKit.Bar(moist)}\n" +
             $"Nitrogen   {nitro:0.00}  {UiKit.Bar(nitro / 1.5)}\n" +

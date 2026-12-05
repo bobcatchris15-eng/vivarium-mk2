@@ -368,7 +368,8 @@ void fragment() {
                 AO = clamp(0.86 + 0.14 * joint_ao, 0.60, 1.0);
             }
         } else {
-            // Corky galls, drupelets, seed capsules, scaly cones, lacy veils, waxy tallow beads
+            // Corky galls, drupelets, seed capsules, scaly cones, lacy veils, waxy tallow beads & silky petals
+            float petal_soft = 1.0 - smoothstep(0.06, 0.28, wart_mask);
             float pulse = is_slime ? (0.80 + 0.20 * sin(TIME * 2.4 + v_world_pos.x * 28.0 + v_world_pos.z * 24.0)) : 1.0;
             float wart_dome = 0.0;
             float wart_collar = 0.0;
@@ -381,9 +382,9 @@ void fragment() {
                 wart_collar = (1.0 - smoothstep(cell_rad, cell_rad + 0.12, w_wart.x)) * smoothstep(cell_rad * 0.45, cell_rad, w_wart.x) * step(0.52, w_wart.y) * clamp(wart_intensity, 0.0, 0.85);
             }
 
-            // Multi-scale organic speckling, rust/ochre freckles & chalky bloom
-            float speckle_raw = smoothstep(0.61 - 0.14 * u_speckle, 0.80, n_fine) * smoothstep(0.24, 0.71, n_macro) * detail_fade;
-            float dry_skin = smoothstep(0.57, 0.77, pigment_patch) * pigment_fade;
+            // Multi-scale organic speckling, rust/ochre freckles & chalky bloom (softened on smooth petals)
+            float speckle_raw = smoothstep(0.61 - 0.14 * u_speckle, 0.80, n_fine) * smoothstep(0.24, 0.71, n_macro) * detail_fade * (1.0 - 0.78 * petal_soft);
+            float dry_skin = smoothstep(0.57, 0.77, pigment_patch) * pigment_fade * (1.0 - 0.78 * petal_soft);
             vec3 freckle_col = base_col * mix(vec3(0.54, 0.37, 0.25), vec3(0.77, 0.59, 0.38), u_warp);
             vec3 cork_crest = mix(base_col * 1.24 + vec3(0.06, 0.05, 0.03), vec3(0.76, 0.72, 0.60), 0.28);
 
@@ -394,21 +395,21 @@ void fragment() {
             col = mix(col, cork_crest, wart_dome * 0.45);
 
             // Subtle waxy/chalky bloom variation per individual organ via sub_id
-            float bloom = smoothstep(0.55, 0.95, sub_id) * smoothstep(0.35, 0.75, n_macro) * 0.16;
+            float bloom = smoothstep(0.55, 0.95, sub_id) * smoothstep(0.35, 0.75, n_macro) * 0.16 * (1.0 - 0.60 * petal_soft);
             col = mix(col, vec3(0.78, 0.79, 0.72), bloom);
 
             float org_rgh = secondary_roughness;
             if (has_organ_pbr && !is_slime) {
                 NORMAL_MAP = texture(organ_normal_tex, org_uv).rgb;
-                NORMAL_MAP_DEPTH = 0.80 * mix(0.45, 1.0, detail_fade);
+                NORMAL_MAP_DEPTH = mix(0.78, 0.14, petal_soft) * mix(0.45, 1.0, detail_fade);
                 float r_tex = texture(organ_roughness_tex, org_uv).r;
-                org_rgh = clamp(mix(secondary_roughness, r_tex, 0.34), 0.14, 0.96);
-                col *= mix(0.90, 1.10, r_tex);
+                org_rgh = clamp(mix(secondary_roughness, r_tex, mix(0.34, 0.10, petal_soft)), 0.14, 0.96);
+                col *= mix(0.90, 1.10, mix(r_tex, 1.0, petal_soft * 0.65));
             }
             org_rgh = clamp(org_rgh + wart_dome * 0.22 + speckle_raw * 0.13 + bloom * 0.30 + dry_skin * 0.18, 0.14, 0.96);
 
             if (detail_fade > 0.01) {
-                float micro_h = (wart_dome * 0.0040 - wart_collar * 0.0014 + (n_fine - 0.5) * 0.0010) * detail_fade;
+                float micro_h = (wart_dome * 0.0040 - wart_collar * 0.0014 + (n_fine - 0.5) * 0.0010) * detail_fade * (1.0 - 0.75 * petal_soft);
                 NORMAL = bump_from_height(normalize(NORMAL), VERTEX, micro_h);
             }
 
@@ -418,7 +419,7 @@ void fragment() {
             CLEARCOAT = is_slime ? 0.85 : (org_rgh < 0.26 ? 0.38 : 0.0);
             CLEARCOAT_ROUGHNESS = 0.16;
             EMISSION = is_slime ? col * 0.12 : vec3(0.0);
-            BACKLIGHT = is_slime ? vec3(0.0) : col * (org_rgh < 0.26 ? 0.34 : 0.22);
+            BACKLIGHT = is_slime ? vec3(0.0) : col * mix(org_rgh < 0.26 ? 0.34 : 0.22, 0.42, petal_soft);
             AO = clamp(joint_ao * (0.84 + 0.16 * n_macro - wart_collar * 0.12), 0.28, 1.0);
             AO_LIGHT_AFFECT = 0.72;
         }

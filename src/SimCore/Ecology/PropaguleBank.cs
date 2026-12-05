@@ -64,7 +64,9 @@ public sealed class PropaguleBank
         bool isRigidUpright = def.SpeciesId is
             "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "soot_velvet_giant_forb" or
             "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pelt_shield_forb" or
-            "bellows_frond_cycad" or "knuckle_cane_reed" or "bell_rung_cane_horsetail";
+            "bellows_frond_cycad" or "knuckle_cane_reed" or "bell_rung_cane_horsetail" or
+            "tiered_pagoda_dogwood" or "wax_lantern_kalmia" or "fenestrate_rib_aralia" or
+            "cinder_plume_bottlebrush" or "peat_wing_myrtle";
         if (isRigidUpright && slopeNy < 0.74f)
             return 0f;
         if (!isRigidUpright && slopeNy < 0.62f)

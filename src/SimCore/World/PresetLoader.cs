@@ -15,6 +15,14 @@ public sealed class TerrainFeatureDef
     [JsonPropertyName("sharp")] public bool Sharp { get; set; }
 }
 
+public sealed class SpringDef
+{
+    [JsonPropertyName("x_cm")] public float XCm { get; set; }
+    [JsonPropertyName("z_cm")] public float ZCm { get; set; }
+    [JsonPropertyName("flow_rate")] public float FlowRate { get; set; } = 4.5f;
+    [JsonPropertyName("radius_cm")] public float RadiusCm { get; set; } = 1.6f;
+}
+
 public sealed class BiomePresetDef
 {
     [JsonPropertyName("preset_id")] public string PresetId { get; set; } = "default";
@@ -31,6 +39,7 @@ public sealed class BiomePresetDef
     [JsonPropertyName("mist_frequency")] public float MistFrequency { get; set; } = 0.4f;
     [JsonPropertyName("temperature_base_c")] public float TemperatureBaseC { get; set; } = 20.0f;
     [JsonPropertyName("features")] public TerrainFeatureDef[] Features { get; set; } = [];
+    [JsonPropertyName("springs")] public SpringDef[] Springs { get; set; } = [];
 }
 
 public sealed class PresetRegistry

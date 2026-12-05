@@ -334,6 +334,44 @@ public sealed class MicroclimateGrid
         _parDirty = true;
     }
 
+    public bool CarveCreekDisc(float xCm, float zCm, float radiusCm, float depthCm, float[] baselineHeightsCm)
+    {
+        bool modified = false;
+        float rSq = MathF.Max(1.0f, radiusCm * radiusCm);
+        for (int z = 1; z < Nz - 1; z++)
+        {
+            float cz = (z + 0.5f) * CellZCm;
+            for (int x = 1; x < Nx - 1; x++)
+            {
+                float cx = (x + 0.5f) * CellXCm;
+                float dSq = (cx - xCm) * (cx - xCm) + (cz - zCm) * (cz - zCm);
+                if (dSq > rSq) continue;
+
+                float normR = MathF.Sqrt(dSq / rSq);
+                float mask;
+                if (normR <= 0.78f)
+                {
+                    mask = 1.0f;
+                }
+                else
+                {
+                    float t = (normR - 0.78f) / 0.22f;
+                    mask = 1.0f - t * t * (3.0f - 2.0f * t);
+                }
+
+                int idx = z * Nx + x;
+                float targetH = MathF.Max(1.8f, baselineHeightsCm[idx] - depthCm * mask);
+                if (targetH < TerrainHeightCm[idx] - 1e-4f)
+                {
+                    TerrainHeightCm[idx] = targetH;
+                    modified = true;
+                }
+            }
+        }
+        if (modified) _parDirty = true;
+        return modified;
+    }
+
     public float SampleTerrainHeightCm(float xCm, float zCm)
     {
         float fx = System.Math.Clamp(xCm / CellXCm - 0.5f, 0f, Nx - 1.001f);
@@ -477,7 +515,7 @@ public sealed class MicroclimateGrid
                         par *= 0.28f;
                     }
                     float lad = LeafAreaDensity[vIdx];
-                    par *= MathF.Exp(-0.55f * lad);
+                    par *= MathF.Exp(-0.32f * lad);
                     ParLight[vIdx] = System.Math.Clamp(par, 0.0f, 1.2f);
                 }
             }

@@ -17,8 +17,10 @@ public enum CaretakerToolKind
     TerrainRaise,
     TerrainLower,
     TerrainSmooth,
+    DigCreek,
     PourWater,
-    DrainWater
+    DrainWater,
+    PlaceSpring
 }
 
 public enum HitKind
@@ -28,7 +30,8 @@ public enum HitKind
     Water,
     Flora,
     Fauna,
-    Rock
+    Rock,
+    Spring
 }
 
 public readonly struct WorldHit

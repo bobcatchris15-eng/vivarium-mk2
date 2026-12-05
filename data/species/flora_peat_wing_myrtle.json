@@ -1,0 +1,84 @@
+{
+  "species_id": "peat_wing_myrtle",
+  "display_name": "Peat-Wing Bog-Myrtle",
+  "archetype": "plant",
+  "placement_group": "woody",
+  "guild": "riparian_shrub",
+  "role": "Aromatic cork-winged wetland thicket shrub bearing blue-olive foliage and waxy pearl nutlets.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.25,
+      0.92
+    ],
+    "moisture_range": [
+      0.58,
+      1.0
+    ],
+    "hard_min_moisture": 0.4,
+    "max_water_depth_cm": 2.2,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "peat",
+      "soil",
+      "gravel"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.2,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 9.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 2
+  },
+  "organs": {
+    "archetype_id": "canopy_broadleaf_simple",
+    "archetype_mesh": "organs/canopy_broadleaf_simple.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 2.8,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.24,
+      0.38,
+      0.32
+    ],
+    "color2": [
+      0.72,
+      0.74,
+      0.66
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.46,
+    "roughness_wax": 0.28,
+    "clearcoat": 0.38,
+    "trichome": 0.18
+  }
+}

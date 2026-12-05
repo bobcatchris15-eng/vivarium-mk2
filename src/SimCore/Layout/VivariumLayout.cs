@@ -21,7 +21,7 @@ public sealed class GridDimsDef
 public sealed class GrowLightDef
 {
     [JsonPropertyName("center_cm")] public float[] CenterCm { get; set; } = [30f, 42f, 30f];
-    [JsonPropertyName("half_extents_cm")] public float[] HalfExtentsCm { get; set; } = [22f, 14f];
+    [JsonPropertyName("half_extents_cm")] public float[] HalfExtentsCm { get; set; } = [28f, 28f];
 }
 
 public sealed class DriftwoodArchDef

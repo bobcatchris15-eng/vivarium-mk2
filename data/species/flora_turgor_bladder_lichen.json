@@ -7,8 +7,8 @@
   "role": "Foliose gray-olive lichen inflating translucent water blisters during misting.",
   "niche_envelope": {
     "par_light_range": [
-      0.08,
-      0.65
+      0.04,
+      1.05
     ],
     "moisture_range": [
       0.4,
@@ -41,7 +41,7 @@
     "apical_dominance": 0.65,
     "branch_probability": 0.35,
     "internode_length_cm": 1.6,
-    "light_compensation_point": 0.064,
+    "light_compensation_point": 0.032,
     "crowding_limit": 2.6,
     "spread_interval_days": 9.0,
     "spread_radius_cm": 8.5,

@@ -67,9 +67,12 @@ public partial class VivariumController : Node3D
     private MultiMesh _pebbleMultiMesh = null!;
     private MultiMeshInstance3D _moteInst = null!;
     private MultiMesh _moteMultiMesh = null!;
+    private MultiMeshInstance3D _springMarkerInst = null!;
+    private MultiMesh _springMarkerMm = null!;
     private Node3D _speciesFloraRoot = null!;
     private ShaderMaterial _speciesFloraMat = null!;
     private readonly Dictionary<string, MultiMesh> _speciesFloraMeshes = new(StringComparer.Ordinal);
+    private readonly List<(MultiMesh Mm, MultiMeshInstance3D Inst)> _speciesFloraInstances = new(256);
     private readonly List<ShaderMaterial> _speciesPbrMats = new(16);
     private readonly Dictionary<string, ImageTexture> _texCache = new(StringComparer.OrdinalIgnoreCase);
     private ImageTexture _defaultBarkAlb = null!;
@@ -89,7 +92,7 @@ public partial class VivariumController : Node3D
 
     private readonly byte[] _colonyBytes = new byte[MicroclimateGrid.Nx * MicroclimateGrid.Nz * 4];
     private readonly byte[] _overlayBytes = new byte[MicroclimateGrid.Nx * MicroclimateGrid.Nz * 3];
-    private readonly byte[] _waterBytes = new byte[MicroclimateGrid.Nx * MicroclimateGrid.Nz * 4];
+    private readonly byte[] _waterBytes = new byte[MicroclimateGrid.Nx * MicroclimateGrid.Nz * 16];
     private readonly byte[] _terrainHeightBytes = new byte[MicroclimateGrid.Nx * MicroclimateGrid.Nz * 4];
     private readonly byte[] _physarumBytes = new byte[PhysarumField.Size * PhysarumField.Size];
 
@@ -104,6 +107,7 @@ public partial class VivariumController : Node3D
     private string _selectedFaunaId = "pebble_back_shredder";
     private float _sculptRadiusM = 0.65f;
     private float _waterRadiusM = 0.45f;
+    private float _springFlowRate = 4.5f;
     private float _nutrientRadiusM = 0.50f;
     private float _rockScale = 0.70f;
     private float _rockHeadingRad;
@@ -119,6 +123,8 @@ public partial class VivariumController : Node3D
     private float _hoverSuitability;
     private bool _strokeActive;
     private double _strokeAccum;
+    private float[]? _creekStrokeBaseline;
+    private Vec2? _lastCreekStampSim;
     private Mesh? _rockGhostMesh;
     private readonly List<PlacedPropRecord> _placedRocks = new();
     private int _nextRockId = 1;
@@ -152,6 +158,7 @@ public partial class VivariumController : Node3D
     public float HoverSuitability => _hoverSuitability;
     public float SculptRadiusM => _sculptRadiusM;
     public float WaterRadiusM => _waterRadiusM;
+    public float SpringFlowRate => _springFlowRate;
     public float NutrientRadiusM => _nutrientRadiusM;
     public float RockScale => _rockScale;
     public float RockHeadingRad => _rockHeadingRad;
@@ -242,7 +249,8 @@ public partial class VivariumController : Node3D
             _sim.TerrainDirty = false;
         }
         _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(
-            _sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex);
+            _sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex, _sim.Hydrology.MineralDamCm);
+        UpdateSpringMarkers();
         _bridge.PushSnapshot(_sim.CaptureSnapshot);
         _stemsDirty = true;
         UpdateDynamicFieldTextures();
@@ -400,7 +408,7 @@ public partial class VivariumController : Node3D
         _colonyTex = ImageTexture.CreateFromImage(_colonyImg);
         _physarumImg = Image.CreateEmpty(PhysarumField.Size, PhysarumField.Size, false, Image.Format.R8);
         _physarumTex = ImageTexture.CreateFromImage(_physarumImg);
-        _waterImg = Image.CreateEmpty(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rf);
+        _waterImg = Image.CreateEmpty(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rgbaf);
         _waterTex = ImageTexture.CreateFromImage(_waterImg);
         _overlayImg = Image.CreateEmpty(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rgb8);
         _overlayTex = ImageTexture.CreateFromImage(_overlayImg);
@@ -527,6 +535,7 @@ public partial class VivariumController : Node3D
         _terrainMat.SetShaderParameter("colony_field_tex", _colonyTex);
         _terrainMat.SetShaderParameter("physarum_tex", _physarumTex);
         _terrainMat.SetShaderParameter("overlay_field_tex", _overlayTex);
+        _terrainMat.SetShaderParameter("water_depth_tex", _waterTex);
         _terrainMat.SetShaderParameter("uv_scale", 8.5f);
         _terrainMat.SetShaderParameter("enable_colonies", true);
 
@@ -625,12 +634,37 @@ public partial class VivariumController : Node3D
         _waterInst = new MeshInstance3D
         {
             Name = "ShallowWater",
-            Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex),
+            Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex, _sim.Hydrology.MineralDamCm),
             Position = Vector3.Zero,
             MaterialOverride = _waterMat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
         AddChild(_waterInst);
+
+        _springMarkerMm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseCustomData = false,
+            UseColors = false,
+            InstanceCount = 32,
+            VisibleInstanceCount = 0,
+            Mesh = new TorusMesh { InnerRadius = 0.055f, OuterRadius = 0.095f, Rings = 24, RingSegments = 8 }
+        };
+        _springMarkerInst = new MultiMeshInstance3D
+        {
+            Name = "SpringMarkers",
+            Multimesh = _springMarkerMm,
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new Color(0.55f, 0.92f, 0.98f, 0.72f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        AddChild(_springMarkerInst);
+        UpdateSpringMarkers();
 
         _stemMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/vascular_stem.gdshader") };
         _stemMat.SetShaderParameter("bark_albedo", LoadTextureFile("bark_albedo.jpg"));
@@ -1019,6 +1053,8 @@ public partial class VivariumController : Node3D
     public void SetTool(CaretakerToolKind kind)
     {
         _strokeActive = false;
+        _creekStrokeBaseline = null;
+        _lastCreekStampSim = null;
         _toolMode = kind;
         ToolChanged?.Invoke(kind);
     }
@@ -1058,11 +1094,15 @@ public partial class VivariumController : Node3D
             case CaretakerToolKind.TerrainRaise:
             case CaretakerToolKind.TerrainLower:
             case CaretakerToolKind.TerrainSmooth:
+            case CaretakerToolKind.DigCreek:
                 _sculptRadiusM = Mathf.Clamp(_sculptRadiusM * f, 0.25f, 1.80f);
                 break;
             case CaretakerToolKind.PourWater:
             case CaretakerToolKind.DrainWater:
                 _waterRadiusM = Mathf.Clamp(_waterRadiusM * f, 0.20f, 1.50f);
+                break;
+            case CaretakerToolKind.PlaceSpring:
+                _springFlowRate = Mathf.Clamp(_springFlowRate * f, 1.0f, 12.0f);
                 break;
             case CaretakerToolKind.Nutrients:
                 _nutrientRadiusM = Mathf.Clamp(_nutrientRadiusM * f, 0.20f, 1.50f);
@@ -1106,6 +1146,15 @@ public partial class VivariumController : Node3D
                 if (IsInstanceValid(rec.Node)) rec.Node.QueueFree();
                 SelectHit(WorldHit.None);
                 _ui.Toast("Removed mossy boulder", false);
+            }
+        }
+        else if (_selectedHit.Kind == HitKind.Spring)
+        {
+            if (_sim.RemoveSpring(_selectedHit.EntityId))
+            {
+                UpdateSpringMarkers();
+                SelectHit(WorldHit.None);
+                _ui.Toast("Removed water spring", false);
             }
         }
     }
@@ -1300,8 +1349,18 @@ public partial class VivariumController : Node3D
         var simXZ = HexDomain.WorldXZToSim(hitM.Value.X, hitM.Value.Z);
         Vec3 simCm = new(simXZ.X, hitM.Value.Y / S, simXZ.Y);
 
-        if (_toolMode is CaretakerToolKind.Inspect or CaretakerToolKind.PickPlant)
+        if (_toolMode is CaretakerToolKind.Inspect or CaretakerToolKind.PickPlant or CaretakerToolKind.PlaceSpring)
         {
+            if (_toolMode is CaretakerToolKind.Inspect or CaretakerToolKind.PlaceSpring)
+            {
+                var sp = _sim.FindNearestSpring(simCm.X, simCm.Z, 2.2f);
+                if (sp != null)
+                {
+                    float sy = _sim.Microclimate.SampleTerrainHeightCm(sp.XCm, sp.ZCm);
+                    var wXZ = HexDomain.SimToWorldXZ(sp.XCm, sp.ZCm);
+                    return new WorldHit(HitKind.Spring, sp.Id, new Vector3(wXZ.X, sy * S, wXZ.Y), new Vec3(sp.XCm, sy, sp.ZCm));
+                }
+            }
             var fauna = _toolMode == CaretakerToolKind.Inspect ? _sim.FindNearestFauna(simCm, 2.5f) : null;
             if (fauna != null)
                 return new WorldHit(HitKind.Fauna, fauna.Id, new Vector3((fauna.PositionCm.X - 30f) * S, fauna.PositionCm.Y * S, (fauna.PositionCm.Z - 30f) * S), fauna.PositionCm);
@@ -1382,6 +1441,7 @@ public partial class VivariumController : Node3D
             case CaretakerToolKind.TerrainRaise:
             case CaretakerToolKind.TerrainLower:
             case CaretakerToolKind.TerrainSmooth:
+            case CaretakerToolKind.DigCreek:
                 radiusM = _sculptRadiusM;
                 break;
             case CaretakerToolKind.PourWater:
@@ -1396,6 +1456,11 @@ public partial class VivariumController : Node3D
                     _hoverPreviewError = "no surface water here";
                 break;
             }
+            case CaretakerToolKind.PlaceSpring:
+                radiusM = _hoverHit.Kind == HitKind.Spring ? 0.20f : 0.22f;
+                if (_hoverHit.Kind == HitKind.Spring)
+                    _hoverPreviewError = "click to remove spring";
+                break;
         }
 
         if (_toolMode != CaretakerToolKind.PlaceRock)
@@ -1428,12 +1493,22 @@ public partial class VivariumController : Node3D
             _overlay.ShowSelection(rec.WorldPosM, rec.RadiusM * 1.15f);
             return;
         }
+        if (_selectedHit.Kind == HitKind.Spring)
+        {
+            var sp = _sim.Hydrology.Springs.FirstOrDefault(s => s.Id == _selectedHit.EntityId);
+            if (sp == null) { _overlay.ShowSelection(null, 0.1f); return; }
+            float sy = _sim.Microclimate.SampleTerrainHeightCm(sp.XCm, sp.ZCm);
+            var wXZ = HexDomain.SimToWorldXZ(sp.XCm, sp.ZCm);
+            _overlay.ShowSelection(new Vector3(wXZ.X, sy * S, wXZ.Y), 0.22f);
+            return;
+        }
         _overlay.ShowSelection(_selectedHit.WorldPosM, 0.20f);
     }
 
     private static bool IsBrushTool(CaretakerToolKind k) => k is
         CaretakerToolKind.TerrainRaise or CaretakerToolKind.TerrainLower or CaretakerToolKind.TerrainSmooth or
-        CaretakerToolKind.PourWater or CaretakerToolKind.DrainWater or CaretakerToolKind.Nutrients;
+        CaretakerToolKind.DigCreek or CaretakerToolKind.PourWater or CaretakerToolKind.DrainWater or
+        CaretakerToolKind.Nutrients;
 
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -1446,6 +1521,11 @@ public partial class VivariumController : Node3D
                 {
                     if (_hoverHit.IsHit)
                     {
+                        if (_toolMode == CaretakerToolKind.DigCreek)
+                        {
+                            _creekStrokeBaseline = (float[])_sim.Microclimate.TerrainHeightCm.Clone();
+                            _lastCreekStampSim = null;
+                        }
                         ApplyToolAt(_hoverHit);
                         if (IsBrushTool(_toolMode))
                         {
@@ -1460,6 +1540,8 @@ public partial class VivariumController : Node3D
                     if (_strokeActive)
                     {
                         _strokeActive = false;
+                        _creekStrokeBaseline = null;
+                        _lastCreekStampSim = null;
                         SyncTerrainAndPresetState();
                     }
                 }
@@ -1486,17 +1568,23 @@ public partial class VivariumController : Node3D
                     {
                         CaretakerToolKind.TerrainRaise => CaretakerToolKind.TerrainLower,
                         CaretakerToolKind.TerrainLower => CaretakerToolKind.TerrainSmooth,
+                        CaretakerToolKind.TerrainSmooth => CaretakerToolKind.DigCreek,
                         _ => CaretakerToolKind.TerrainRaise
                     });
                     break;
                 case Key.H:
-                    SetTool(_toolMode == CaretakerToolKind.PourWater ? CaretakerToolKind.DrainWater : CaretakerToolKind.PourWater);
+                    SetTool(_toolMode switch
+                    {
+                        CaretakerToolKind.PourWater => CaretakerToolKind.DrainWater,
+                        CaretakerToolKind.DrainWater => CaretakerToolKind.PlaceSpring,
+                        _ => CaretakerToolKind.PourWater
+                    });
                     break;
                 case Key.Bracketleft: ResizeTool(-1); break;
                 case Key.Bracketright: ResizeTool(1); break;
                 case Key.R when _toolMode == CaretakerToolKind.PlaceRock: RotateProp(); break;
                 case Key.F when _selectedHit.IsHit: FocusSelected(); break;
-                case Key.Delete when _selectedHit.Kind is HitKind.Flora or HitKind.Rock: RemoveSelected(); break;
+                case Key.Delete when _selectedHit.Kind is HitKind.Flora or HitKind.Rock or HitKind.Spring: RemoveSelected(); break;
                 default: return;
             }
             GetViewport().SetInputAsHandled();
@@ -1617,11 +1705,22 @@ public partial class VivariumController : Node3D
                 SyncTerrainAndPresetState();
                 break;
 
+            case CaretakerToolKind.DigCreek:
+            {
+                _creekStrokeBaseline ??= (float[])_sim.Microclimate.TerrainHeightCm.Clone();
+                Vec2 cur = new(hitCm.X, hitCm.Z);
+                Vec2 prev = _lastCreekStampSim ?? cur;
+                _lastCreekStampSim = cur;
+                if (_sim.DigCreekSegment(prev, cur, _sculptRadiusM * HexDomain.MetersToSimUnits, 1.5f, _creekStrokeBaseline))
+                    SyncTerrainAndPresetState();
+                break;
+            }
+
             case CaretakerToolKind.PourWater:
                 _sim.PourWater(hitCm.X, hitCm.Z, _waterRadiusM * HexDomain.MetersToSimUnits, 0.50f);
                 _bridge.PushSnapshot(_sim.CaptureSnapshot);
                 UpdateDynamicFieldTextures();
-                _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex);
+                _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex, _sim.Hydrology.MineralDamCm);
                 break;
 
             case CaretakerToolKind.DrainWater:
@@ -1629,7 +1728,33 @@ public partial class VivariumController : Node3D
                 {
                     _bridge.PushSnapshot(_sim.CaptureSnapshot);
                     UpdateDynamicFieldTextures();
-                    _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex);
+                    _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex, _sim.Hydrology.MineralDamCm);
+                }
+                break;
+
+            case CaretakerToolKind.PlaceSpring:
+                if (hit.Kind == HitKind.Spring)
+                {
+                    if (_sim.RemoveSpring(hit.EntityId))
+                    {
+                        UpdateSpringMarkers();
+                        UpdateWaterVisualsOnly();
+                        _ui.Toast("Removed spring", false);
+                    }
+                }
+                else
+                {
+                    var sp = _sim.PlaceSpring(hitCm.X, hitCm.Z, _springFlowRate, 1.6f);
+                    if (sp != null)
+                    {
+                        UpdateSpringMarkers();
+                        UpdateWaterVisualsOnly();
+                        _ui.Toast($"Placed spring (flow {sp.FlowRateCmPerSec:0.0} cm/s)", false);
+                    }
+                    else
+                    {
+                        _ui.Toast("Place spring inside the island rim", true);
+                    }
                 }
                 break;
         }
@@ -1676,12 +1801,15 @@ public partial class VivariumController : Node3D
             if (!Input.IsMouseButtonPressed(MouseButton.Left) || !IsBrushTool(_toolMode))
             {
                 _strokeActive = false;
+                _creekStrokeBaseline = null;
+                _lastCreekStampSim = null;
                 SyncTerrainAndPresetState();
             }
             else if (_hoverHit.IsHit)
             {
                 _strokeAccum += delta;
-                if (_strokeAccum >= 0.07)
+                double interval = _toolMode == CaretakerToolKind.DigCreek ? 0.025 : 0.07;
+                if (_strokeAccum >= interval)
                 {
                     _strokeAccum = 0;
                     ApplyToolAt(_hoverHit);
@@ -1695,12 +1823,16 @@ public partial class VivariumController : Node3D
         bool stepped = false;
         if (!_paused && _speedMultiplier > 0.01f)
         {
+            float hydroDt = Mathf.Clamp(dt * Mathf.Clamp(_speedMultiplier, 0.25f, 3.0f), 0f, 0.05f);
+            _sim.StepHydrologyRealtime(hydroDt);
+            UpdateWaterVisualsOnly();
+
             _tickAccumulator += dt * _speedMultiplier;
             int steps = 0;
             while (_tickAccumulator >= SimTickRealInterval && steps < 6)
             {
                 _tickAccumulator -= SimTickRealInterval;
-                _sim.Step(0.06f, SimTickRealInterval);
+                _sim.Step(0.06f, SimTickRealInterval, stepWater: false);
                 _bridge.PushSnapshot(_sim.CaptureSnapshot);
                 stepped = true;
                 _stemsDirty = true;
@@ -1710,7 +1842,6 @@ public partial class VivariumController : Node3D
         if (stepped)
         {
             UpdateDynamicFieldTextures();
-            _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(_sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex);
             RecordHistory();
         }
 
@@ -1767,13 +1898,18 @@ public partial class VivariumController : Node3D
                 VisibleInstanceCount = 0,
                 Mesh = glbMesh
             };
-            _speciesFloraMeshes[key] = mm;
-            _speciesFloraRoot.AddChild(new MultiMeshInstance3D
+            var mmInst = new MultiMeshInstance3D
             {
                 Name = $"Species_{key}",
                 Multimesh = mm,
-                MaterialOverride = pbrMat
-            });
+                MaterialOverride = pbrMat,
+                CastShadow = IsGroundMatSpecies(speciesId)
+                    ? GeometryInstance3D.ShadowCastingSetting.Off
+                    : GeometryInstance3D.ShadowCastingSetting.On
+            };
+            _speciesFloraMeshes[key] = mm;
+            _speciesFloraInstances.Add((mm, mmInst));
+            _speciesFloraRoot.AddChild(mmInst);
             return mm;
         }
 
@@ -1794,15 +1930,28 @@ public partial class VivariumController : Node3D
             VisibleInstanceCount = 0,
             Mesh = vmesh
         };
-        _speciesFloraMeshes[speciesId] = fmm;
-        _speciesFloraRoot.AddChild(new MultiMeshInstance3D
+        var fInst = new MultiMeshInstance3D
         {
             Name = $"Species_{speciesId}",
             Multimesh = fmm,
             MaterialOverride = _speciesFloraMat
-        });
+        };
+        _speciesFloraMeshes[speciesId] = fmm;
+        _speciesFloraInstances.Add((fmm, fInst));
+        _speciesFloraRoot.AddChild(fInst);
         return fmm;
     }
+
+    private static bool IsGroundMatSpecies(string speciesId) => speciesId is
+        "wire_stitch_runner" or "silt_cress_creeper" or "calcifying_drip_moss" or
+        "turgor_bladder_lichen" or "bristle_mat_turf" or "dew_lens_puddle_violet" or
+        "pebble_toe_succulent" or "glass_bead_mist_lichen" or "cleft_ear_herb" or
+        "litter_tongue_sedge" or "spore_quill_lawn_rush" or "pebble_clasp_river_pod" or
+        "bubble_comb_creek_moss" or "rust_comb_bark_moss" or "siphon_bulb_air_vine" or
+        "jade_shamrock_sorrel_mat" or "creeping_garnet_cotoneaster" or "peacock_scale_spikemoss" or
+        "copper_rim_pennywort_mat" or "frost_vein_deadnettle_patch" or "black_wire_maidenhair_patch" or
+        "sunstone_thyme_cushion" or "velvet_lobelia_trail_mat" or "silver_awn_meadow_sward" or
+        "ruby_bead_stonecrop_mat" or "fen_pearl_cranberry_weave" or "emerald_velvet_bolster_moss";
 
     private Texture2D? _stemBarkAlb, _stemBarkNrm, _stemBarkRgh, _organNrm, _organRgh;
 
@@ -1819,27 +1968,25 @@ public partial class VivariumController : Node3D
         mat.SetShaderParameter("ambient_wetness", _lookdevMode ? 0.06f : _ambientWetness);
         mat.SetShaderParameter("terrain_height_tex", _terrainHeightTex);
         mat.SetShaderParameter("enable_terrain_conform", !_lookdevMode);
-        int conformMode = speciesId switch
-        {
-            "wire_stitch_runner" or "silt_cress_creeper" or "calcifying_drip_moss" or
-            "turgor_bladder_lichen" or "bristle_mat_turf" or "dew_lens_puddle_violet" or
-            "pebble_toe_succulent" or "glass_bead_mist_lichen" or "cleft_ear_herb" or
-            "litter_tongue_sedge" or "spore_quill_lawn_rush" or "pebble_clasp_river_pod" or
-            "bubble_comb_creek_moss" or "rust_comb_bark_moss" or "siphon_bulb_air_vine" => 0,
-            "coin_pelt_floating_mat" or "beard_skein_epiphyte" => 2,
-            _ => 1
-        };
+        int conformMode = IsGroundMatSpecies(speciesId)
+            ? 0
+            : (speciesId is "coin_pelt_floating_mat" or "beard_skein_epiphyte" ? 2 : 1);
         float basalConformH = speciesId switch
         {
             "silt_umbrella_fern" or "hump_leaf_bramble" or "rattle_sedge_tussock" or
-            "bellows_frond_cycad" or "tank_cradle_rosette" => 0.36f,
-            "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "thigmotropic_resin_strangler" => 0.16f,
+            "bellows_frond_cycad" or "tank_cradle_rosette" or "shuttlecock_plume_fern" or
+            "ribbed_drum_hosta" or "flint_dagger_rosette" or "copper_scale_tea_bush" or
+            "resin_needle_krummholz" => 0.36f,
+            "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "thigmotropic_resin_strangler" or
+            "amber_antler_clavaria" => 0.16f,
             _ => 0.24f
         };
         float rootAnchorR = speciesId switch
         {
             "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "knuckle_cane_reed" or
-            "bell_rung_cane_horsetail" or "pitcher_cowl_fungus" or "tallow_bell_stalk" => 0.18f,
+            "bell_rung_cane_horsetail" or "pitcher_cowl_fungus" or "tallow_bell_stalk" or
+            "tiered_pagoda_dogwood" or "wax_lantern_kalmia" or "brook_tassel_willowwort" or
+            "fenestrate_rib_aralia" or "cinder_plume_bottlebrush" or "peat_wing_myrtle" => 0.18f,
             _ => 0.09f
         };
         mat.SetShaderParameter("ground_conform_mode", conformMode);
@@ -1892,19 +2039,22 @@ public partial class VivariumController : Node3D
         });
         mat.SetShaderParameter("stem_color", speciesId switch
         {
-            "wire_stitch_runner" or "rust_comb_bark_moss" => new Color(0.50f, 0.28f, 0.16f),
-            "coin_pelt_floating_mat" or "soot_velvet_giant_forb" => new Color(0.32f, 0.22f, 0.28f),
-            "knuckle_cane_reed" or "bell_rung_cane_horsetail" => new Color(0.38f, 0.44f, 0.26f),
+            "wire_stitch_runner" or "rust_comb_bark_moss" or "copper_scale_tea_bush" => new Color(0.50f, 0.28f, 0.16f),
+            "coin_pelt_floating_mat" or "soot_velvet_giant_forb" or "black_wire_maidenhair_patch" => new Color(0.24f, 0.18f, 0.20f),
+            "knuckle_cane_reed" or "bell_rung_cane_horsetail" or "whorl_plume_mare_tail" => new Color(0.38f, 0.44f, 0.26f),
             "tallow_bell_stalk" or "lattice_veil_stinkhorn" => new Color(0.76f, 0.70f, 0.58f),
             "pitcher_cowl_fungus" => new Color(0.54f, 0.37f, 0.24f),
-            "silt_umbrella_fern" or "bellows_frond_cycad" => new Color(0.34f, 0.27f, 0.17f),
+            "amber_antler_clavaria" => new Color(0.84f, 0.68f, 0.42f),
+            "silt_umbrella_fern" or "bellows_frond_cycad" or "shuttlecock_plume_fern" => new Color(0.34f, 0.27f, 0.17f),
             "beard_skein_epiphyte" => new Color(0.42f, 0.44f, 0.30f),
+            "tiered_pagoda_dogwood" or "fenestrate_rib_aralia" => new Color(0.42f, 0.34f, 0.24f),
+            "brook_tassel_willowwort" or "peat_wing_myrtle" => new Color(0.44f, 0.35f, 0.22f),
             _ => new Color(0.36f, 0.29f, 0.20f)
         });
         mat.SetShaderParameter("stem_woodiness", speciesId switch
         {
-            "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pitcher_cowl_fungus" => 0.08f,
-            "knuckle_cane_reed" or "bell_rung_cane_horsetail" or "rattle_sedge_tussock" => 0.22f,
+            "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pitcher_cowl_fungus" or "amber_antler_clavaria" => 0.08f,
+            "knuckle_cane_reed" or "bell_rung_cane_horsetail" or "rattle_sedge_tussock" or "whorl_plume_mare_tail" or "slate_sabre_flag" => 0.22f,
             "ribbon_vein_current_weed" or "lantern_bladder_wort" or "silt_curtain_horn_alga" => 0.14f,
             _ => 1.0f
         });
@@ -1912,35 +2062,47 @@ public partial class VivariumController : Node3D
         {
             "knuckle_cane_reed" or "turgor_bladder_lichen" => new Color(0.42f, 0.50f, 0.28f),
             "tallow_bell_stalk" => new Color(0.86f, 0.74f, 0.46f),
-            "thigmotropic_resin_strangler" => new Color(0.76f, 0.34f, 0.04f),
+            "thigmotropic_resin_strangler" or "resin_needle_krummholz" => new Color(0.76f, 0.34f, 0.04f),
             "bell_rung_cane_horsetail" => new Color(0.64f, 0.42f, 0.22f),
             "sponge_gall_elderbrush" => new Color(0.62f, 0.48f, 0.30f),
             "lattice_veil_stinkhorn" => new Color(0.88f, 0.48f, 0.40f),
-            "hump_leaf_bramble" => new Color(0.28f, 0.12f, 0.18f),
-            "wax_bead_umbrella_sedge" => new Color(0.72f, 0.70f, 0.56f),
+            "hump_leaf_bramble" or "creeping_garnet_cotoneaster" => new Color(0.62f, 0.16f, 0.18f),
+            "wax_bead_umbrella_sedge" or "peat_wing_myrtle" => new Color(0.72f, 0.70f, 0.56f),
             "dew_lens_puddle_violet" or "glass_bead_mist_lichen" => new Color(0.55f, 0.78f, 0.76f),
             "bubble_comb_creek_moss" => new Color(0.62f, 0.82f, 0.78f),
             "tank_cradle_rosette" => new Color(0.16f, 0.28f, 0.24f),
-            "pebble_toe_succulent" => new Color(0.68f, 0.36f, 0.26f),
-            "calcifying_drip_moss" or "chalk_plate_shelf_cluster" => new Color(0.82f, 0.80f, 0.72f),
+            "pebble_toe_succulent" or "ruby_bead_stonecrop_mat" => new Color(0.68f, 0.26f, 0.24f),
+            "calcifying_drip_moss" or "chalk_plate_shelf_cluster" or "mottled_parasol_mandrake" => new Color(0.82f, 0.80f, 0.72f),
             "lantern_bladder_wort" => new Color(0.46f, 0.58f, 0.28f),
             "chimney_spore_bog_lotus" => new Color(0.28f, 0.32f, 0.18f),
             "siphon_bulb_air_vine" => new Color(0.36f, 0.56f, 0.34f),
+            "tiered_pagoda_dogwood" => new Color(0.68f, 0.18f, 0.20f),
+            "wax_lantern_kalmia" => new Color(0.86f, 0.54f, 0.58f),
+            "brook_tassel_willowwort" => new Color(0.66f, 0.72f, 0.36f),
+            "cinder_plume_bottlebrush" => new Color(0.78f, 0.32f, 0.14f),
+            "shuttlecock_plume_fern" => new Color(0.48f, 0.26f, 0.12f),
+            "mist_feather_spire_forb" => new Color(0.84f, 0.58f, 0.52f),
+            "slate_sabre_flag" or "frost_vein_deadnettle_patch" => new Color(0.52f, 0.30f, 0.46f),
+            "amber_antler_clavaria" => new Color(0.84f, 0.56f, 0.16f),
+            "sunstone_thyme_cushion" => new Color(0.78f, 0.52f, 0.46f),
+            "velvet_lobelia_trail_mat" => new Color(0.36f, 0.44f, 0.70f),
+            "silver_awn_meadow_sward" => new Color(0.72f, 0.68f, 0.52f),
+            "fen_pearl_cranberry_weave" => new Color(0.82f, 0.58f, 0.62f),
             _ => new Color(0.48f, 0.30f, 0.16f)
         });
         mat.SetShaderParameter("secondary_roughness", speciesId switch
         {
-            "thigmotropic_resin_strangler" or "dew_lens_puddle_violet" or "glass_bead_mist_lichen" or "bubble_comb_creek_moss" or "tank_cradle_rosette" => 0.11f,
-            "tallow_bell_stalk" or "wax_bead_umbrella_sedge" or "siphon_bulb_air_vine" or "lantern_bladder_wort" => 0.24f,
+            "thigmotropic_resin_strangler" or "dew_lens_puddle_violet" or "glass_bead_mist_lichen" or "bubble_comb_creek_moss" or "tank_cradle_rosette" or "resin_needle_krummholz" => 0.11f,
+            "tallow_bell_stalk" or "wax_bead_umbrella_sedge" or "siphon_bulb_air_vine" or "lantern_bladder_wort" or "wax_lantern_kalmia" or "creeping_garnet_cotoneaster" or "fen_pearl_cranberry_weave" => 0.24f,
             "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "bell_rung_cane_horsetail" or "chimney_spore_bog_lotus" => 0.68f,
             _ => 0.36f
         });
         mat.SetShaderParameter("cuticle_clearcoat", speciesId switch
         {
-            "ribbon_vein_current_weed" or "dew_lens_puddle_violet" or "bubble_comb_creek_moss" or "lantern_bladder_wort" => 0.32f,
-            "coin_pelt_floating_mat" or "wire_stitch_runner" or "thigmotropic_resin_strangler" or "tank_cradle_rosette" => 0.14f,
-            "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" or "rust_comb_bark_moss" => 0.0f,
-            "silt_umbrella_fern" or "bellows_frond_cycad" => 0.16f,
+            "ribbon_vein_current_weed" or "dew_lens_puddle_violet" or "bubble_comb_creek_moss" or "lantern_bladder_wort" or "copper_rim_pennywort_mat" => 0.32f,
+            "coin_pelt_floating_mat" or "wire_stitch_runner" or "thigmotropic_resin_strangler" or "tank_cradle_rosette" or "copper_scale_tea_bush" or "creeping_garnet_cotoneaster" or "ruby_bead_stonecrop_mat" => 0.14f,
+            "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" or "rust_comb_bark_moss" or "emerald_velvet_bolster_moss" => 0.0f,
+            "silt_umbrella_fern" or "bellows_frond_cycad" or "shuttlecock_plume_fern" or "ribbed_drum_hosta" => 0.16f,
             _ => 0.08f
         });
         mat.SetShaderParameter("roughness_scale", speciesId switch
@@ -2027,6 +2189,11 @@ public partial class VivariumController : Node3D
     private void UpdateInterpolatedVisuals(float alpha)
     {
         _bridge.PackSpeciesFloraMultiMeshes(alpha, GetOrCreateSpeciesMultiMesh, ResetSpeciesVisibleCounts);
+        for (int i = 0; i < _speciesFloraInstances.Count; i++)
+        {
+            var (mm, inst) = _speciesFloraInstances[i];
+            inst.Visible = mm.VisibleInstanceCount > 0;
+        }
         _bridge.PackFaunaMultiMeshes(alpha, GetOrCreateFaunaMultiMesh, ResetFaunaVisibleCounts);
         _bridge.PackLitterMultiMesh(_litterMultiMesh);
         _stemsDirty = false;
@@ -2049,23 +2216,59 @@ public partial class VivariumController : Node3D
             _overlayBytes[o3 + 1] = (byte)Mathf.Clamp((int)(snap.CapillaryMoisture[i] * 255f), 0, 255);
             _overlayBytes[o3 + 2] = (byte)Mathf.Clamp((int)(snap.DissolvedNitrogen[i] * 204f), 0, 255);
 
-            BitConverter.TryWriteBytes(_waterBytes.AsSpan(c4, 4), snap.WaterDepthCm[i] * 0.1f);
             BitConverter.TryWriteBytes(_terrainHeightBytes.AsSpan(c4, 4), snap.TerrainHeightCm[i] * S);
         }
         _colonyImg.SetData(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rgba8, _colonyBytes);
         _overlayImg.SetData(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rgb8, _overlayBytes);
-        _waterImg.SetData(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rf, _waterBytes);
         _terrainHeightImg.SetData(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rf, _terrainHeightBytes);
         _colonyTex.Update(_colonyImg);
         _overlayTex.Update(_overlayImg);
-        _waterTex.Update(_waterImg);
         _terrainHeightTex.Update(_terrainHeightImg);
+
+        PackAndUploadWaterTex(_sim.Hydrology.WaterDepthCm, _sim.Hydrology.VelocityX, _sim.Hydrology.VelocityZ, _sim.Hydrology.Turbulence);
 
         int pCount = PhysarumField.Size * PhysarumField.Size;
         for (int i = 0; i < pCount; i++)
             _physarumBytes[i] = (byte)Mathf.Clamp((int)(snap.PhysarumTrail[i] * 255f), 0, 255);
         _physarumImg.SetData(PhysarumField.Size, PhysarumField.Size, false, Image.Format.R8, _physarumBytes);
         _physarumTex.Update(_physarumImg);
+    }
+
+    private void PackAndUploadWaterTex(float[] depthCm, float[] velX, float[] velZ, float[] turb)
+    {
+        int n2 = MicroclimateGrid.Nx * MicroclimateGrid.Nz;
+        for (int i = 0; i < n2; i++)
+        {
+            int w16 = i * 16;
+            BitConverter.TryWriteBytes(_waterBytes.AsSpan(w16, 4), depthCm[i] * 0.1f);
+            BitConverter.TryWriteBytes(_waterBytes.AsSpan(w16 + 4, 4), velX[i]);
+            BitConverter.TryWriteBytes(_waterBytes.AsSpan(w16 + 8, 4), velZ[i]);
+            BitConverter.TryWriteBytes(_waterBytes.AsSpan(w16 + 12, 4), turb[i]);
+        }
+        _waterImg.SetData(MicroclimateGrid.Nx, MicroclimateGrid.Nz, false, Image.Format.Rgbaf, _waterBytes);
+        _waterTex.Update(_waterImg);
+    }
+
+    private void UpdateWaterVisualsOnly()
+    {
+        PackAndUploadWaterTex(_sim.Hydrology.WaterDepthCm, _sim.Hydrology.VelocityX, _sim.Hydrology.VelocityZ, _sim.Hydrology.Turbulence);
+        _waterInst.Mesh = TerrainMeshBuilder.BuildWaterSurfaceMesh(
+            _sim.Microclimate.TerrainHeightCm, _sim.Hydrology.WaterDepthCm, _sim.Microclimate.Hex, _sim.Hydrology.MineralDamCm);
+    }
+
+    private void UpdateSpringMarkers()
+    {
+        if (_springMarkerMm == null) return;
+        int count = Math.Min(_sim.Hydrology.Springs.Count, _springMarkerMm.InstanceCount);
+        _springMarkerMm.VisibleInstanceCount = count;
+        for (int i = 0; i < count; i++)
+        {
+            var sp = _sim.Hydrology.Springs[i];
+            float yCm = _sim.Microclimate.SampleTerrainHeightCm(sp.XCm, sp.ZCm);
+            var wXZ = HexDomain.SimToWorldXZ(sp.XCm, sp.ZCm);
+            float scale = Mathf.Clamp(0.65f + sp.FlowRateCmPerSec * 0.08f, 0.7f, 1.8f);
+            _springMarkerMm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new Vector3(scale, 1f, scale)), new Vector3(wXZ.X, yCm * S + 0.015f, wXZ.Y)));
+        }
     }
 
     private void StepCaptureVerify(float dt)
