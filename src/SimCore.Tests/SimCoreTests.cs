@@ -33,7 +33,7 @@ public class SimCoreTests
         var presets = PresetRegistry.LoadFromDirectory(FindDataDir("presets"));
 
         Assert.Equal(19, presets.All.Count);
-        Assert.Equal(66, species.FloraList.Count);
+        Assert.Equal(71, species.FloraList.Count);
         Assert.Equal(7, species.FaunaList.Count);
 
         foreach (var fa in species.FaunaList)
@@ -377,6 +377,17 @@ public class SimCoreTests
             bool qSW = sim.VascularPlants.Any(p => p.RootPosCm.X < 25f && p.RootPosCm.Z > 35f);
             bool qSE = sim.VascularPlants.Any(p => p.RootPosCm.X > 35f && p.RootPosCm.Z > 35f);
             Assert.True(qNW && qNE && qSW && qSE, $"Expected all 4 quadrants populated in {pid}");
+
+            string[] oddities =
+            [
+                "gnarl_loom_drupebrush", "jaw_spindle_candelabra", "hook_comb_velvet_fern",
+                "goblet_snare_rush", "velvet_spur_knucklewort"
+            ];
+            foreach (string oid in oddities)
+            {
+                int cnt = sim.VascularPlants.Count(p => p.Species.SpeciesId == oid);
+                Assert.InRange(cnt, 1, 3);
+            }
         }
     }
 

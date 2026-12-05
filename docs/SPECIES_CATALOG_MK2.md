@@ -1,8 +1,8 @@
-# Vivarium Mk 2 — Fictional Species & Multi-Stratum Ecological Catalog (80 Species)
+# Vivarium Mk 2 — Fictional Species & Multi-Stratum Ecological Catalog (85 Species)
 
 **Scale:** 8.0 m seed-generated floating hexagonal island anchored by 1 of 7 randomly selected, non-plantable Overstory Pilot Trees (`4–7 m+` canopy), with flowing `5–10 cm` creek channels, standing water basins/hollows, rotting deadwood, and overlapping light/moisture gradients.
 
-**Counts:** 7 Pilot Trees + 66 Plantable Flora (Strata 2–6) + 7 Utility Fauna = **80 Species** (Zero Guardian animals).
+**Counts:** 7 Pilot Trees + 71 Plantable Flora (Strata 2–6) + 7 Utility Fauna = **85 Species** (Zero Guardian animals).
 
 ---
 
@@ -26,8 +26,8 @@
 
 ---
 
-## 3. Strata 2–6: Plantable Flora (66 Species)
-### Stratum 2: Understory & Shrubs (~0.7–2.2 m, 13 Species)
+## 3. Strata 2–6: Plantable Flora (71 Species)
+### Stratum 2: Understory & Shrubs (~0.7–2.2 m, 15 Species)
 - `knuckle_cane_reed` (Wave 2)
 - `bladder_gourd_shrub` (Wave 1)
 - `soot_velvet_giant_forb` (Wave 2)
@@ -41,8 +41,10 @@
 - `brook_tassel_willowwort` (Wave 4 — Riparian Willowwort Shrub)
 - `fenestrate_rib_aralia` (Wave 4 — Cloud-Forest Palmate Shrub)
 - `peat_wing_myrtle` (Wave 4 — Wetland Bog-Myrtle Shrub)
+- `gnarl_loom_drupebrush` (Wave 5 — Self-Folding Gnarled Purple-Vein Drupebrush)
+- `jaw_spindle_candelabra` (Wave 5 — Angular Bone-Husk Candelabra Shrub)
 
-### Stratum 3: Microcanopy & Mid-Story (~0.35–0.9 m, 19 Species)
+### Stratum 3: Microcanopy & Mid-Story (~0.35–0.9 m, 21 Species)
 - `silt_umbrella_fern` (Wave 1)
 - `hump_leaf_bramble` (Wave 3)
 - `pitcher_cowl_fungus` (Wave 2)
@@ -62,8 +64,10 @@
 - `whorl_plume_mare_tail` (Wave 4 — Billowy Whorled Horsetail)
 - `flint_dagger_rosette` (Wave 4 — Arid Canyon Dagger Rosette)
 - `amber_antler_clavaria` (Wave 4 — Branching Coral-Fungus)
+- `hook_comb_velvet_fern` (Wave 5 — Hook-Tipped Comb Spleenfrond)
+- `goblet_snare_rush` (Wave 5 — Helical Bristle-Goblet Bogpipe)
 
-### Stratum 4: Groundcover & Micro-Understory (~0.05–0.35 m, 20 Species)
+### Stratum 4: Groundcover & Micro-Understory (~0.05–0.35 m, 21 Species)
 - `cleft_ear_herb` (Wave 1)
 - `wire_stitch_runner` (Wave 1)
 - `bristle_mat_turf` (Wave 2)
@@ -84,6 +88,7 @@
 - `ruby_bead_stonecrop_mat` (Wave 4 — Dry Succulent Stonecrop-Mat)
 - `fen_pearl_cranberry_weave` (Wave 4 — Wetland Bog-Weave)
 - `emerald_velvet_bolster_moss` (Wave 4 — Broad Bolster-Moss Colony)
+- `velvet_spur_knucklewort` (Wave 5 — Plum-Velvet Hand-Lobed Knucklewort)
 
 ### Stratum 5: Mosses, Lichens & Epiphytes (7 Species)
 - `calcifying_drip_moss` (Wave 1)

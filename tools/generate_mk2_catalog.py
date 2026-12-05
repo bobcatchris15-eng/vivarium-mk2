@@ -25,6 +25,8 @@ def make_flora(
     c2: list[float],
     rough: float = 0.50,
     clearcoat: float = 0.35,
+    spread_interval_days: float = 9.0,
+    propagules_per_spread: int = 2,
 ):
     return {
         "species_id": sid,
@@ -56,9 +58,9 @@ def make_flora(
             "internode_length_cm": 1.1 if growth_mode == "thigmotropic_liana" else 1.6,
             "light_compensation_point": par_rng[0] * 0.8,
             "crowding_limit": 2.6,
-            "spread_interval_days": 9.0,
+            "spread_interval_days": spread_interval_days,
             "spread_radius_cm": 8.5,
-            "propagules_per_spread": 2,
+            "propagules_per_spread": propagules_per_spread,
         },
         "organs": {
             "archetype_id": arch_id,
@@ -209,6 +211,13 @@ def main():
         make_flora("ruby_bead_stonecrop_mat", "Ruby-Bead Stonecrop-Mat", "plant", "terrestrial", "groundcover_succulent", "Sprawling succulent stonecrop mat of fleshy lime-and-ruby beaded stems hugging dry soil and rock.", [0.48, 1.0], [0.04, 0.58], 0.04, 0.0, ["rock", "gravel", "soil"], "fspm_vascular", "rosette_cup_succulent", 1.9, [0.38, 0.48, 0.22], [0.68, 0.20, 0.22], 0.34, 0.56),
         make_flora("fen_pearl_cranberry_weave", "Fen-Pearl Bog-Weave", "plant", "waterside_aquatic", "groundcover_riparian", "Wiry wetland vine-mat weaving across damp peat and creek silt with translucent rose-ivory bog pearls.", [0.20, 0.92], [0.58, 1.0], 0.40, 2.5, ["peat", "soil", "gravel"], "fspm_vascular", "frond_ribbed_climber", 2.0, [0.22, 0.36, 0.20], [0.82, 0.58, 0.62], 0.38, 0.50),
         make_flora("emerald_velvet_bolster_moss", "Emerald-Velvet Bolster-Moss", "moss", "moss_lichen", "groundcover_moss_mat", "Broad multi-pillow deep woodland bolster-moss colony bridging shaded forest soil and roots.", [0.04, 0.62], [0.42, 0.98], 0.24, 0.6, ["soil", "humus", "wood", "rock"], "fspm_vascular", "moss_cushion_feathery", 2.1, [0.12, 0.42, 0.14], [0.46, 0.58, 0.24], 0.68, 0.18),
+
+        # Fantastical / Unconventional Oddities (5)
+        make_flora("gnarl_loom_drupebrush", "Gnarl-Loom Drupebrush", "plant", "woody", "understory_shrub", "Self-folding gnarled shrub with velvety purple-veined sharply-lobed leaves and gleaming yellow drupes dangling under dusty hairy flowers.", [0.18, 0.88], [0.28, 0.82], 0.16, 0.0, ["soil", "humus"], "fspm_vascular", "canopy_broadleaf_simple", 3.3, [0.24, 0.66, 0.16], [0.96, 0.80, 0.08], 0.86, 0.0, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("jaw_spindle_candelabra", "Jaw-Spindle Candelabra", "plant", "woody", "understory_shrub", "Angular zig-zagging candelabra shrub with bone-serrated teal sickle leaves and split chalky husks gaping over vermilion seed-stones.", [0.40, 1.0], [0.12, 0.68], 0.08, 0.0, ["soil", "gravel", "rock"], "fspm_vascular", "forb_bell_inflorescence", 3.0, [0.12, 0.25, 0.27], [0.92, 0.22, 0.05], 0.46, 0.32, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("hook_comb_velvet_fern", "Hook-Comb Spleenfrond", "plant", "terrestrial", "microcanopy_fern", "Hunched shade fern with inward-curled one-sided comb fronds, soot-ochre spore tassels, and glistening lime nectar beads.", [0.04, 0.45], [0.42, 0.95], 0.24, 0.4, ["soil", "humus", "wood"], "fspm_vascular", "frond_bipinnate_fern", 2.7, [0.24, 0.48, 0.28], [0.76, 0.92, 0.24], 0.72, 0.08, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("goblet_snare_rush", "Goblet-Snare Bogpipe", "plant", "waterside_aquatic", "microcanopy_sedge", "Helical bog-pipes with sulfur-striped basal blades and bristle-fringed hooded goblets housing acid-lime lure beads.", [0.22, 0.92], [0.58, 1.0], 0.38, 3.0, ["soil", "gravel", "peat"], "fspm_vascular", "blade_strap_sedge", 2.6, [0.24, 0.30, 0.16], [0.68, 0.90, 0.14], 0.38, 0.45, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("velvet_spur_knucklewort", "Velvet-Spur Knucklewort", "plant", "terrestrial", "groundcover_herb", "Velvety plum-charcoal hand-lobed rosette with electric lichen-green veins and elbowed stalks bearing dusty bur-blossoms over violet knuckle-berries.", [0.06, 0.62], [0.32, 0.88], 0.18, 0.0, ["soil", "humus"], "fspm_vascular", "rosette_cup_succulent", 2.1, [0.22, 0.12, 0.24], [0.58, 0.24, 0.78], 0.86, 0.0, spread_interval_days=16.0, propagules_per_spread=1),
     ]
 
     fauna = [

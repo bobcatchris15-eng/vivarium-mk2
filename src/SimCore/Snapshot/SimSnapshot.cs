@@ -391,7 +391,7 @@ public sealed class VivariumSimulation
                     "bellows_frond_cycad" or "flint_dagger_rosette" or "creeping_garnet_cotoneaster" or
                     "sunstone_thyme_cushion" or "silver_awn_meadow_sward" or "ruby_bead_stonecrop_mat" or
                     "bristle_mat_turf" or "wire_stitch_runner" or "pebble_toe_succulent" or
-                    "glass_bead_mist_lichen" or "turgor_bladder_lichen";
+                    "glass_bead_mist_lichen" or "turgor_bladder_lichen" or "jaw_spindle_candelabra";
             }
             return true;
         }
@@ -482,12 +482,15 @@ public sealed class VivariumSimulation
         var midPool = new List<FloraSpeciesDef>();
         var tallPool = new List<FloraSpeciesDef>();
         var aquaPool = new List<FloraSpeciesDef>();
+        var oddityPool = new List<FloraSpeciesDef>();
 
         foreach (var sp in Species.FloraList)
         {
             if (!IsAllowedInBiome(sp)) continue;
             if (sp.Morphogenesis.GrowthMode == "aquatic_vascular") aquaPool.Add(sp);
             else if (sp.SpeciesId is "thigmotropic_resin_strangler" or "beard_skein_epiphyte" or "tank_cradle_rosette" or "rust_comb_bark_moss" or "chalk_plate_shelf_cluster" or "siphon_bulb_air_vine") continue;
+            else if (sp.SpeciesId is "gnarl_loom_drupebrush" or "jaw_spindle_candelabra" or "hook_comb_velvet_fern" or "goblet_snare_rush" or "velvet_spur_knucklewort")
+                oddityPool.Add(sp);
             else if (sp.SpeciesId is
                 "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "knuckle_cane_reed" or
                 "bell_rung_cane_horsetail" or "soot_velvet_giant_forb" or "tallow_bell_stalk" or
@@ -551,21 +554,22 @@ public sealed class VivariumSimulation
             "wax_bead_umbrella_sedge" or "silt_cress_creeper" or "spore_quill_lawn_rush" or
             "dew_lens_puddle_violet" or "calcifying_drip_moss" or "brook_tassel_willowwort" or
             "peat_wing_myrtle" or "slate_sabre_flag" or "whorl_plume_mare_tail" or
-            "copper_rim_pennywort_mat" or "fen_pearl_cranberry_weave" => IsRiparianCell,
+            "copper_rim_pennywort_mat" or "fen_pearl_cranberry_weave" or "goblet_snare_rush" => IsRiparianCell,
 
             "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pitcher_cowl_fungus" or
             "silt_umbrella_fern" or "cleft_ear_herb" or "pelt_shield_forb" or
             "litter_tongue_sedge" or "tiered_pagoda_dogwood" or "fenestrate_rib_aralia" or
             "shuttlecock_plume_fern" or "ribbed_drum_hosta" or "mottled_parasol_mandrake" or
             "amber_antler_clavaria" or "peacock_scale_spikemoss" or "black_wire_maidenhair_patch" or
-            "emerald_velvet_bolster_moss" => IsShadedCell,
+            "emerald_velvet_bolster_moss" or "hook_comb_velvet_fern" or "velvet_spur_knucklewort" => IsShadedCell,
 
             "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "soot_velvet_giant_forb" or
             "hump_leaf_bramble" or "bellows_frond_cycad" or "bristle_mat_turf" or
             "wire_stitch_runner" or "pebble_toe_succulent" or "glass_bead_mist_lichen" or
             "turgor_bladder_lichen" or "wax_lantern_kalmia" or "copper_scale_tea_bush" or
             "resin_needle_krummholz" or "cinder_plume_bottlebrush" or "flint_dagger_rosette" or
-            "sunstone_thyme_cushion" or "silver_awn_meadow_sward" or "ruby_bead_stonecrop_mat" => IsSunlitCell,
+            "sunstone_thyme_cushion" or "silver_awn_meadow_sward" or "ruby_bead_stonecrop_mat" or
+            "jaw_spindle_candelabra" => IsSunlitCell,
 
             _ => null
         };
@@ -605,6 +609,25 @@ public sealed class VivariumSimulation
                 var sp = shuffledTall[c % shuffledTall.Count];
                 var filt = FilterForSpecies(sp.SpeciesId);
                 TryPlaceInGuild(sp, 3.4f * 3.4f, requireWet: false, footR: 1.4f, filt: filt, edgeMargin: 3.4f);
+            }
+        }
+
+        // 2b. Scattered fantastical oddities (1-2 widely spaced specimens per oddity species)
+        if (oddityPool.Count > 0)
+        {
+            foreach (var sp in oddityPool)
+            {
+                bool isShrub = sp.PlacementGroup == "woody";
+                float minD = isShrub ? 3.8f * 3.8f : 2.6f * 2.6f;
+                float foot = isShrub ? 1.4f : 0.0f;
+                float margin = isShrub ? 3.4f : 2.2f;
+                var filt = FilterForSpecies(sp.SpeciesId);
+                int copies = _rng.RangeInt(1, 3); // 1 or 2 specimens
+                for (int c = 0; c < copies && VascularPlants.Count < targetMaxPlants; c++)
+                {
+                    if (!TryPlaceInGuild(sp, minD, requireWet: false, footR: foot, filt: filt, edgeMargin: margin))
+                        TryPlaceInGuild(sp, minD * 0.7f, requireWet: false, footR: foot, filt: null, edgeMargin: margin);
+                }
             }
         }
 

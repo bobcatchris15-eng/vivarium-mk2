@@ -66,7 +66,8 @@ public sealed class PropaguleBank
             "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pelt_shield_forb" or
             "bellows_frond_cycad" or "knuckle_cane_reed" or "bell_rung_cane_horsetail" or
             "tiered_pagoda_dogwood" or "wax_lantern_kalmia" or "fenestrate_rib_aralia" or
-            "cinder_plume_bottlebrush" or "peat_wing_myrtle";
+            "cinder_plume_bottlebrush" or "peat_wing_myrtle" or
+            "gnarl_loom_drupebrush" or "jaw_spindle_candelabra";
         if (isRigidUpright && slopeNy < 0.74f)
             return 0f;
         if (!isRigidUpright && slopeNy < 0.62f)

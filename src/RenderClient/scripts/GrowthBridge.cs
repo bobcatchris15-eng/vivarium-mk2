@@ -307,7 +307,8 @@ public sealed class GrowthBridge
                 "jade_shamrock_sorrel_mat" or "creeping_garnet_cotoneaster" or "peacock_scale_spikemoss" or
                 "copper_rim_pennywort_mat" or "frost_vein_deadnettle_patch" or "black_wire_maidenhair_patch" or
                 "sunstone_thyme_cushion" or "velvet_lobelia_trail_mat" or "silver_awn_meadow_sward" or
-                "ruby_bead_stonecrop_mat" or "fen_pearl_cranberry_weave" or "emerald_velvet_bolster_moss")
+                "ruby_bead_stonecrop_mat" or "fen_pearl_cranberry_weave" or "emerald_velvet_bolster_moss" or
+                "velvet_spur_knucklewort")
                 ? 0.0f : 0.004f;
             // Rebuilt coin_pelt_floating_mat pads sit directly at local z = 0.0 -> zero magic -0.172f offset!
             float yM = isFloating

@@ -1,0 +1,84 @@
+{
+  "species_id": "jaw_spindle_candelabra",
+  "display_name": "Jaw-Spindle Candelabra",
+  "archetype": "plant",
+  "placement_group": "woody",
+  "guild": "understory_shrub",
+  "role": "Angular zig-zagging candelabra shrub with bone-serrated teal sickle leaves and split chalky husks gaping over vermilion seed-stones.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.4,
+      1.0
+    ],
+    "moisture_range": [
+      0.12,
+      0.68
+    ],
+    "hard_min_moisture": 0.08,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "gravel",
+      "rock"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.32000000000000006,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 16.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 1
+  },
+  "organs": {
+    "archetype_id": "forb_bell_inflorescence",
+    "archetype_mesh": "organs/forb_bell_inflorescence.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 3.0,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.12,
+      0.25,
+      0.27
+    ],
+    "color2": [
+      0.92,
+      0.22,
+      0.05
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.46,
+    "roughness_wax": 0.28,
+    "clearcoat": 0.32,
+    "trichome": 0.18
+  }
+}

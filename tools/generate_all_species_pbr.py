@@ -349,6 +349,167 @@ def main() -> None:
         save_pbr_set(sid, alb, nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
 
     # ------------------------------------------------------------------
+    # 2b. Whimsical / Alien Cutout Botanical Flora (5 Species)
+    # ------------------------------------------------------------------
+    t_uv = 1.0 - v
+    cx_uv = (u - 0.5) * 2.0
+
+    def _lobe_sdf(px: np.ndarray, py: np.ndarray, x0: float, y0: float, ang: float, length: float, width: float, teeth_freq: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        ca, sa = math.cos(ang), math.sin(ang)
+        dx = px - x0
+        dy = py - y0
+        s = (dx * ca + dy * sa) / max(1e-4, length)
+        lat = np.abs(-dx * sa + dy * ca)
+        in_s = np.clip(s, 0.0, 1.0)
+        profile = width * np.sin(in_s * math.pi * 0.85) ** 0.72 * (1.0 - 0.82 * (in_s ** 1.45))
+        if teeth_freq > 0.0:
+            profile *= 1.0 + 0.16 * np.sin(in_s * teeth_freq * math.pi) * np.sin(in_s * math.pi)
+        valid = (s >= -0.02) & (s <= 1.02)
+        mask = np.where(valid, (profile - lat) / max(1e-4, width * 0.14), -2.0)
+        spine = np.exp(-((lat / max(1e-4, width * 0.14)) ** 2)) * np.clip(1.0 - in_s * 0.72, 0.0, 1.0) * np.where(valid & (s >= 0.0), 1.0, 0.0)
+        return mask, spine
+
+    if should_gen("gnarl_loom_drupebrush"):
+        n_fine = fbm_noise(2901, 5)
+        n_broad = fbm_noise(2902, 4)
+        # 7 sharply angular oak/maple-like alien lobes radiating from lower-mid blade + jagged apex
+        lobe_defs = [
+            (0.0, 0.16, 1.5708, 0.80, 0.22, 6.0),   # central elongated jagged apex
+            (0.0, 0.22, 1.5708 - 0.56, 0.62, 0.18, 5.0),  # upper right
+            (0.0, 0.22, 1.5708 + 0.56, 0.62, 0.18, 5.0),  # upper left
+            (0.0, 0.16, 1.5708 - 1.08, 0.68, 0.19, 5.0),  # wide mid right
+            (0.0, 0.16, 1.5708 + 1.08, 0.68, 0.19, 5.0),  # wide mid left
+            (0.0, 0.12, 1.5708 - 1.72, 0.40, 0.13, 3.0),  # basal spur right
+            (0.0, 0.12, 1.5708 + 1.72, 0.40, 0.13, 3.0),  # basal spur left
+        ]
+        sdf = np.full_like(t_uv, -2.0)
+        vein_spine = np.zeros_like(t_uv)
+        for x0, y0, ang, ln, wd, tf in lobe_defs:
+            m, sp = _lobe_sdf(cx_uv, t_uv, x0, y0, ang, ln, wd, tf)
+            sdf = np.maximum(sdf, m)
+            vein_spine = np.maximum(vein_spine, sp)
+        # Tapered basal petiole junction
+        base_stem = np.where((t_uv >= 0.02) & (t_uv <= 0.22), (0.065 - np.abs(cx_uv)) / 0.025, -2.0)
+        sdf = np.maximum(sdf, base_stem)
+        alpha = np.clip(sdf * 2.4 + 0.5, 0.0, 1.0)
+        alpha *= np.clip(t_uv * 28.0, 0.0, 1.0) * np.clip((1.0 - t_uv) * 24.0, 0.0, 1.0)
+
+        # Bright velvety green lamina + bold deep purple central & primary-lobe vein stripe
+        midrib_core = np.exp(-((cx_uv * 24.0) ** 2)) * np.clip(1.0 - t_uv * 0.45, 0.0, 1.0) * np.clip(t_uv * 16.0, 0.0, 1.0)
+        purple_vein = np.clip(np.maximum(midrib_core * 1.15, vein_spine * 0.92), 0.0, 1.0)
+        purple_halo = np.clip(purple_vein ** 0.55, 0.0, 1.0)
+
+        velvet_green = np.array([0.22, 0.66, 0.14], dtype=np.float32) * (0.88 + 0.28 * n_broad[..., None])
+        lime_shift = np.array([0.34, 0.78, 0.19], dtype=np.float32)
+        lamina = velvet_green * (1.0 - 0.35 * n_fine[..., None]) + lime_shift * (0.35 * n_fine[..., None])
+        lamina += (moss_alb - 0.5) * 0.12
+        deep_purple = np.array([0.22, 0.03, 0.34], dtype=np.float32)
+        soft_purple = np.array([0.36, 0.09, 0.48], dtype=np.float32)
+        alb = lamina * (1.0 - purple_halo[..., None] * 0.65) + soft_purple * (purple_halo[..., None] * 0.65)
+        alb = alb * (1.0 - purple_vein[..., None] * 0.85) + deep_purple * (purple_vein[..., None] * 0.85)
+        h = purple_vein * 0.72 + n_fine * 0.28
+        nrm = combine_normals(moss_nrm * 0.35, height_to_normal(h, 3.4), 0.80)
+        rgh = np.clip(0.86 + (n_fine - 0.5) * 0.10 - purple_vein * 0.06, 0.72, 0.96)
+        ao = np.clip(0.66 + 0.34 * (1.0 - purple_vein * 0.35), 0.38, 1.0)
+        thick = np.clip(0.46 * (1.0 - purple_vein * 0.55), 0.12, 0.92)
+        save_pbr_set("gnarl_loom_drupebrush", np.clip(alb, 0.02, 0.95), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    if should_gen("jaw_spindle_candelabra"):
+        n_fine = fbm_noise(2911, 5)
+        # Asymmetric sickle-curved narrow dagger blade with fierce bone-ivory sawtooth margins
+        bend = 0.24 * np.sin(t_uv * math.pi * 0.92)
+        cx_s = cx_uv - bend
+        w = 0.32 * np.maximum(np.sin(np.clip(t_uv, 0.0, 1.0) * math.pi), 0.0) ** 0.55 * (1.0 - 0.68 * (t_uv ** 1.5))
+        teeth = 0.055 * (0.5 + 0.5 * np.sin(t_uv * 16.0 * math.tau)) * np.sin(t_uv * math.pi)
+        w_eff = np.maximum(w + teeth, 0.014 * (1.0 - t_uv))
+        dist = np.abs(cx_s) / np.maximum(w_eff, 1e-4)
+        alpha = np.clip((1.0 - dist) * 14.0, 0.0, 1.0) * np.clip(t_uv * 28.0, 0.0, 1.0) * np.clip((1.0 - t_uv) * 24.0, 0.0, 1.0)
+        keel = np.exp(-((cx_s * 18.0) ** 2)) * (1.0 - 0.35 * t_uv)
+        rim_teeth = np.clip((dist - 0.74) * 3.8, 0.0, 1.0) * alpha
+        teal = np.array([0.10, 0.24, 0.27], dtype=np.float32) * (0.85 + 0.30 * n_fine[..., None])
+        bone = np.array([0.84, 0.82, 0.74], dtype=np.float32)
+        alb = teal * (1.0 - np.maximum(keel, rim_teeth * 0.85)[..., None] * 0.78) + bone * (np.maximum(keel, rim_teeth * 0.85)[..., None] * 0.78)
+        h = keel * 0.65 + n_fine * 0.35
+        nrm = combine_normals(moss_nrm * 0.35, height_to_normal(h, 3.0), 0.75)
+        rgh = np.clip(0.46 + (n_fine - 0.5) * 0.16, 0.22, 0.88)
+        ao = np.clip(0.65 + 0.35 * (1.0 - keel * 0.3), 0.35, 1.0)
+        thick = np.clip(0.38 * (1.0 - keel * 0.6), 0.10, 0.88)
+        save_pbr_set("jaw_spindle_candelabra", np.clip(alb, 0.02, 0.95), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    if should_gen("hook_comb_velvet_fern"):
+        n_fine = fbm_noise(2921, 5)
+        n_broad = fbm_noise(2922, 4)
+        # Asymmetrical one-sided comb frond: long curved pinna teeth on cx > 0, narrow notched flange on cx < 0
+        env = np.maximum(np.sin(np.clip(t_uv, 0.0, 1.0) * math.pi), 0.0) ** 0.62 * (1.0 - 0.45 * (t_uv ** 1.6))
+        comb_teeth = 0.52 * env * (0.35 + 0.65 * np.maximum(0.0, np.sin(t_uv * 18.0 * math.pi)))
+        right_edge = 0.14 * env + comb_teeth
+        left_edge = -0.14 * env - 0.06 * env * (0.5 + 0.5 * np.sin(t_uv * 18.0 * math.pi))
+        alpha_r = np.clip((right_edge - cx_uv) * 18.0, 0.0, 1.0)
+        alpha_l = np.clip((cx_uv - left_edge) * 18.0, 0.0, 1.0)
+        alpha = alpha_r * alpha_l * np.clip(t_uv * 28.0, 0.0, 1.0) * np.clip((1.0 - t_uv) * 22.0, 0.0, 1.0)
+        midrib = np.exp(-((cx_uv * 20.0) ** 2))
+        bruise = np.clip((0.5 + 0.5 * np.sin(t_uv * 9.0 * math.pi + n_broad * 3.0) - 0.55) * 2.5, 0.0, 1.0)
+        verd = np.array([0.24, 0.50, 0.28], dtype=np.float32) * (0.85 + 0.30 * n_fine[..., None])
+        plum = np.array([0.16, 0.07, 0.21], dtype=np.float32)
+        alb = verd * (1.0 - bruise[..., None] * 0.65) + plum * (bruise[..., None] * 0.65)
+        alb = alb * (1.0 - midrib[..., None] * 0.40) + np.array([0.42, 0.56, 0.26], dtype=np.float32) * (midrib[..., None] * 0.40)
+        h = midrib * 0.60 + n_fine * 0.40
+        nrm = combine_normals(moss_nrm * 0.35, height_to_normal(h, 2.8), 0.75)
+        rgh = np.clip(0.76 + (n_fine - 0.5) * 0.12, 0.55, 0.94)
+        ao = np.clip(0.64 + 0.36 * (1.0 - bruise * 0.3), 0.35, 1.0)
+        thick = np.clip(0.45 * (1.0 - midrib * 0.5), 0.12, 0.90)
+        save_pbr_set("hook_comb_velvet_fern", np.clip(alb, 0.02, 0.94), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    if should_gen("goblet_snare_rush"):
+        n_fine = fbm_noise(2931, 4)
+        alpha, vein_h, midrib = leaf_card_alpha_and_veins(u, v, 0.24, 1.65, 0.38, 0.0, 0.0, 20.0, 0.0, 0.0, n_fine)
+        stripe = np.exp(-(((np.abs(cx_uv) - 0.055) * 26.0) ** 2)) + midrib * 0.8
+        stripe = np.clip(stripe, 0.0, 1.0)
+        olive_bronze = np.array([0.22, 0.28, 0.14], dtype=np.float32) * (0.86 + 0.28 * n_fine[..., None])
+        sulfur = np.array([0.76, 0.80, 0.28], dtype=np.float32)
+        alb = olive_bronze * (1.0 - stripe[..., None] * 0.75) + sulfur * (stripe[..., None] * 0.75)
+        h = vein_h * 0.60 + n_fine * 0.40
+        nrm = combine_normals(moss_nrm * 0.35, height_to_normal(h, 2.6), 0.70)
+        rgh = np.clip(0.38 + (n_fine - 0.5) * 0.16, 0.18, 0.85)
+        ao = np.clip(0.66 + 0.34 * (1.0 - vein_h * 0.3), 0.38, 1.0)
+        thick = np.clip(0.42 * (1.0 - midrib * 0.5), 0.12, 0.88)
+        save_pbr_set("goblet_snare_rush", np.clip(alb, 0.02, 0.94), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    if should_gen("velvet_spur_knucklewort"):
+        n_fine = fbm_noise(2941, 5)
+        n_broad = fbm_noise(2942, 4)
+        # 5-pointed jagged splayed star/hand-lobed ground leaf
+        lobe_defs = [
+            (0.0, 0.18, 1.5708, 0.76, 0.22, 5.0),
+            (0.0, 0.18, 1.5708 - 0.68, 0.66, 0.19, 4.0),
+            (0.0, 0.18, 1.5708 + 0.68, 0.66, 0.19, 4.0),
+            (0.0, 0.15, 1.5708 - 1.38, 0.52, 0.16, 3.0),
+            (0.0, 0.15, 1.5708 + 1.38, 0.52, 0.16, 3.0),
+        ]
+        sdf = np.full_like(t_uv, -2.0)
+        vein_spine = np.zeros_like(t_uv)
+        for x0, y0, ang, ln, wd, tf in lobe_defs:
+            m, sp = _lobe_sdf(cx_uv, t_uv, x0, y0, ang, ln, wd, tf)
+            sdf = np.maximum(sdf, m)
+            vein_spine = np.maximum(vein_spine, sp)
+        base_stem = np.where((t_uv >= 0.02) & (t_uv <= 0.22), (0.075 - np.abs(cx_uv)) / 0.025, -2.0)
+        sdf = np.maximum(sdf, base_stem)
+        alpha = np.clip(sdf * 2.4 + 0.5, 0.0, 1.0) * np.clip(t_uv * 28.0, 0.0, 1.0) * np.clip((1.0 - t_uv) * 24.0, 0.0, 1.0)
+        midrib_core = np.exp(-((cx_uv * 22.0) ** 2)) * np.clip(1.0 - t_uv * 0.45, 0.0, 1.0) * np.clip(t_uv * 16.0, 0.0, 1.0)
+        lichen_vein = np.clip(np.maximum(midrib_core, vein_spine * 0.90), 0.0, 1.0)
+
+        plum_char = np.array([0.20, 0.10, 0.24], dtype=np.float32) * (0.85 + 0.30 * n_broad[..., None])
+        lichen_grn = np.array([0.42, 0.82, 0.24], dtype=np.float32)
+        alb = plum_char * (1.0 - lichen_vein[..., None] * 0.88) + lichen_grn * (lichen_vein[..., None] * 0.88)
+        alb += (moss_alb - 0.5) * 0.10
+        h = lichen_vein * 0.70 + n_fine * 0.30
+        nrm = combine_normals(moss_nrm * 0.35, height_to_normal(h, 3.2), 0.80)
+        rgh = np.clip(0.88 + (n_fine - 0.5) * 0.08, 0.75, 0.96)
+        ao = np.clip(0.62 + 0.38 * (1.0 - lichen_vein * 0.25), 0.35, 1.0)
+        thick = np.clip(0.48 * (1.0 - lichen_vein * 0.45), 0.14, 0.92)
+        save_pbr_set("velvet_spur_knucklewort", np.clip(alb, 0.02, 0.95), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    # ------------------------------------------------------------------
     # 3. Tileable / Sculptural Flora (clean procedural fungi, lichens, mosses, succulents)
     # ------------------------------------------------------------------
     # Clean procedural organic fungal textures (ZERO humus_albedo.jpg dirt/leaves!)

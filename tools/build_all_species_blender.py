@@ -852,6 +852,8 @@ class MeshBuilder:
         flute_amp: float = 0.10,
         seed: int = 1,
         max_h: float = 1.0,
+        uv2_x_corolla: float = 2.0,
+        wart_mask_corolla: float = 0.06,
     ):
         """Gracefully arched pedicel + calyx + hollow scalloped bell/lantern corolla + inner stamens."""
         delta = organ_pos - anchor
@@ -931,7 +933,7 @@ class MeshBuilder:
                 pos = calyx_base + rad_d * (bell_r * fl) + axis * (ax_off + scallop_z)
                 if ri == outer_n:
                     rim_pts.append(pos)
-                self._push_v(pos, (s / segs, v_tex), (2.0, _clamp01(pos.z / max_h)), (ao_v, 1.0, 0.06, organ_id))
+                self._push_v(pos, (s / segs, v_tex), (uv2_x_corolla, _clamp01(pos.z / max_h)), (ao_v, 1.0, wart_mask_corolla, organ_id))
         for ri in range(total_rings):
             for s in range(segs):
                 sn = (s + 1) % segs
@@ -943,7 +945,7 @@ class MeshBuilder:
                 if sn == 0:
                     self.uv_seams[len(self.faces) - 1] = (1.0, (1, 2))
         # Close inner throat center
-        throat_c = self._push_v(calyx_base + axis * (length * 0.14), (0.5, 0.2), (2.0, _clamp01(calyx_base.z / max_h)), (0.22, 1.0, 0.06, organ_id))
+        throat_c = self._push_v(calyx_base + axis * (length * 0.14), (0.5, 0.2), (uv2_x_corolla, _clamp01(calyx_base.z / max_h)), (0.22, 1.0, wart_mask_corolla, organ_id))
         last_ring = start_idx + total_rings * segs
         for s in range(segs):
             sn = (s + 1) % segs
@@ -956,7 +958,7 @@ class MeshBuilder:
             rad_d = u_ax * math.cos(sa) + v_ax * math.sin(sa)
             s0 = calyx_base + axis * (length * 0.22) + rad_d * (radius * 0.12)
             s1 = calyx_base + axis * (length * 0.66) + rad_d * (radius * 0.22)
-            self.add_tube([s0, s1], [pedicel_r * 0.48, pedicel_r * 0.36], sides=4, uv2_x=2.0, max_h=max_h, closed_tip_bud=True, anat_tag=1.0, wart_mask=0.08, base_ao=0.55, seed=seed * 31 + st_i)
+            self.add_tube([s0, s1], [pedicel_r * 0.48, pedicel_r * 0.36], sides=4, uv2_x=uv2_x_corolla, max_h=max_h, closed_tip_bud=True, anat_tag=1.0, wart_mask=0.08, base_ao=0.55, seed=seed * 31 + st_i)
 
     def add_open_blossom(
         self,
@@ -4440,6 +4442,493 @@ def build_emerald_velvet_bolster_moss(stage: int, variant: int = 0):
     _export_flora(b, "emerald_velvet_bolster_moss", stage, variant)
 
 
+def _add_dusty_hairy_flower_with_drupes(
+    b: MeshBuilder,
+    anchor: Vector,
+    out_dir: Vector,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+    with_drupes: bool = True,
+):
+    """Dusty, hairy cupped 6-lobed flower with 3D trichome filaments + thin petioles dangling gleaming yellow drupes underneath."""
+    d_flat = Vector((out_dir.x, out_dir.y, 0.0))
+    if d_flat.length < 1e-4:
+        d_flat = Vector((1.0, 0.0, 0.0))
+    d_flat.normalize()
+    fl_dir = (d_flat * 0.72 + Vector((0.0, 0.0, 0.68))).normalized()
+    fl_pos = anchor + fl_dir * rng.uniform(0.028, 0.042)
+    rad = rng.uniform(0.027, 0.034)
+    length = rng.uniform(0.030, 0.038)
+
+    # Cupped dusty hairy flower corolla (uv2_x = 3.0)
+    b.add_bell_corolla(
+        anchor,
+        fl_pos,
+        radius=rad,
+        length=length,
+        pedicel_r=0.0020,
+        lobes=6,
+        flare=1.32,
+        sepals=6,
+        flute_amp=0.14,
+        seed=seed,
+        max_h=max_h,
+        uv2_x_corolla=3.0,
+        wart_mask_corolla=0.28,
+    )
+
+    # 14-18 projecting curved 3D trichome hair filaments around calyx and corolla rim
+    ref = Vector((0.0, 0.0, 1.0)) if abs(fl_dir.z) < 0.90 else Vector((1.0, 0.0, 0.0))
+    u_ax = ref.cross(fl_dir).normalized()
+    v_ax = fl_dir.cross(u_ax).normalized()
+    calyx_c = fl_pos - fl_dir * (length * 0.35)
+    n_hairs = rng.randint(14, 18)
+    for h_i in range(n_hairs):
+        ha = (h_i / n_hairs) * math.tau + rng.uniform(-0.22, 0.22)
+        radial = (u_ax * math.cos(ha) + v_ax * math.sin(ha)).normalized()
+        ring_q = 0.25 if h_i % 2 == 0 else 0.75
+        h_base = calyx_c + fl_dir * (length * ring_q * 0.75) + radial * (rad * (0.52 + 0.52 * ring_q))
+        h_len = rng.uniform(0.015, 0.025)
+        h_dir = (radial * 0.85 + fl_dir * rng.uniform(0.15, 0.55)).normalized()
+        h_mid = h_base + h_dir * (h_len * 0.52) + Vector((0.0, 0.0, rng.uniform(-0.004, 0.006)))
+        h_tip = h_base + h_dir * h_len + Vector((0.0, 0.0, rng.uniform(-0.008, 0.006)))
+        b.add_tube(
+            [h_base, h_mid, h_tip],
+            [0.0014, 0.0009, 0.00038],
+            sides=4,
+            uv2_x=3.0,
+            max_h=max_h,
+            closed_tip_bud=True,
+            anat_tag=1.0,
+            wart_mask=0.10,
+            base_ao=0.55,
+            seed=seed * 37 + h_i,
+        )
+
+    if not with_drupes:
+        return
+
+    # 2-3 thin drooping petioles emerging directly underneath the flower, dangling clusters of gleaming yellow drupe berries
+    n_pet = rng.randint(2, 3)
+    for p_i in range(n_pet):
+        pa = math.atan2(d_flat.y, d_flat.x) + (p_i - (n_pet - 1) * 0.5) * 0.95 + rng.uniform(-0.25, 0.25)
+        p_out = Vector((math.cos(pa), math.sin(pa), 0.0))
+        p_start = calyx_c - fl_dir * (length * 0.20) + Vector((0.0, 0.0, -0.003))
+        drop_len = rng.uniform(0.056, 0.095)
+        lat_reach = rng.uniform(0.015, 0.030)
+        p_mid = p_start + p_out * (lat_reach * 0.65) + Vector((0.0, 0.0, -drop_len * 0.42))
+        p_end = p_start + p_out * lat_reach + Vector((0.0, 0.0, -drop_len))
+        b.add_tube(
+            [p_start, p_mid, p_end],
+            [0.0014, 0.0011, 0.00085],
+            sides=4,
+            uv2_x=1.0,
+            max_h=max_h,
+            closed_tip_bud=False,
+            anat_tag=0.30,
+            wart_mask=0.15,
+            base_ao=0.38,
+            seed=seed * 53 + p_i,
+        )
+        # Cluster of 2-3 bright gleaming yellow drupe berries at the end of each thin petiole
+        n_drupes = rng.randint(2, 3)
+        for d_i in range(n_drupes):
+            da = (d_i / max(1, n_drupes)) * math.tau + rng.uniform(-0.3, 0.3)
+            dr = rng.uniform(0.0110, 0.0148)
+            off = Vector((math.cos(da) * dr * 0.85, math.sin(da) * dr * 0.85, -dr * (0.65 + 0.35 * (d_i % 2))))
+            berry_c = p_end + off
+            b.add_sculpted_organ(
+                berry_c,
+                dr,
+                dr * rng.uniform(0.92, 1.05),
+                dr * rng.uniform(0.98, 1.12),
+                flute_freq=5,
+                flute_amp=0.04,
+                taper_top=0.12,
+                taper_bot=-0.06,
+                noise_amp=0.03,
+                seed=seed * 71 + p_i * 11 + d_i,
+                uv2_x=2.0,
+                anat_tag=1.0,
+                wart_mask=0.02,
+                base_ao=0.42,
+                max_h=max_h,
+                stacks=10,
+                slices=14,
+            )
+
+
+def build_gnarl_loom_drupebrush(stage: int, variant: int = 0):
+    """Self-folding twisted lumpy oak-like shrub with velvety purple-veined sharply-lobed leaves and yellow drupes under dusty hairy flowers."""
+    rng = random.Random(6401 + stage * 43 + variant * 131)
+    b = MeshBuilder(f"gnarl_loom_drupebrush_s{stage}_v{variant}", botanical=True)
+    max_h = 1.25
+    b.add_root_crown(
+        Vector((0, 0, 0)),
+        r_collar=0.068 if stage == 2 else 0.044,
+        n_roots=6,
+        spread=0.16,
+        root_h=0.08,
+        sink_z=-0.085,
+        seed=6401 + variant,
+        max_h=max_h,
+    )
+
+    trunks = 3 if stage == 1 else (4 + variant % 2)
+    h_scale = 0.58 if stage == 1 else (0.94 + variant * 0.04)
+    sp_scale = 0.28 if stage == 1 else (0.44 + variant * 0.03)
+    all_limbs: list[tuple[list[Vector], float]] = []
+
+    for t_i in range(trunks):
+        base_ang = (t_i / trunks) * math.tau + rng.uniform(-0.35, 0.35)
+        twist_dir = 1.0 if t_i % 2 == 0 else -1.0
+        r_base = (0.044 if stage == 2 else 0.028) * rng.uniform(0.88, 1.14)
+        # 10 organic crooked control points: rise gnarled from root crown, kink outward, then twist & fold back inward through core
+        pts = [
+            Vector((math.cos(base_ang) * 0.015, math.sin(base_ang) * 0.015, 0.0)),
+            Vector((math.cos(base_ang + 0.25 * twist_dir) * 0.045, math.sin(base_ang + 0.25 * twist_dir) * 0.045, h_scale * 0.16)),
+        ]
+        rads = [r_base, r_base * rng.uniform(0.82, 1.12)]
+        cur_ang = base_ang + 0.25 * twist_dir
+        for s in range(2, 10):
+            frac = s / 9.0
+            if s <= 4:
+                rad_out = sp_scale * (0.32 + 0.20 * (s - 1)) * rng.uniform(0.80, 1.18)
+                cur_ang += twist_dir * rng.uniform(0.28, 0.55)
+                z_base = h_scale * (0.16 + 0.16 * (s - 1))
+            elif s <= 6:
+                # Sharp lumpy elbow kinking sideways and looping back inward
+                rad_out = sp_scale * rng.uniform(0.55, 0.92)
+                cur_ang += twist_dir * rng.uniform(0.55, 0.95)
+                z_base = h_scale * (0.58 + (0.09 if s % 2 == 1 else -0.05))
+            else:
+                # Fold back across the interior cavity and weave upward
+                rad_out = sp_scale * rng.uniform(0.16, 0.52)
+                cur_ang += twist_dir * rng.uniform(0.42, 0.88)
+                z_base = h_scale * (0.66 + 0.10 * (s - 6))
+            z = max(0.16 if stage == 2 else 0.09, min(max_h * 0.90, z_base * rng.uniform(0.90, 1.12)))
+            pts.append(Vector((math.cos(cur_ang) * rad_out, math.sin(cur_ang) * rad_out, z)))
+            lump = rng.uniform(0.74, 1.42) if s < 8 else rng.uniform(0.72, 1.14)
+            rads.append(max(0.0045, r_base * (1.0 - 0.80 * frac) * lump))
+
+        cr_pts, _ = _catmull_rom(pts, rads, 3)
+        b.add_tube(
+            pts,
+            rads,
+            sides=9,
+            uv2_x=1.0,
+            max_h=max_h,
+            closed=True,
+            closed_tip_bud=True,
+            subdivide=3,
+            collar_exit_q=0.07,
+            nodes=[(0.24, 1.46, "scar"), (0.48, 1.54, "scar"), (0.72, 1.42, "scar")],
+            surface_warts=7 if stage == 2 else 4,
+            rib_freq=4,
+            rib_amp=0.09,
+            anat_tag=0.55,
+            wart_mask=0.86,
+            seed=6401 + t_i * 29 + variant,
+        )
+        all_limbs.append((cr_pts, cur_ang))
+
+        # Secondary crooked branches emerging from elbows and folding back inward or arching outward
+        n_sec = 2 if stage == 1 else 3
+        for s_i in range(n_sec):
+            sq = 0.34 + s_i * 0.22 + rng.uniform(-0.04, 0.04)
+            s_orig, s_tan = _sample_cr(cr_pts, sq)
+            # Alternate folding inward across center vs reaching outward
+            inward_target = Vector((-s_orig.x * 0.75, -s_orig.y * 0.75, s_orig.z + rng.uniform(0.06, 0.22)))
+            out_ang = math.atan2(s_orig.y, s_orig.x) + twist_dir * rng.uniform(0.55, 1.45)
+            out_len = sp_scale * rng.uniform(0.48, 0.78)
+            p1 = s_orig.lerp(inward_target, 0.55) if s_i % 2 == 0 else s_orig + Vector((math.cos(out_ang) * out_len * 0.5, math.sin(out_ang) * out_len * 0.5, rng.uniform(0.05, 0.14)))
+            p2 = p1 + Vector((math.cos(out_ang + 1.1 * twist_dir) * out_len * 0.45, math.sin(out_ang + 1.1 * twist_dir) * out_len * 0.45, rng.uniform(-0.03, 0.11)))
+            p3 = p2 + Vector((math.cos(out_ang - 0.6 * twist_dir) * out_len * 0.35, math.sin(out_ang - 0.6 * twist_dir) * out_len * 0.35, rng.uniform(0.03, 0.12)))
+            sr0 = max(0.008, r_base * (0.48 - 0.10 * s_i))
+            s_rads = [sr0, sr0 * 1.18, sr0 * 0.68, 0.0032]
+            sec_cr, _ = _catmull_rom([s_orig, p1, p2, p3], s_rads, 2)
+            b.add_tube(
+                [s_orig, p1, p2, p3],
+                s_rads,
+                sides=7,
+                uv2_x=1.0,
+                max_h=max_h,
+                closed_tip_bud=True,
+                subdivide=2,
+                collar_exit_q=0.09,
+                nodes=[(0.45, 1.44, "scar")],
+                surface_warts=3 if stage == 2 else 1,
+                anat_tag=0.55,
+                wart_mask=0.80,
+                seed=6401 + t_i * 61 + s_i * 13 + variant,
+            )
+            all_limbs.append((sec_cr, out_ang))
+
+    # Populate outer crooked limbs with sharply-lobed velvety leaves + dusty hairy flowers with yellow drupes underneath
+    flower_count = 0
+    max_flowers = 4 if stage == 1 else (12 + variant)
+    for l_idx, (l_cr, l_ang) in enumerate(all_limbs):
+        n_leaves = 3 if stage == 1 else 4
+        for lf in range(n_leaves):
+            u = 0.42 + 0.48 * (lf / max(1, n_leaves - 1))
+            pt, _ = _sample_cr(l_cr, u)
+            side = 1 if (lf + l_idx) % 2 == 0 else -1
+            la = l_ang + side * rng.uniform(0.55, 1.35) + rng.uniform(-0.2, 0.2)
+            pet = pt + Vector((math.cos(la) * 0.018, math.sin(la) * 0.018, 0.010))
+            b.add_tube([pt, pet], [0.0022, 0.0012], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=6401 + l_idx * 31 + lf)
+            llen = rng.uniform(0.155, 0.210) * (0.80 if stage == 1 else 1.0)
+            b.add_textured_card(
+                pet,
+                Vector((math.cos(la), math.sin(la), rng.uniform(0.08, 0.30))).normalized(),
+                Vector((0, 0, 1)),
+                llen,
+                llen * 0.44,
+                long_segs=5,
+                across_segs=4,
+                camber=0.09,
+                midrib_fold=0.14,
+                droop=0.12,
+                uv2_x=0.0,
+                max_h=max_h,
+                sub_id=_sub_id(l_idx * 41 + lf * 7 + variant),
+            )
+        tip_p, tip_tan = _sample_cr(l_cr, 1.0)
+        _add_terminal_cluster(
+            b,
+            tip_p,
+            tip_tan,
+            4 if stage == 1 else 5,
+            0.165 * (0.82 if stage == 1 else 1.0),
+            0.075 * (0.82 if stage == 1 else 1.0),
+            rng,
+            max_h,
+            64010 + l_idx * 19 + variant,
+            pitch_bias=0.16,
+            camber=0.08,
+            droop=0.12,
+            petiole_len=0.015,
+        )
+
+        # Place dusty hairy flowers + dangling yellow drupe clusters on outer arches and tips
+        if flower_count < max_flowers:
+            fq = 0.72 if l_idx % 2 == 0 else 0.90
+            f_anc, _ = _sample_cr(l_cr, fq)
+            out_v = Vector((f_anc.x, f_anc.y, 0.0))
+            if out_v.length < 0.04:
+                out_v = Vector((math.cos(l_ang), math.sin(l_ang), 0.0))
+            _add_dusty_hairy_flower_with_drupes(
+                b,
+                f_anc,
+                out_v,
+                rng,
+                max_h,
+                seed=64500 + l_idx * 23 + variant,
+                with_drupes=(stage == 2 or flower_count % 2 == 0),
+            )
+            flower_count += 1
+
+    _export_flora(b, "gnarl_loom_drupebrush", stage, variant)
+
+
+def build_jaw_spindle_candelabra(stage: int, variant: int = 0):
+    """Zig-zagging candelabra shrub with sickle-serrated leaves and split chalky husks gaping over vermilion seed-stones."""
+    rng = random.Random(6402 + stage * 47 + variant * 137)
+    b = MeshBuilder(f"jaw_spindle_candelabra_s{stage}_v{variant}", botanical=True)
+    max_h = 1.15
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.045 if stage == 2 else 0.028, n_roots=5, spread=0.12, root_h=0.06, sink_z=-0.075, seed=6402 + variant, max_h=max_h)
+
+    stems = 3 if stage == 1 else (4 + variant % 2)
+    h_max = 0.54 if stage == 1 else (0.94 + variant * 0.04)
+    for s in range(stems):
+        ang = (s / stems) * math.tau + rng.uniform(-0.30, 0.30)
+        sw = 1 if s % 2 == 0 else -1
+        pts = [
+            Vector((math.cos(ang) * 0.015, math.sin(ang) * 0.015, 0.0)),
+            Vector((math.cos(ang + 0.35 * sw) * 0.11, math.sin(ang + 0.35 * sw) * 0.11, h_max * 0.30)),
+            Vector((math.cos(ang - 0.42 * sw) * 0.22, math.sin(ang - 0.42 * sw) * 0.22, h_max * 0.62)),
+            Vector((math.cos(ang + 0.18 * sw) * 0.28, math.sin(ang + 0.18 * sw) * 0.28, h_max)),
+        ]
+        rads = [0.022 if stage == 2 else 0.014, 0.018, 0.013, 0.005]
+        cr_pts, _ = _catmull_rom(pts, rads, 1)
+        b.add_tube(pts, rads, sides=7, uv2_x=1.0, max_h=max_h, closed_tip_bud=True, subdivide=1, nodes=[(0.33, 1.48, "scar"), (0.67, 1.45, "scar")], anat_tag=0.55, wart_mask=0.72, seed=6402 + s * 19 + variant)
+
+        # Candelabra side forks + jagged sickle leaves
+        for f_i in range(2 if stage == 1 else 3):
+            fq = 0.36 + f_i * 0.28
+            orig, _ = _sample_cr(cr_pts, fq)
+            fa = ang + (1 if (f_i + s) % 2 == 0 else -1) * rng.uniform(0.65, 1.15)
+            fl = rng.uniform(0.16, 0.26)
+            p1 = orig + Vector((math.cos(fa) * fl * 0.45, math.sin(fa) * fl * 0.45, 0.04))
+            p2 = orig + Vector((math.cos(fa) * fl, math.sin(fa) * fl, rng.uniform(0.16, 0.26)))
+            b.add_tube([orig, p1, p2], [0.009, 0.006, 0.0025], sides=6, uv2_x=1.0, max_h=max_h, closed_tip_bud=True, subdivide=1, nodes=[(0.5, 1.40, "scar")], anat_tag=0.55, seed=s * 43 + f_i)
+
+            for k in range(3):
+                la = fa + (k - 1) * 0.72
+                b.add_textured_card(p1.lerp(p2, 0.4 + k * 0.25), Vector((math.cos(la), math.sin(la), 0.28)).normalized(), Vector((0, 0, 1)), 0.145, 0.046, long_segs=5, across_segs=3, camber=0.10, droop=0.06, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(s * 31 + f_i * 7 + k))
+
+            # Gaping split chalky husk (uv2_x=3.0) clasping gleaming vermilion seed-stone (uv2_x=2.0)
+            if stage == 2 or f_i == 1:
+                pod_c = p2 + Vector((0, 0, 0.022))
+                for jaw in (-1, 1):
+                    ja = fa + jaw * 0.35
+                    j_dir = Vector((math.cos(ja) * 0.38, math.sin(ja) * 0.38, 0.92)).normalized()
+                    b.add_textured_card(p2, j_dir, Vector((math.cos(fa), math.sin(fa), 0.0)), 0.052, 0.018, long_segs=4, across_segs=3, camber=0.22, droop=-0.05, uv2_x=3.0, max_h=max_h, sub_id=_sub_id(s * 59 + f_i * 3 + jaw))
+                b.add_sculpted_organ(pod_c, 0.014, 0.014, 0.017, flute_freq=4, flute_amp=0.05, taper_top=0.18, seed=s * 71 + f_i, uv2_x=2.0, anat_tag=1.0, wart_mask=0.02, base_ao=0.45, max_h=max_h, stacks=10, slices=14)
+
+        tip_p, tip_t = _sample_cr(cr_pts, 1.0)
+        _add_terminal_cluster(b, tip_p, tip_t, 4, 0.14, 0.045, rng, max_h, s * 89 + variant, pitch_bias=0.26, camber=0.10, droop=0.06, petiole_len=0.012)
+
+    _export_flora(b, "jaw_spindle_candelabra", stage, variant)
+
+
+def build_hook_comb_velvet_fern(stage: int, variant: int = 0):
+    """Hunched scaly rhizome fern with inward-curled scorpion-hook comb fronds, soot-ochre spore tassels, and lime nectar beads."""
+    rng = random.Random(6403 + stage * 53 + variant * 139)
+    b = MeshBuilder(f"hook_comb_velvet_fern_s{stage}_v{variant}", botanical=True)
+    max_h = 0.72
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.042 if stage == 2 else 0.028, n_roots=5, spread=0.11, root_h=0.045, sink_z=-0.070, seed=6403 + variant, max_h=max_h)
+    # Hunched scaly rhizome mound
+    b.add_sculpted_organ(Vector((0.0, 0.0, 0.030)), 0.048, 0.042, 0.036, flute_freq=6, flute_amp=0.12, seed=6403 + variant, uv2_x=1.0, anat_tag=0.55, wart_mask=0.85, max_h=max_h)
+
+    fronds = 6 if stage == 1 else (9 + variant)
+    for f_i in range(fronds):
+        ang = (f_i / fronds) * math.tau + rng.uniform(-0.22, 0.22)
+        flen = (0.28 if stage == 1 else 0.44) * rng.uniform(0.84, 1.16)
+        hw = flen * 0.16
+        # Build strongly arching + tip-curled comb frond
+        d_rad = Vector((math.cos(ang), math.sin(ang), 0.0))
+        side_v = Vector((-d_rad.y, d_rad.x, 0.0))
+        segs_l = 10
+        segs_w = 3
+        start_idx = len(b.verts)
+        sub = _sub_id(6403 + f_i * 17 + variant)
+        arch_pts: list[Vector] = []
+        for r in range(segs_l + 1):
+            v = r / segs_l
+            # Rise steeply, arch over, then hook tightly inward/downward at distal tip
+            curl_back = max(0.0, (v - 0.70) / 0.30)
+            rad_dist = flen * (v * 0.92 - 0.16 * (curl_back ** 2))
+            z_h = 0.035 + flen * (0.68 * math.sin(v * math.pi * 0.76) - 0.24 * (curl_back ** 1.7))
+            c_pt = d_rad * rad_dist + Vector((0.0, 0.0, z_h))
+            arch_pts.append(c_pt)
+            w_s = math.sin(max(0.05, v) * math.pi * 0.92) ** 0.65
+            for c in range(segs_w + 1):
+                u = c / segs_w
+                xn = (u - 0.5) * 2.0
+                pos = c_pt + side_v * (xn * hw * w_s) + Vector((0.0, 0.0, 0.010 * abs(xn)))
+                b._push_v(pos, (u, v), (0.0, _clamp01(pos.z / max_h)), (0.45 + 0.55 * min(1.0, v * 3.0), 0.0, 0.08, sub))
+        for r in range(segs_l):
+            for c in range(segs_w):
+                a = start_idx + r * (segs_w + 1) + c
+                b_i = a + 1
+                d_i = start_idx + (r + 1) * (segs_w + 1) + c
+                e_i = d_i + 1
+                b.faces.append((a, b_i, e_i, d_i))
+
+        # Dusty soot-ochre underside spore tassels (uv2_x=3.0) + glistening lime nectar beads (uv2_x=2.0)
+        if stage == 2 or f_i % 2 == 0:
+            anc = arch_pts[5]
+            drop_p = anc + Vector((0.0, 0.0, -0.042))
+            b.add_tube([anc, drop_p], [0.0018, 0.0009], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=f_i * 19 + variant)
+            b.add_sculpted_organ(drop_p, 0.011, 0.011, 0.018, flute_freq=6, flute_amp=0.18, taper_top=0.35, seed=f_i * 23 + variant, uv2_x=3.0, anat_tag=1.0, wart_mask=0.55, max_h=max_h)
+            bead_p = drop_p + Vector((0.0, 0.0, -0.018))
+            b.add_sculpted_organ(bead_p, 0.0065, 0.0065, 0.0075, flute_freq=4, flute_amp=0.03, seed=f_i * 29 + variant, uv2_x=2.0, anat_tag=1.0, wart_mask=0.02, max_h=max_h)
+
+    _export_flora(b, "hook_comb_velvet_fern", stage, variant)
+
+
+def build_goblet_snare_rush(stage: int, variant: int = 0):
+    """Helical bog-pipes with sulfur-striped basal blades and bristle-fringed hooded goblets housing acid-lime lure beads."""
+    rng = random.Random(6404 + stage * 59 + variant * 149)
+    b = MeshBuilder(f"goblet_snare_rush_s{stage}_v{variant}", botanical=True)
+    max_h = 0.80
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.038 if stage == 2 else 0.024, n_roots=5, spread=0.11, root_h=0.04, sink_z=-0.075, seed=6404 + variant, max_h=max_h)
+
+    # Basal twisted striped strap blades
+    blades = 5 if stage == 1 else (8 + variant)
+    for bl in range(blades):
+        ang = (bl / blades) * math.tau + rng.uniform(-0.25, 0.25)
+        blen = rng.uniform(0.24, 0.38) * (0.76 if stage == 1 else 1.0)
+        b.add_textured_card(Vector((0, 0, 0.01)), Vector((math.cos(ang), math.sin(ang), rng.uniform(0.65, 1.05))).normalized(), Vector((0, 0, 1)), blen, 0.022, long_segs=7, across_segs=3, camber=0.12, droop=0.16, roll=rng.uniform(-0.35, 0.35), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(6404 + bl * 11 + variant))
+
+    # Leaning helical bog-pipes topped with bristle-fringed hooded goblets
+    pipes = 4 if stage == 1 else (6 + variant % 2)
+    for p_i in range(pipes):
+        ang = (p_i / pipes) * math.tau + rng.uniform(-0.30, 0.30)
+        ph = (0.36 if stage == 1 else 0.62) * rng.uniform(0.84, 1.14)
+        lean = rng.uniform(0.08, 0.16)
+        pts = [
+            Vector((math.cos(ang) * 0.012, math.sin(ang) * 0.012, 0.0)),
+            Vector((math.cos(ang + 0.35) * lean * 0.45, math.sin(ang + 0.35) * lean * 0.45, ph * 0.35)),
+            Vector((math.cos(ang - 0.25) * lean * 0.85, math.sin(ang - 0.25) * lean * 0.85, ph * 0.72)),
+            Vector((math.cos(ang + 0.15) * lean, math.sin(ang + 0.15) * lean, ph)),
+        ]
+        b.add_tube(pts, [0.0085, 0.0072, 0.0058, 0.0045], sides=7, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, wart_mask=0.35, seed=6404 + p_i * 17 + variant)
+
+        # Hooded dusty goblet (uv2_x=3.0) + inward bristles (uv2_x=3.0) + acid-lime lure drop (uv2_x=2.0)
+        top = pts[-1]
+        cup_dir = Vector((math.cos(ang) * 0.32, math.sin(ang) * 0.32, 0.94)).normalized()
+        cup_pos = top + cup_dir * 0.036
+        rad = 0.022 if stage == 2 else 0.016
+        b.add_bell_corolla(top, cup_pos, radius=rad, length=0.044, pedicel_r=0.0032, lobes=5, flare=1.35, sepals=4, flute_amp=0.12, seed=6404 + p_i * 29 + variant, max_h=max_h, uv2_x_corolla=3.0, wart_mask_corolla=0.22)
+        ref = Vector((0, 0, 1)) if abs(cup_dir.z) < 0.9 else Vector((1, 0, 0))
+        u_ax = ref.cross(cup_dir).normalized()
+        v_ax = cup_dir.cross(u_ax).normalized()
+        for br in range(10):
+            ba = (br / 10.0) * math.tau
+            r_d = (u_ax * math.cos(ba) + v_ax * math.sin(ba)).normalized()
+            b0 = cup_pos + cup_dir * 0.026 + r_d * (rad * 1.15)
+            b1 = cup_pos + cup_dir * 0.034 + r_d * (rad * 0.45)
+            b.add_tube([b0, b1], [0.0012, 0.00035], sides=4, uv2_x=3.0, max_h=max_h, closed_tip_bud=True, anat_tag=1.0, seed=p_i * 41 + br)
+        # Acid-lime lure bead inside goblet throat
+        b.add_sculpted_organ(cup_pos + cup_dir * 0.014, 0.0085, 0.0085, 0.0095, flute_freq=4, flute_amp=0.03, seed=p_i * 53 + variant, uv2_x=2.0, anat_tag=1.0, wart_mask=0.02, max_h=max_h)
+
+    _export_flora(b, "goblet_snare_rush", stage, variant)
+
+
+def build_velvet_spur_knucklewort(stage: int, variant: int = 0):
+    """Low velvety plum-charcoal jagged-leaf rosette with elbowed pale stalks bearing dusty spiky rust bur-blossoms over violet knuckle-berries."""
+    rng = random.Random(6405 + stage * 61 + variant * 151)
+    b = MeshBuilder(f"velvet_spur_knucklewort_s{stage}_v{variant}", botanical=True)
+    max_h = 0.38
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.026 if stage == 2 else 0.018, n_roots=4, spread=0.08, root_h=0.025, sink_z=-0.065, seed=6405 + variant, max_h=max_h)
+
+    leaves = 7 if stage == 1 else (11 + variant)
+    for l_i in range(leaves):
+        ang = l_i * 2.399963 + variant * 0.4 + rng.uniform(-0.18, 0.18)
+        llen = rng.uniform(0.11, 0.165) * (0.76 if stage == 1 else 1.0)
+        pitch = 0.14 if l_i < leaves // 2 else 0.34
+        b.add_textured_card(Vector((0, 0, 0.012)), Vector((math.cos(ang), math.sin(ang), pitch)).normalized(), Vector((0, 0, 1)), llen, llen * 0.45, long_segs=5, across_segs=4, camber=0.08, midrib_fold=0.10, droop=0.12, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(6405 + l_i * 13 + variant))
+
+    # Crooked elbowed bone-pale stalks arching over the rosette
+    stalks = 3 if stage == 1 else (5 + variant % 2)
+    for s_i in range(stalks):
+        ang = (s_i / stalks) * math.tau + rng.uniform(-0.35, 0.35)
+        sh = (0.17 if stage == 1 else 0.27) * rng.uniform(0.86, 1.14)
+        p0 = Vector((0, 0, 0.015))
+        p1 = Vector((math.cos(ang) * 0.045, math.sin(ang) * 0.045, sh * 0.65))
+        p2 = Vector((math.cos(ang + 0.55) * 0.095, math.sin(ang + 0.55) * 0.095, sh))
+        p3 = Vector((math.cos(ang + 0.85) * 0.130, math.sin(ang + 0.85) * 0.130, sh * 0.80))
+        b.add_tube([p0, p1, p2, p3], [0.0055, 0.0045, 0.0038, 0.0024], sides=6, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, subdivide=1, nodes=[(0.45, 1.45, "scar"), (0.78, 1.40, "scar")], anat_tag=0.30, wart_mask=0.35, seed=6405 + s_i * 23 + variant)
+
+        # Dusty spiky rust-ochre bur-blossom (uv2_x=3.0) sheltering gleaming violet knuckle-berries (uv2_x=2.0)
+        bur_c = p3
+        b.add_sculpted_organ(bur_c, 0.014, 0.014, 0.012, flute_freq=6, flute_amp=0.14, seed=s_i * 31 + variant, uv2_x=3.0, anat_tag=1.0, wart_mask=0.55, max_h=max_h)
+        for sp in range(12):
+            sa = (sp / 12.0) * math.tau
+            sz = 0.25 if sp % 2 == 0 else 0.65
+            sd = Vector((math.cos(sa), math.sin(sa), sz)).normalized()
+            b.add_tube([bur_c + sd * 0.010, bur_c + sd * 0.025], [0.0013, 0.00035], sides=4, uv2_x=3.0, max_h=max_h, closed_tip_bud=True, anat_tag=1.0, seed=s_i * 47 + sp)
+
+        for kb in range(2 if stage == 1 else 3):
+            ka = ang + (kb - 1) * 0.9
+            bp = bur_c + Vector((math.cos(ka) * 0.012, math.sin(ka) * 0.012, -0.015))
+            b.add_sculpted_organ(bp, 0.0085, 0.0085, 0.0095, flute_freq=4, flute_amp=0.04, seed=s_i * 61 + kb, uv2_x=2.0, anat_tag=1.0, wart_mask=0.02, max_h=max_h)
+
+    _export_flora(b, "velvet_spur_knucklewort", stage, variant)
+
+
 FLORA_BUILDERS = [
     # Wave 1 Unified (7)
     build_silt_umbrella_fern,
@@ -4510,6 +4999,12 @@ FLORA_BUILDERS = [
     build_ruby_bead_stonecrop_mat,
     build_fen_pearl_cranberry_weave,
     build_emerald_velvet_bolster_moss,
+    # Fantastical / Unconventional Oddities (5) -> Total = 71 active flora
+    build_gnarl_loom_drupebrush,
+    build_jaw_spindle_candelabra,
+    build_hook_comb_velvet_fern,
+    build_goblet_snare_rush,
+    build_velvet_spur_knucklewort,
 ]
 
 

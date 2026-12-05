@@ -1976,7 +1976,7 @@ public partial class VivariumController : Node3D
             "silt_umbrella_fern" or "hump_leaf_bramble" or "rattle_sedge_tussock" or
             "bellows_frond_cycad" or "tank_cradle_rosette" or "shuttlecock_plume_fern" or
             "ribbed_drum_hosta" or "flint_dagger_rosette" or "copper_scale_tea_bush" or
-            "resin_needle_krummholz" => 0.36f,
+            "resin_needle_krummholz" or "hook_comb_velvet_fern" or "velvet_spur_knucklewort" => 0.36f,
             "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "thigmotropic_resin_strangler" or
             "amber_antler_clavaria" => 0.16f,
             _ => 0.24f
@@ -1986,7 +1986,8 @@ public partial class VivariumController : Node3D
             "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "knuckle_cane_reed" or
             "bell_rung_cane_horsetail" or "pitcher_cowl_fungus" or "tallow_bell_stalk" or
             "tiered_pagoda_dogwood" or "wax_lantern_kalmia" or "brook_tassel_willowwort" or
-            "fenestrate_rib_aralia" or "cinder_plume_bottlebrush" or "peat_wing_myrtle" => 0.18f,
+            "fenestrate_rib_aralia" or "cinder_plume_bottlebrush" or "peat_wing_myrtle" or
+            "gnarl_loom_drupebrush" or "jaw_spindle_candelabra" => 0.18f,
             _ => 0.09f
         };
         mat.SetShaderParameter("ground_conform_mode", conformMode);
@@ -2049,12 +2050,19 @@ public partial class VivariumController : Node3D
             "beard_skein_epiphyte" => new Color(0.42f, 0.44f, 0.30f),
             "tiered_pagoda_dogwood" or "fenestrate_rib_aralia" => new Color(0.42f, 0.34f, 0.24f),
             "brook_tassel_willowwort" or "peat_wing_myrtle" => new Color(0.44f, 0.35f, 0.22f),
+            "gnarl_loom_drupebrush" => new Color(0.20f, 0.14f, 0.10f),
+            "jaw_spindle_candelabra" => new Color(0.22f, 0.21f, 0.22f),
+            "hook_comb_velvet_fern" => new Color(0.20f, 0.15f, 0.14f),
+            "goblet_snare_rush" => new Color(0.28f, 0.26f, 0.22f),
+            "velvet_spur_knucklewort" => new Color(0.66f, 0.62f, 0.54f),
             _ => new Color(0.36f, 0.29f, 0.20f)
         });
         mat.SetShaderParameter("stem_woodiness", speciesId switch
         {
             "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pitcher_cowl_fungus" or "amber_antler_clavaria" => 0.08f,
-            "knuckle_cane_reed" or "bell_rung_cane_horsetail" or "rattle_sedge_tussock" or "whorl_plume_mare_tail" or "slate_sabre_flag" => 0.22f,
+            "knuckle_cane_reed" or "bell_rung_cane_horsetail" or "rattle_sedge_tussock" or "whorl_plume_mare_tail" or "slate_sabre_flag" or "goblet_snare_rush" => 0.22f,
+            "hook_comb_velvet_fern" => 0.65f,
+            "velvet_spur_knucklewort" => 0.45f,
             "ribbon_vein_current_weed" or "lantern_bladder_wort" or "silt_curtain_horn_alga" => 0.14f,
             _ => 1.0f
         });
@@ -2088,32 +2096,79 @@ public partial class VivariumController : Node3D
             "velvet_lobelia_trail_mat" => new Color(0.36f, 0.44f, 0.70f),
             "silver_awn_meadow_sward" => new Color(0.72f, 0.68f, 0.52f),
             "fen_pearl_cranberry_weave" => new Color(0.82f, 0.58f, 0.62f),
+            "gnarl_loom_drupebrush" => new Color(1.00f, 0.84f, 0.04f),
+            "jaw_spindle_candelabra" => new Color(0.94f, 0.22f, 0.04f),
+            "hook_comb_velvet_fern" => new Color(0.76f, 0.94f, 0.22f),
+            "goblet_snare_rush" => new Color(0.70f, 0.92f, 0.14f),
+            "velvet_spur_knucklewort" => new Color(0.60f, 0.22f, 0.82f),
             _ => new Color(0.48f, 0.30f, 0.16f)
         });
         mat.SetShaderParameter("secondary_roughness", speciesId switch
         {
             "thigmotropic_resin_strangler" or "dew_lens_puddle_violet" or "glass_bead_mist_lichen" or "bubble_comb_creek_moss" or "tank_cradle_rosette" or "resin_needle_krummholz" => 0.11f,
+            "gnarl_loom_drupebrush" or "jaw_spindle_candelabra" or "hook_comb_velvet_fern" or "goblet_snare_rush" or "velvet_spur_knucklewort" => 0.19f,
             "tallow_bell_stalk" or "wax_bead_umbrella_sedge" or "siphon_bulb_air_vine" or "lantern_bladder_wort" or "wax_lantern_kalmia" or "creeping_garnet_cotoneaster" or "fen_pearl_cranberry_weave" => 0.24f,
             "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "bell_rung_cane_horsetail" or "chimney_spore_bog_lotus" => 0.68f,
             _ => 0.36f
         });
+        mat.SetShaderParameter("secondary_clearcoat", speciesId switch
+        {
+            "gnarl_loom_drupebrush" => 0.94f,
+            "jaw_spindle_candelabra" => 0.90f,
+            "hook_comb_velvet_fern" or "goblet_snare_rush" or "velvet_spur_knucklewort" => 0.92f,
+            _ => 0.38f
+        });
+        mat.SetShaderParameter("tertiary_color", speciesId switch
+        {
+            "gnarl_loom_drupebrush" => new Color(0.64f, 0.58f, 0.62f),
+            "jaw_spindle_candelabra" => new Color(0.84f, 0.80f, 0.72f),
+            "hook_comb_velvet_fern" => new Color(0.48f, 0.37f, 0.24f),
+            "goblet_snare_rush" => new Color(0.38f, 0.25f, 0.36f),
+            "velvet_spur_knucklewort" => new Color(0.64f, 0.34f, 0.18f),
+            _ => new Color(0.65f, 0.60f, 0.62f)
+        });
+        mat.SetShaderParameter("tertiary_roughness", speciesId switch
+        {
+            "gnarl_loom_drupebrush" => 0.94f,
+            "jaw_spindle_candelabra" => 0.84f,
+            "hook_comb_velvet_fern" or "velvet_spur_knucklewort" => 0.93f,
+            "goblet_snare_rush" => 0.86f,
+            _ => 0.92f
+        });
+        mat.SetShaderParameter("tertiary_fuzz", speciesId switch
+        {
+            "gnarl_loom_drupebrush" => 0.88f,
+            "jaw_spindle_candelabra" => 0.42f,
+            "hook_comb_velvet_fern" => 0.72f,
+            "goblet_snare_rush" => 0.58f,
+            "velvet_spur_knucklewort" => 0.80f,
+            _ => 0.75f
+        });
+        mat.SetShaderParameter("leaf_velvet", speciesId switch
+        {
+            "gnarl_loom_drupebrush" => 0.78f,
+            "velvet_spur_knucklewort" => 0.74f,
+            "hook_comb_velvet_fern" => 0.45f,
+            _ => 0.0f
+        });
         mat.SetShaderParameter("cuticle_clearcoat", speciesId switch
         {
             "ribbon_vein_current_weed" or "dew_lens_puddle_violet" or "bubble_comb_creek_moss" or "lantern_bladder_wort" or "copper_rim_pennywort_mat" => 0.32f,
-            "coin_pelt_floating_mat" or "wire_stitch_runner" or "thigmotropic_resin_strangler" or "tank_cradle_rosette" or "copper_scale_tea_bush" or "creeping_garnet_cotoneaster" or "ruby_bead_stonecrop_mat" => 0.14f,
-            "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" or "rust_comb_bark_moss" or "emerald_velvet_bolster_moss" => 0.0f,
+            "coin_pelt_floating_mat" or "wire_stitch_runner" or "thigmotropic_resin_strangler" or "tank_cradle_rosette" or "copper_scale_tea_bush" or "creeping_garnet_cotoneaster" or "ruby_bead_stonecrop_mat" or "goblet_snare_rush" => 0.14f,
+            "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" or "rust_comb_bark_moss" or "emerald_velvet_bolster_moss" or "gnarl_loom_drupebrush" or "hook_comb_velvet_fern" or "velvet_spur_knucklewort" => 0.0f,
             "silt_umbrella_fern" or "bellows_frond_cycad" or "shuttlecock_plume_fern" or "ribbed_drum_hosta" => 0.16f,
             _ => 0.08f
         });
         mat.SetShaderParameter("roughness_scale", speciesId switch
         {
             "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" or "rust_comb_bark_moss" => 1.28f,
-            "coin_pelt_floating_mat" => 1.15f,
+            "coin_pelt_floating_mat" or "gnarl_loom_drupebrush" or "velvet_spur_knucklewort" => 1.15f,
             _ => 1.0f
         });
         mat.SetShaderParameter("specular_strength", speciesId switch
         {
             "soot_velvet_giant_forb" or "sponge_gall_elderbrush" or "chalk_plate_shelf_cluster" or "beard_skein_epiphyte" or "rust_comb_bark_moss" => 0.04f,
+            "gnarl_loom_drupebrush" or "velvet_spur_knucklewort" or "hook_comb_velvet_fern" => 0.05f,
             "coin_pelt_floating_mat" => 0.08f,
             _ => 0.12f
         });
@@ -2121,6 +2176,7 @@ public partial class VivariumController : Node3D
         {
             "ribbon_vein_current_weed" or "bladder_gourd_shrub" or "lantern_bladder_wort" or "silt_curtain_horn_alga" => 0.72f,
             "silt_umbrella_fern" or "cleft_ear_herb" or "pelt_shield_forb" or "chimney_spore_bog_lotus" => 0.48f,
+            "gnarl_loom_drupebrush" => 0.36f,
             _ => 0.28f
         });
         return mat;
@@ -2412,18 +2468,36 @@ public partial class VivariumController : Node3D
         _lookdevRoot.AddChild(_lookdevPedestal);
 
         _lookdevShots.Clear();
-        foreach (var pt in PilotTreeCatalog.All)
-            _lookdevShots.Add(("pilot", pt.Id));
+        HashSet<string>? lookdevOnly = null;
+        foreach (string arg in OS.GetCmdlineUserArgs())
+        {
+            if (arg.StartsWith("--lookdev-only=", StringComparison.OrdinalIgnoreCase))
+            {
+                lookdevOnly = arg.Substring("--lookdev-only=".Length)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .ToHashSet(StringComparer.Ordinal);
+            }
+        }
+        if (lookdevOnly == null)
+        {
+            foreach (var pt in PilotTreeCatalog.All)
+                _lookdevShots.Add(("pilot", pt.Id));
+        }
         var floraIds = new List<string>();
-        foreach (var f in _sim.Species.FloraList) floraIds.Add(f.SpeciesId);
+        foreach (var f in _sim.Species.FloraList)
+            if (lookdevOnly == null || lookdevOnly.Contains(f.SpeciesId))
+                floraIds.Add(f.SpeciesId);
         floraIds.Sort(StringComparer.Ordinal);
         foreach (var fid in floraIds)
             _lookdevShots.Add(("flora", fid));
-        var faunaIds = new List<string>();
-        foreach (var fa in _sim.Species.FaunaList) faunaIds.Add(fa.SpeciesId);
-        faunaIds.Sort(StringComparer.Ordinal);
-        foreach (var fid in faunaIds)
-            _lookdevShots.Add(("fauna", fid));
+        if (lookdevOnly == null)
+        {
+            var faunaIds = new List<string>();
+            foreach (var fa in _sim.Species.FaunaList) faunaIds.Add(fa.SpeciesId);
+            faunaIds.Sort(StringComparer.Ordinal);
+            foreach (var fid in faunaIds)
+                _lookdevShots.Add(("fauna", fid));
+        }
     }
 
     private void StepLookdev(float dt)

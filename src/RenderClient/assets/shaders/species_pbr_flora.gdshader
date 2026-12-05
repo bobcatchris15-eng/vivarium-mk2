@@ -22,7 +22,12 @@ uniform sampler2D organ_roughness_tex : filter_linear_mipmap_anisotropic, repeat
 uniform vec3 stem_color : source_color = vec3(0.32, 0.26, 0.18);
 uniform float stem_woodiness : hint_range(0.0, 1.0) = 1.0;
 uniform vec3 secondary_color : source_color = vec3(0.55, 0.32, 0.14);
+uniform float secondary_clearcoat : hint_range(0.0, 1.0) = 0.38;
+uniform vec3 tertiary_color : source_color = vec3(0.65, 0.60, 0.62);
+uniform float tertiary_roughness : hint_range(0.05, 1.0) = 0.92;
+uniform float tertiary_fuzz : hint_range(0.0, 1.0) = 0.75;
 uniform vec3 leaf_albedo_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform float leaf_velvet : hint_range(0.0, 1.0) = 0.0;
 uniform float secondary_roughness : hint_range(0.05, 1.0) = 0.35;
 uniform vec3 backlight_tint : source_color = vec3(0.45, 0.65, 0.18);
 uniform float backlight_strength : hint_range(0.0, 1.5) = 0.55;
@@ -154,7 +159,7 @@ void vertex() {
 
     // 1. 3D Worley Wart / Knot / Burl Vertex Displacement on stems & non-leaf organs
     bool is_non_leaf = (part_tag > 0.5);
-    bool is_translucent_drop = (part_tag > 1.5 && secondary_roughness < 0.18 && !has_secondary_tex);
+    bool is_translucent_drop = (part_tag > 1.5 && part_tag <= 2.5 && secondary_roughness < 0.18 && !has_secondary_tex);
     if (is_non_leaf && !is_translucent_drop && !is_slime) {
         float wart_prop = clamp(COLOR.b, 0.0, 1.0);
         // Stronger on instances with higher u_wart, modulated by anatomical mask & sub-organ ID
@@ -305,7 +310,34 @@ void fragment() {
     float pigment_fade = 1.0 - smoothstep(4.0, 7.0, cam_dist);
     float pigment_patch = pigment_fade > 0.01 ? vnoise3(tissue_pos * 18.0 + seed_off) : 0.5;
 
-    if (is_slime || (part_tag > 1.5 && !has_secondary_tex)) {
+    if (!is_slime && part_tag > 2.5) {
+        // Tertiary dusty, hairy, or chalky organs (flowers, trichome filaments, spore tassels, split husks)
+        vec3 p3 = v_local_pos * 32.0 + seed_off + vec3(sub_id * 6.3);
+        float n_macro = detail_fade > 0.01 ? vnoise3(p3 * 0.65) : 0.5;
+        float n_fine = detail_fade > 0.01 ? vnoise3(p3 * 3.4) : 0.5;
+
+        vec3 col = clamp(tertiary_color * (0.86 + 0.26 * n_macro + 0.14 * (sub_id - 0.5)), vec3(0.04), vec3(0.92));
+        float dusty = smoothstep(0.45, 0.85, n_fine) * 0.22 * detail_fade;
+        col = mix(col, mix(col, vec3(0.84, 0.82, 0.78), 0.55), dusty);
+
+        float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+        float fuzz_rim = pow(1.0 - ndotv, 2.1) * tertiary_fuzz;
+        vec3 fuzz_highlight = mix(tertiary_color * 1.35 + vec3(0.14), vec3(0.86, 0.84, 0.80), 0.45);
+        col = mix(col, fuzz_highlight, fuzz_rim * 0.52);
+
+        if (detail_fade > 0.01) {
+            float micro_h = (n_fine - 0.5) * 0.0014 * detail_fade;
+            NORMAL = bump_from_height(normalize(NORMAL), VERTEX, micro_h);
+        }
+
+        ALBEDO = clamp(col, vec3(0.04), vec3(0.94));
+        ROUGHNESS = clamp(tertiary_roughness + (n_fine - 0.5) * 0.08, 0.55, 0.98);
+        SPECULAR = 0.04;
+        CLEARCOAT = 0.0;
+        BACKLIGHT = col * 0.22;
+        AO = clamp(joint_ao * (0.82 + 0.18 * n_macro), 0.28, 1.0);
+        AO_LIGHT_AFFECT = 0.72;
+    } else if (is_slime || (part_tag > 1.5 && !has_secondary_tex)) {
         // Non-leaf specialized organs: galls, bladders, dew lenses, resin droplets, pods, spore heads, veils
         bool is_translucent = (!is_slime && secondary_roughness < 0.18);
         vec2 org_uv = v_uv * 2.5;
@@ -413,13 +445,14 @@ void fragment() {
                 NORMAL = bump_from_height(normalize(NORMAL), VERTEX, micro_h);
             }
 
-            ALBEDO = clamp(col, vec3(0.04), vec3(0.92));
+            float gleam = secondary_clearcoat > 0.55 ? smoothstep(0.50, 0.95, secondary_clearcoat) : 0.0;
+            ALBEDO = clamp(col, vec3(0.04), mix(vec3(0.92), vec3(0.98), gleam));
             ROUGHNESS = is_slime ? 0.14 : org_rgh;
-            SPECULAR = is_slime ? 0.65 : mix(0.34, 0.06, org_rgh);
-            CLEARCOAT = is_slime ? 0.85 : (org_rgh < 0.26 ? 0.38 : 0.0);
-            CLEARCOAT_ROUGHNESS = 0.16;
+            SPECULAR = is_slime ? 0.65 : mix(mix(0.34, 0.06, org_rgh), 0.86, gleam);
+            CLEARCOAT = is_slime ? 0.85 : mix(org_rgh < 0.26 ? 0.38 : 0.0, secondary_clearcoat, gleam);
+            CLEARCOAT_ROUGHNESS = mix(0.16, 0.045, gleam);
             EMISSION = is_slime ? col * 0.12 : vec3(0.0);
-            BACKLIGHT = is_slime ? vec3(0.0) : col * mix(org_rgh < 0.26 ? 0.34 : 0.22, 0.42, petal_soft);
+            BACKLIGHT = is_slime ? vec3(0.0) : col * mix(mix(org_rgh < 0.26 ? 0.34 : 0.22, 0.42, petal_soft), 0.52, gleam);
             AO = clamp(joint_ao * (0.84 + 0.16 * n_macro - wart_collar * 0.12), 0.28, 1.0);
             AO_LIGHT_AFFECT = 0.72;
         }
@@ -558,6 +591,12 @@ void fragment() {
 
         col *= mix(1.0, 0.86 + 0.28 * pigment_patch, pigment_fade);
         float rough = clamp(orm.g * roughness_scale + (pigment_patch - 0.5) * 0.12 * pigment_fade, 0.18, 0.96);
+        if (leaf_velvet > 0.01) {
+            float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+            float velvet_rim = pow(1.0 - ndotv, 2.3) * leaf_velvet;
+            col = clamp(col + (col * 0.44 + vec3(0.03, 0.06, 0.02)) * velvet_rim, vec3(0.02), vec3(0.96));
+            rough = max(rough, mix(0.18, 0.82, leaf_velvet));
+        }
         if (cuticle_clearcoat >= 0.06) {
             rough = mix(rough, max(0.18, rough * 0.72), ambient_wetness * 0.42);
         }
