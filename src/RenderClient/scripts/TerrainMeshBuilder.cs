@@ -12,14 +12,13 @@ namespace VivariumMk2.RenderClient;
 /// </summary>
 public static class TerrainMeshBuilder
 {
-    private const float S = HexDomain.SimUnitsToMeters; // 8.0 / 60.0 = 0.133333 m per sim unit
 
-    private static float SampleBilinearM(float[] heightsCm, float xM, float zM)
+    private static float SampleBilinearM(float[] heightsCm, float xM, float zM, HexDomain hex)
     {
         int nx = MicroclimateGrid.Nx;
         int nz = MicroclimateGrid.Nz;
         float cellSim = 60.0f / nx;
-        var sim = HexDomain.WorldXZToSim(xM, zM);
+        var sim = hex.WorldXZToSimScaled(xM, zM);
         float fx = Mathf.Clamp(sim.X / cellSim - 0.5f, 0f, nx - 1.001f);
         float fz = Mathf.Clamp(sim.Y / cellSim - 0.5f, 0f, nz - 1.001f);
         int x0 = (int)fx;
@@ -32,17 +31,22 @@ public static class TerrainMeshBuilder
         float h10 = heightsCm[z0 * nx + x1];
         float h01 = heightsCm[z1 * nx + x0];
         float h11 = heightsCm[z1 * nx + x1];
-        return ((h00 * (1f - tx) + h10 * tx) * (1f - tz) + (h01 * (1f - tx) + h11 * tx) * tz) * S;
+        return ((h00 * (1f - tx) + h10 * tx) * (1f - tz) + (h01 * (1f - tx) + h11 * tx) * tz) * hex.UnitsToMeters;
     }
 
     public static (ArrayMesh TopAndRim, ArrayMesh Underside) BuildFloatingHexIsland(
         float[] heightsCm,
         HexDomain hex,
-        ulong seed)
+        ulong seed,
+        float rockMinHeightCm = 9.5f)
     {
         int nx = MicroclimateGrid.Nx;
         int nz = MicroclimateGrid.Nz;
         float cellSim = 60.0f / nx;
+        float s = hex.UnitsToMeters;
+        float invDiam = 1.0f / hex.DiameterM;
+        float rockMinYM = rockMinHeightCm * s;
+        float seedF = (seed % 10000UL) * 0.017f;
 
         var stTop = new SurfaceTool();
         stTop.Begin(Mesh.PrimitiveType.Triangles);
@@ -51,29 +55,29 @@ public static class TerrainMeshBuilder
         {
             int cx = Mathf.Clamp(ix, 0, nx - 1);
             int cz = Mathf.Clamp(iz, 0, nz - 1);
-            return heightsCm[cz * nx + cx] * S;
+            return heightsCm[cz * nx + cx] * s;
         }
 
         Vector3 ToWorld(int ix, int iz)
         {
-            float xM = ((ix + 0.5f) * cellSim - 30f) * S;
-            float zM = ((iz + 0.5f) * cellSim - 30f) * S;
+            float xM = ((ix + 0.5f) * cellSim - 30f) * s;
+            float zM = ((iz + 0.5f) * cellSim - 30f) * s;
             float yM;
             if (hex.SignedDistanceM(xM, zM) > 0f)
             {
-                var clamped = HexDomain.WorldXZToSim(xM, zM);
+                var clamped = hex.WorldXZToSimScaled(xM, zM);
                 clamped = hex.ClampInsideSim(clamped.X, clamped.Y, 0.0f);
-                var w = HexDomain.SimToWorldXZ(clamped.X, clamped.Y);
+                var w = hex.SimToWorldXZScaled(clamped.X, clamped.Y);
                 xM = w.X; zM = w.Y;
-                yM = SampleBilinearM(heightsCm, xM, zM);
+                yM = SampleBilinearM(heightsCm, xM, zM, hex);
             }
             else if (ix >= 0 && ix < nx && iz >= 0 && iz < nz)
             {
-                yM = heightsCm[iz * nx + ix] * S;
+                yM = heightsCm[iz * nx + ix] * s;
             }
             else
             {
-                yM = SampleBilinearM(heightsCm, xM, zM);
+                yM = SampleBilinearM(heightsCm, xM, zM, hex);
             }
             return new Vector3(xM, yM, zM);
         }
@@ -84,41 +88,96 @@ public static class TerrainMeshBuilder
             float hr = SampleCornerM(ix + 1, iz);
             float hd = SampleCornerM(ix, iz - 1);
             float hu = SampleCornerM(ix, iz + 1);
-            float stepM = cellSim * S;
+            float stepM = cellSim * s;
             return new Vector3(hl - hr, 2f * stepM, hd - hu).Normalized();
         }
 
-        // 1. Top terrain surface aligned to cell centers and clipped to the 8.0m hexagon
+        // 1. Top terrain surface aligned to cell centers and clipped to the floating hexagon
+        // Precompute grid points & apply subtle stepped crag relief on steep elevated cliff faces
+        var topPts = new Vector3[nx + 2, nz + 2];
+        var topNrms = new Vector3[nx + 2, nz + 2];
+        var topCragW = new float[nx + 2, nz + 2];
+        for (int iz = -1; iz <= nz; iz++)
+        {
+            for (int ix = -1; ix <= nx; ix++)
+            {
+                Vector3 p = ToWorld(ix, iz);
+                Vector3 n = EvalNormal(ix, iz);
+                float sdf = hex.SignedDistanceM(p.X, p.Z);
+                float cragW = 0f;
+                if (n.Y < 0.78f && p.Y > rockMinYM && sdf < -0.25f)
+                {
+                    float slopeW = Mathf.Clamp((0.78f - n.Y) / 0.22f, 0f, 1f);
+                    float heightW = Mathf.Clamp((p.Y - rockMinYM) / 0.25f, 0f, 1f);
+                    float edgeW = Mathf.Clamp((-sdf - 0.25f) / 0.25f, 0f, 1f);
+                    cragW = slopeW * heightW * edgeW;
+
+                    float strataPhase = p.Y * 14.0f + Mathf.Sin(p.X * 2.3f + p.Z * 1.9f + seedF) * 0.6f;
+                    float lateral = (Mathf.Sin(strataPhase * Mathf.Pi) * 0.018f
+                        + Mathf.Cos(p.X * 6.5f - p.Z * 5.7f + seedF) * 0.012f) * cragW;
+                    Vector3 horizN = new(n.X, 0f, n.Z);
+                    if (horizN.LengthSquared() > 1e-6f) horizN = horizN.Normalized();
+                    p = new Vector3(
+                        p.X + horizN.X * lateral,
+                        p.Y + Mathf.Sin(strataPhase * Mathf.Pi) * 0.012f * cragW,
+                        p.Z + horizN.Z * lateral);
+                }
+                topPts[ix + 1, iz + 1] = p;
+                topNrms[ix + 1, iz + 1] = n;
+                topCragW[ix + 1, iz + 1] = cragW;
+            }
+        }
+
+        for (int iz = 0; iz < nz; iz++)
+        {
+            for (int ix = 0; ix < nx; ix++)
+            {
+                int gx = ix + 1;
+                int gz = iz + 1;
+                if (topCragW[gx, gz] <= 0.001f) continue;
+                Vector3 dxVec = topPts[gx + 1, gz] - topPts[gx - 1, gz];
+                Vector3 dzVec = topPts[gx, gz + 1] - topPts[gx, gz - 1];
+                Vector3 cn = dzVec.Cross(dxVec);
+                if (cn.LengthSquared() > 1e-8f)
+                {
+                    cn = cn.Normalized();
+                    if (cn.Y < 0f) cn = -cn;
+                    topNrms[gx, gz] = topNrms[gx, gz].Lerp(cn, 0.72f * topCragW[gx, gz]).Normalized();
+                }
+            }
+        }
+
+        Color topColor = new(0f, 0f, 0f, 1f);
         for (int iz = -1; iz < nz; iz++)
         {
             for (int ix = -1; ix < nx; ix++)
             {
-                float cxM = ((ix + 1.0f) * cellSim - 30f) * S;
-                float czM = ((iz + 1.0f) * cellSim - 30f) * S;
-                if (!hex.ContainsM(cxM, czM, -0.18f)) continue;
+                float cxM = ((ix + 1.0f) * cellSim - 30f) * s;
+                float czM = ((iz + 1.0f) * cellSim - 30f) * s;
+                if (!hex.ContainsM(cxM, czM, -0.18f * (hex.DiameterM / 8.0f))) continue;
 
-                Vector3 p00 = ToWorld(ix, iz);
-                Vector3 p10 = ToWorld(ix + 1, iz);
-                Vector3 p01 = ToWorld(ix, iz + 1);
-                Vector3 p11 = ToWorld(ix + 1, iz + 1);
+                Vector3 p00 = topPts[ix + 1, iz + 1];
+                Vector3 p10 = topPts[ix + 2, iz + 1];
+                Vector3 p01 = topPts[ix + 1, iz + 2];
+                Vector3 p11 = topPts[ix + 2, iz + 2];
 
-                Vector3 n00 = EvalNormal(ix, iz);
-                Vector3 n10 = EvalNormal(ix + 1, iz);
-                Vector3 n01 = EvalNormal(ix, iz + 1);
-                Vector3 n11 = EvalNormal(ix + 1, iz + 1);
+                Vector3 n00 = topNrms[ix + 1, iz + 1];
+                Vector3 n10 = topNrms[ix + 2, iz + 1];
+                Vector3 n01 = topNrms[ix + 1, iz + 2];
+                Vector3 n11 = topNrms[ix + 2, iz + 2];
 
-                Vector2 u00 = new(p00.X / 8.0f + 0.5f, p00.Z / 8.0f + 0.5f);
-                Vector2 u10 = new(p10.X / 8.0f + 0.5f, p10.Z / 8.0f + 0.5f);
-                Vector2 u01 = new(p01.X / 8.0f + 0.5f, p01.Z / 8.0f + 0.5f);
-                Vector2 u11 = new(p11.X / 8.0f + 0.5f, p11.Z / 8.0f + 0.5f);
+                Vector2 u00 = new(p00.X * invDiam + 0.5f, p00.Z * invDiam + 0.5f);
+                Vector2 u10 = new(p10.X * invDiam + 0.5f, p10.Z * invDiam + 0.5f);
+                Vector2 u01 = new(p01.X * invDiam + 0.5f, p01.Z * invDiam + 0.5f);
+                Vector2 u11 = new(p11.X * invDiam + 0.5f, p11.Z * invDiam + 0.5f);
 
-                stTop.SetNormal(n00); stTop.SetUV(u00); stTop.AddVertex(p00);
-                stTop.SetNormal(n10); stTop.SetUV(u10); stTop.AddVertex(p10);
-                stTop.SetNormal(n11); stTop.SetUV(u11); stTop.AddVertex(p11);
+                stTop.SetColor(topColor); stTop.SetNormal(n00); stTop.SetUV(u00); stTop.AddVertex(p00);
+                stTop.SetColor(topColor); stTop.SetNormal(n10); stTop.SetUV(u10); stTop.AddVertex(p10);
+                stTop.SetColor(topColor); stTop.SetNormal(n11); stTop.SetUV(u11); stTop.AddVertex(p11);
 
-                stTop.SetNormal(n00); stTop.SetUV(u00); stTop.AddVertex(p00);
-                stTop.SetNormal(n11); stTop.SetUV(u11); stTop.AddVertex(p11);
-                stTop.SetNormal(n01); stTop.SetUV(u01); stTop.AddVertex(p01);
+                stTop.SetColor(topColor); stTop.SetNormal(n00); stTop.SetUV(u00); stTop.AddVertex(p00);
+                stTop.SetColor(topColor); stTop.SetNormal(n11); stTop.SetUV(u11); stTop.AddVertex(p11);
+                stTop.SetColor(topColor); stTop.SetNormal(n01); stTop.SetUV(u01); stTop.AddVertex(p01);
             }
         }
 
@@ -128,7 +187,7 @@ public static class TerrainMeshBuilder
         const float rimDepthM = 0.92f;
         int ringCount = 6 * edgeSegs;
         var rimBottomPts = new Vector3[ringCount];
-        float seedF = (seed % 10000UL) * 0.017f;
+        Color rimColor = new(1f, 0f, 0f, 1f);
 
         for (int k = 0; k < 6; k++)
         {
@@ -143,7 +202,7 @@ public static class TerrainMeshBuilder
                 float t = (float)e / edgeSegs;
                 float x = Mathf.Lerp(a.X, b.X, t);
                 float z = Mathf.Lerp(a.Y, b.Y, t);
-                float yTop = SampleBilinearM(heightsCm, x, z);
+                float yTop = SampleBilinearM(heightsCm, x, z, hex);
                 // Fade lateral ledge displacement cleanly to 0 at hex corners so adjacent walls stay watertight
                 float cornerFade = Mathf.Sin(t * Mathf.Pi);
                 float wave1 = Mathf.Sin(x * 3.1f + z * 2.7f + seedF);
@@ -185,13 +244,13 @@ public static class TerrainMeshBuilder
                     // Keep wall normals strictly in cut-wall band (abs(y) < 0.35) so no pale-green strip forms
                     Vector3 nUse = new Vector3(fn.X, Mathf.Clamp(fn.Y, -0.22f, 0.22f), fn.Z).Normalized();
 
-                    stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t0, v0)); stTop.AddVertex(p00);
-                    stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t0, v1)); stTop.AddVertex(p01);
-                    stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t1, v1)); stTop.AddVertex(p11);
+                    stTop.SetColor(rimColor); stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t0, v0)); stTop.AddVertex(p00);
+                    stTop.SetColor(rimColor); stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t0, v1)); stTop.AddVertex(p01);
+                    stTop.SetColor(rimColor); stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t1, v1)); stTop.AddVertex(p11);
 
-                    stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t0, v0)); stTop.AddVertex(p00);
-                    stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t1, v1)); stTop.AddVertex(p11);
-                    stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t1, v0)); stTop.AddVertex(p10);
+                    stTop.SetColor(rimColor); stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t0, v0)); stTop.AddVertex(p00);
+                    stTop.SetColor(rimColor); stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t1, v1)); stTop.AddVertex(p11);
+                    stTop.SetColor(rimColor); stTop.SetNormal(nUse); stTop.SetUV(new Vector2(t1, v0)); stTop.AddVertex(p10);
                 }
             }
         }
@@ -299,7 +358,7 @@ public static class TerrainMeshBuilder
 
             float x0 = Mathf.Lerp(a.X, b.X, u);
             float z0 = Mathf.Lerp(a.Y, b.Y, u);
-            float yTop = SampleBilinearM(heightsCm, x0, z0);
+            float yTop = SampleBilinearM(heightsCm, x0, z0, hex);
 
             float dropLen = rng.Range(0.65f, 2.35f);
             float rBase = rng.Range(0.018f, 0.044f);
@@ -364,6 +423,7 @@ public static class TerrainMeshBuilder
         int nx = MicroclimateGrid.Nx;
         int nz = MicroclimateGrid.Nz;
         float cellSim = 60.0f / nx;
+        float s = hex.UnitsToMeters;
         const float minRenderDepthCm = 0.06f;
 
         // 1. Mark all active water cells (keep narrow downhill streams and steep cascades intact!)
@@ -426,11 +486,11 @@ public static class TerrainMeshBuilder
 
         Vector3 EvalWaterNormal(int ix, int iz)
         {
-            float hl = SampleCornerSurfCm(ix - 1, iz) * S;
-            float hr = SampleCornerSurfCm(ix + 1, iz) * S;
-            float hd = SampleCornerSurfCm(ix, iz - 1) * S;
-            float hu = SampleCornerSurfCm(ix, iz + 1) * S;
-            float stepM = cellSim * S;
+            float hl = SampleCornerSurfCm(ix - 1, iz) * s;
+            float hr = SampleCornerSurfCm(ix + 1, iz) * s;
+            float hd = SampleCornerSurfCm(ix, iz - 1) * s;
+            float hu = SampleCornerSurfCm(ix, iz + 1) * s;
+            float stepM = cellSim * s;
             Vector3 n = new Vector3(hl - hr, 2f * stepM, hd - hu).Normalized();
             if (n.Y < 0.65f)
                 n = new Vector3(n.X, 0.65f, n.Z).Normalized();
@@ -448,10 +508,10 @@ public static class TerrainMeshBuilder
             float zSim = (iz + 0.5f) * cellSim;
             bool outsideHex = !hex.ContainsSim(xSim, zSim, 0.0f);
             var clampedSim = hex.ClampInsideSim(xSim, zSim, 0.0f);
-            var wXZ = HexDomain.SimToWorldXZ(clampedSim.X, clampedSim.Y);
+            var wXZ = hex.SimToWorldXZScaled(clampedSim.X, clampedSim.Y);
 
             if (validWet[idx])
-                return new Vector3(wXZ.X, surfCm[idx] * S, wXZ.Y);
+                return new Vector3(wXZ.X, surfCm[idx] * s, wXZ.Y);
 
             // For dry shoreline halo corners, match adjacent wet surface unless that would create a mid-air shelf over lower dry terrain
             float sumY = 0f;
@@ -466,13 +526,13 @@ public static class TerrainMeshBuilder
                     int nIdx = nzI * nx + nxI;
                     if (validWet[nIdx])
                     {
-                        sumY += surfCm[nIdx] * S;
+                        sumY += surfCm[nIdx] * s;
                         wetN++;
                     }
                 }
             }
 
-            float dryBedM = heightsCm[idx] * S;
+            float dryBedM = heightsCm[idx] * s;
             if (wetN > 0)
             {
                 float avgWetY = sumY / wetN;
@@ -487,9 +547,9 @@ public static class TerrainMeshBuilder
         {
             for (int ix = -1; ix < nx; ix++)
             {
-                float cxM = ((ix + 1.0f) * cellSim - 30f) * S;
-                float czM = ((iz + 1.0f) * cellSim - 30f) * S;
-                if (!hex.ContainsM(cxM, czM, -0.18f)) continue;
+                float cxM = ((ix + 1.0f) * cellSim - 30f) * s;
+                float czM = ((iz + 1.0f) * cellSim - 30f) * s;
+                if (!hex.ContainsM(cxM, czM, -0.18f * (hex.DiameterM / 8.0f))) continue;
 
                 int x0 = Mathf.Clamp(ix, 0, nx - 1);
                 int x1 = Mathf.Clamp(ix + 1, 0, nx - 1);
@@ -532,7 +592,7 @@ public static class TerrainMeshBuilder
         // 3. Clean transparent aquarium-wall cross-section along the 6 hex edges (no animated waterfall)
         float SampleWaterEdgeM(float xM, float zM, float yBedM)
         {
-            var sim = HexDomain.WorldXZToSim(xM, zM);
+            var sim = hex.WorldXZToSimScaled(xM, zM);
             float fx = Mathf.Clamp(sim.X / cellSim - 0.5f, 0f, nx - 1.001f);
             float fz = Mathf.Clamp(sim.Y / cellSim - 0.5f, 0f, nz - 1.001f);
             int x0 = (int)fx;
@@ -550,7 +610,7 @@ public static class TerrainMeshBuilder
             {
                 if (validWet[idxs[c]])
                 {
-                    sum += surfCm[idxs[c]] * S * ws[c];
+                    sum += surfCm[idxs[c]] * s * ws[c];
                     wSum += ws[c];
                 }
             }
@@ -574,8 +634,8 @@ public static class TerrainMeshBuilder
                 float x1 = Mathf.Lerp(a.X, b.X, t1);
                 float z1 = Mathf.Lerp(a.Y, b.Y, t1);
 
-                float yBed0 = SampleBilinearM(heightsCm, x0, z0);
-                float yBed1 = SampleBilinearM(heightsCm, x1, z1);
+                float yBed0 = SampleBilinearM(heightsCm, x0, z0, hex);
+                float yBed1 = SampleBilinearM(heightsCm, x1, z1, hex);
                 float ySurf0 = SampleWaterEdgeM(x0 - nrm.X * 0.05f, z0 - nrm.Y * 0.05f, yBed0);
                 float ySurf1 = SampleWaterEdgeM(x1 - nrm.X * 0.05f, z1 - nrm.Y * 0.05f, yBed1);
 

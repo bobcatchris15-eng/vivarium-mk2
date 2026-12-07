@@ -4,9 +4,9 @@ using Godot;
 namespace VivariumMk2.RenderClient;
 
 /// <summary>
-/// Smooth orbit/zoom camera rig framed for the 8.0 m Floating Hexagonal Island & Pilot Tree.
-/// Splits RMB into quick tap (opens radial tool wheel) vs drag (orbit), and supports F5-F8 / Home presets
-/// plus target focus orbiting.
+/// Free-look camera rig for the 8.0 m Floating Hexagonal Island &amp; Showroom.
+/// Q/E and RMB/MMB drag turn the camera purely relative to itself; WASD moves, Space/Ctrl raises/lowers,
+/// mouse wheel moves forward/backward along the look direction, and quick RMB tap opens the radial tool wheel.
 /// </summary>
 public partial class CameraRig : Node3D
 {
@@ -16,14 +16,13 @@ public partial class CameraRig : Node3D
     public bool KeyboardBlocked { get; set; }
     public Func<Vector3, Vector3>? CollisionResolver { get; set; }
 
-    private Vector3 _targetFocus = new(0f, 2.35f, 0f);
-    private Vector3 _desiredFocus = new(0f, 2.35f, 0f);
-    private float _yaw = 0.78f;
-    private float _desiredYaw = 0.78f;
-    private float _pitch = 0.24f;
-    private float _desiredPitch = 0.24f;
-    private float _distance = 15.8f;
-    private float _desiredDistance = 15.8f;
+    private Vector3 _pos = new(10f, 6f, 10f);
+    private Vector3 _desiredPos = new(10f, 6f, 10f);
+    private float _yaw;
+    private float _desiredYaw;
+    private float _pitch;
+    private float _desiredPitch;
+    private float _focusDist = 2.6f;
 
     private bool _dragging;
     private bool _rmbDown;
@@ -33,21 +32,27 @@ public partial class CameraRig : Node3D
 
     private Func<Vector3>? _focusProvider;
     private Vector3 _pilotAnchorM = new(4f, 1.2f, 0f);
+    private float _islandScale = 1.0f;
 
     public bool IsFocused => _focusProvider != null;
 
     public void SetPilotTreeCorner(Vector3 anchorM) => _pilotAnchorM = anchorM;
 
+    public void SetIslandDiameter(float diameterM)
+    {
+        _islandScale = Mathf.Clamp(diameterM / 8.0f, 0.5f, 2.0f);
+    }
+
     public override void _Ready()
     {
         Camera = GetNode<Camera3D>("Camera3D");
-        ApplyTransformImmediate();
+        ApplyPresetImmediate(1);
     }
 
     public void FocusOn(Func<Vector3> targetProvider, float distance = 2.6f)
     {
         _focusProvider = targetProvider;
-        _desiredDistance = Mathf.Clamp(distance, 1.4f, 18.0f);
+        _focusDist = Mathf.Clamp(distance, 1.0f, 18.0f);
     }
 
     public void ClearFocus()
@@ -55,37 +60,55 @@ public partial class CameraRig : Node3D
         _focusProvider = null;
     }
 
+    private void AimAt(Vector3 camPos, Vector3 lookTarget)
+    {
+        _desiredPos = camPos;
+        Vector3 delta = lookTarget - camPos;
+        if (delta.LengthSquared() < 1e-6f) return;
+        Vector3 dir = delta.Normalized();
+        _desiredYaw = Mathf.Atan2(-dir.X, -dir.Z);
+        _desiredPitch = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(dir.Y, -0.999f, 0.999f)), -1.45f, 1.45f);
+    }
+
+    public void SetView(Vector3 focus, float orbitYaw, float orbitPitch, float distance, bool immediate = false)
+    {
+        ClearFocus();
+        float cosP = Mathf.Cos(orbitPitch);
+        Vector3 offset = new(
+            Mathf.Sin(orbitYaw) * cosP * distance,
+            Mathf.Sin(orbitPitch) * distance,
+            Mathf.Cos(orbitYaw) * cosP * distance);
+        AimAt(focus + offset, focus);
+        if (immediate) ApplyTransformImmediate();
+    }
+
     public void SetPreset(int presetIndex)
     {
         ClearFocus();
         switch (presetIndex)
         {
-            case 1: // Full 8.0m Floating Hexagonal Island & Corner Pilot Tree Overview
-                _desiredFocus = new Vector3(0f, 2.35f, 0f);
-                _desiredYaw = 0.78f;
-                _desiredPitch = 0.24f;
-                _desiredDistance = 15.8f;
+            case 1: // Full Floating Hexagonal Island & Corner Pilot Tree Overview
+                SetView(new Vector3(0f, 2.35f, 0f), 0.78f, 0.24f, 15.8f * _islandScale);
                 break;
             case 2: // Creek, Moss & Understory Flora Macro
-                _desiredFocus = new Vector3(-0.3f, 1.35f, -0.2f);
-                _desiredYaw = -0.65f;
-                _desiredPitch = 0.36f;
-                _desiredDistance = 4.4f;
+                SetView(
+                    new Vector3(-0.3f * _islandScale, 1.35f, -0.2f * _islandScale),
+                    -0.65f,
+                    0.36f,
+                    4.4f * Mathf.Lerp(0.75f, 1.35f, (_islandScale - 0.5f) / 1.5f));
                 break;
             case 3: // Corner Pilot Tree Trunk, Buttress Roots & Canopy Hero Close-Up
             {
                 Vector3 inward = new Vector3(-_pilotAnchorM.X, 0f, -_pilotAnchorM.Z).Normalized();
-                _desiredFocus = new Vector3(_pilotAnchorM.X * 0.68f, _pilotAnchorM.Y + 1.85f, _pilotAnchorM.Z * 0.68f);
-                _desiredYaw = Mathf.Atan2(inward.X, inward.Z) + 0.35f;
-                _desiredPitch = 0.16f;
-                _desiredDistance = 6.5f;
+                SetView(
+                    new Vector3(_pilotAnchorM.X * 0.68f, _pilotAnchorM.Y + 1.85f, _pilotAnchorM.Z * 0.68f),
+                    Mathf.Atan2(inward.X, inward.Z) + 0.35f,
+                    0.16f,
+                    6.5f);
                 break;
             }
             case 4: // Floating Island Rim, Strata & Craggy Underside
-                _desiredFocus = new Vector3(0f, -0.6f, 0f);
-                _desiredYaw = 0.25f;
-                _desiredPitch = 0.12f;
-                _desiredDistance = 9.5f;
+                SetView(new Vector3(0f, -0.6f, 0f), 0.25f, 0.12f, 9.5f * _islandScale);
                 break;
         }
     }
@@ -124,8 +147,13 @@ public partial class CameraRig : Node3D
             else if ((mb.ButtonIndex == MouseButton.WheelUp || mb.ButtonIndex == MouseButton.WheelDown) && mb.Pressed)
             {
                 if (mb.CtrlPressed || mb.ShiftPressed) return; // tool sizing uses modified wheel
-                float factor = mb.ButtonIndex == MouseButton.WheelUp ? 0.9f : 1.11f;
-                _desiredDistance = Mathf.Clamp(_desiredDistance * factor, 1.4f, 24.0f);
+                ClearFocus();
+                if (Camera != null)
+                {
+                    Vector3 fwd = -Camera.GlobalTransform.Basis.Z;
+                    float step = mb.ButtonIndex == MouseButton.WheelUp ? 0.85f : -0.85f;
+                    _desiredPos += fwd * step;
+                }
             }
         }
         else if (@event is InputEventMouseMotion mm)
@@ -133,12 +161,13 @@ public partial class CameraRig : Node3D
             if (_rmbDown && !_dragging)
             {
                 _rmbDrag += mm.Relative.Length();
-                if (_rmbDrag > 6f) _dragging = true;
+                if (_rmbDrag > 4f) _dragging = true;
             }
             if (_dragging)
             {
-                _desiredYaw -= mm.Relative.X * 0.006f;
-                _desiredPitch = Mathf.Clamp(_desiredPitch + mm.Relative.Y * 0.006f, -0.25f, 1.35f);
+                ClearFocus();
+                _desiredYaw -= mm.Relative.X * 0.005f;
+                _desiredPitch = Mathf.Clamp(_desiredPitch - mm.Relative.Y * 0.005f, -1.45f, 1.45f);
             }
         }
         else if (@event is InputEventKey key && key.Pressed && !key.Echo && !KeyboardBlocked)
@@ -167,61 +196,68 @@ public partial class CameraRig : Node3D
             if (Input.IsKeyPressed(Key.S)) move -= fwd;
             if (Input.IsKeyPressed(Key.D)) move += right;
             if (Input.IsKeyPressed(Key.A)) move -= right;
-            if (Input.IsKeyPressed(Key.E)) move += Vector3.Up;
-            if (Input.IsKeyPressed(Key.Q)) move -= Vector3.Up;
+            if (Input.IsKeyPressed(Key.Space)) move += Vector3.Up;
+            if (Input.IsKeyPressed(Key.Ctrl) && !Input.IsKeyPressed(Key.S)) move -= Vector3.Up;
+
+            float yawSpeed = Input.IsKeyPressed(Key.Shift) ? 2.8f : 1.5f;
+            if (Input.IsKeyPressed(Key.Q))
+            {
+                ClearFocus();
+                _desiredYaw += yawSpeed * dt;
+            }
+            if (Input.IsKeyPressed(Key.E))
+            {
+                ClearFocus();
+                _desiredYaw -= yawSpeed * dt;
+            }
 
             if (move.LengthSquared() > 1e-6f)
             {
                 ClearFocus();
-                float speed = Mathf.Clamp(_distance * 0.48f, 1.8f, 7.5f);
-                if (Input.IsKeyPressed(Key.Shift)) speed *= 2.0f;
+                float speed = Input.IsKeyPressed(Key.Shift) ? 7.6f : 3.8f;
                 Vector3 deltaMove = move.Normalized() * (speed * dt);
-                _desiredFocus += deltaMove;
-                _targetFocus += deltaMove * 0.45f;
+                _desiredPos += deltaMove;
             }
         }
 
         if (_focusProvider != null)
-            _desiredFocus = _focusProvider();
+        {
+            Vector3 target = _focusProvider();
+            Vector3 away = _pos - target;
+            if (away.LengthSquared() < 1e-6f) away = new Vector3(0.7f, 0.3f, 0.7f);
+            AimAt(target + away.Normalized() * _focusDist, target);
+        }
 
-        float k = Mathf.Clamp(dt * 7.0f, 0f, 1f);
-        _targetFocus = _targetFocus.Lerp(_desiredFocus, k);
-        _yaw = Mathf.Lerp(_yaw, _desiredYaw, k);
+        float k = Mathf.Clamp(dt * 9.0f, 0f, 1f);
+        _pos = _pos.Lerp(_desiredPos, k);
+        _yaw = Mathf.LerpAngle(_yaw, _desiredYaw, k);
         _pitch = Mathf.Lerp(_pitch, _desiredPitch, k);
-        _distance = Mathf.Lerp(_distance, _desiredDistance, k);
         UpdateCameraTransform();
     }
 
     private void ApplyTransformImmediate()
     {
-        _targetFocus = _desiredFocus;
+        _pos = _desiredPos;
         _yaw = _desiredYaw;
         _pitch = _desiredPitch;
-        _distance = _desiredDistance;
         UpdateCameraTransform();
     }
 
     private void UpdateCameraTransform()
     {
         if (Camera == null) return;
-        float cosP = Mathf.Cos(_pitch);
-        Vector3 offset = new(
-            Mathf.Sin(_yaw) * cosP * _distance,
-            Mathf.Sin(_pitch) * _distance,
-            Mathf.Cos(_yaw) * cosP * _distance);
-        Vector3 camPos = _targetFocus + offset;
+        Vector3 camPos = _pos;
         if (CollisionResolver != null)
         {
             Vector3 resolved = CollisionResolver(camPos);
-            Vector3 push = resolved - camPos;
-            if (push.LengthSquared() > 1e-7f)
+            if ((resolved - camPos).LengthSquared() > 1e-7f)
             {
                 camPos = resolved;
-                _targetFocus += push;
-                _desiredFocus += push;
+                _pos = resolved;
+                _desiredPos = resolved;
             }
         }
-        Camera.GlobalPosition = camPos;
-        Camera.LookAt(_targetFocus, Vector3.Up);
+        Basis rot = Basis.FromEuler(new Vector3(_pitch, _yaw, 0f), EulerOrder.Yxz);
+        Camera.GlobalTransform = new Transform3D(rot, camPos);
     }
 }

@@ -1,3 +1,4 @@
+using VivariumMk2.SimCore.Math;
 using VivariumMk2.SimCore.Microclimate;
 
 namespace VivariumMk2.SimCore.Hydrology;
@@ -441,5 +442,15 @@ public sealed class ShallowHydrologySolver
             }
         }
         Array.Copy(_moistureScratch, CapillaryMoisture, Count);
+    }
+
+    public Vec2 SampleMoistureGradient(Vec3 posCm)
+    {
+        float cell = 60.0f / Nx;
+        int x = System.Math.Clamp((int)(posCm.X / cell), 0, Nx - 1);
+        int z = System.Math.Clamp((int)(posCm.Z / cell), 0, Nz - 1);
+        float gx = x > 0 && x < Nx - 1 ? (CapillaryMoisture[z * Nx + x + 1] - CapillaryMoisture[z * Nx + x - 1]) * 0.5f : 0f;
+        float gz = z > 0 && z < Nz - 1 ? (CapillaryMoisture[(z + 1) * Nx + x] - CapillaryMoisture[(z - 1) * Nx + x]) * 0.5f : 0f;
+        return new Vec2(gx, gz);
     }
 }

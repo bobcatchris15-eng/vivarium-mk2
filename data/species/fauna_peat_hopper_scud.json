@@ -1,0 +1,35 @@
+{
+  "species_id": "peat_hopper_scud",
+  "display_name": "Peat-Hopper Scud",
+  "order": "Amphipoda",
+  "niche_role": "Terrestrial landhopper that aerates topsoil and leaps across humus carrying spores.",
+  "medium": "terrestrial",
+  "utility_class": "spore_disperser",
+  "locomotion": "hop",
+  "habitat_preference": "dappled",
+  "archetype_mesh": "fauna/fauna_hopper.glb",
+  "mesh_id": "fauna_hopper",
+  "color": [
+    0.56,
+    0.32,
+    0.18
+  ],
+  "body_scale_cm": 1.25,
+  "speed_cm_per_sec": 0.82,
+  "preferred_moisture": [
+    0.4,
+    0.95
+  ],
+  "preferred_par": [
+    0.05,
+    0.7
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.18,
+  "biofilm_graze_rate_per_day": 0.0,
+  "n_release_efficiency": 0.78,
+  "aeration_boost": 0.14,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 5
+}

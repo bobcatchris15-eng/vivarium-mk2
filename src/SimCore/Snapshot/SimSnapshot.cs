@@ -7,6 +7,7 @@ using VivariumMk2.SimCore.Layout;
 using VivariumMk2.SimCore.Math;
 using VivariumMk2.SimCore.Microclimate;
 using VivariumMk2.SimCore.Schema;
+using VivariumMk2.SimCore.Spatial;
 using VivariumMk2.SimCore.Substrate;
 using VivariumMk2.SimCore.World;
 
@@ -21,18 +22,26 @@ public struct InternodeSnap
     public Vec3 TipPosCm;
     public float RadiusCm;
     public float Lignification;
+    public float StemColorR;
+    public float StemColorG;
+    public float StemColorB;
+    public float StemWoodiness;
 }
 
 public struct OrganSnap
 {
     public int OrganId;
-    public int ArchetypeIndex;  // 0..17 (one of the 18 VAT organ families)
     public int SpeciesLutIndex; // 0..255 index into GPU Species Optical LUT
+    public OrganKind Kind;
+    public short BlueprintPartIdx; // >= 0 indexes OrganKitManifestEntry.BlueprintParts; -1 = legacy/colony cushion
+    public byte ArchMode;          // 0 = stem/normal, 1 = grounded upright (StalkedCarpetMat), 2 = rosette/frond radial
     public float PigmentShift;  // 0..1 from individual Genome
     public bool IsAquatic;
     public Vec3 PositionCm;
     public Vec3 UpDir;
+    public Vec3 AttachNormal;
     public float YawRad;
+    public float PitchRad;
     public float ScaleCm;
     public float Maturity;
     public float Turgor;
@@ -91,11 +100,12 @@ public sealed class SimSnapshot
     public long TickNumber;
     public double SimulatedDays;
     public string ActivePresetId = "default";
+    public float IslandDiameterM = 8.0f;
 
-    public InternodeSnap[] Internodes = new InternodeSnap[4096];
+    public InternodeSnap[] Internodes = new InternodeSnap[12288];
     public int InternodeCount;
 
-    public OrganSnap[] Organs = new OrganSnap[8192];
+    public OrganSnap[] Organs = new OrganSnap[16384];
     public int OrganCount;
 
     public FaunaSnap[] Fauna = new FaunaSnap[64];
@@ -148,6 +158,7 @@ public sealed class VivariumSimulation
     public List<FspmPlant> VascularPlants { get; } = new(48);
     public PilotTreeState PilotTree { get; private set; } = null!;
     public ulong WorldSeed { get; private set; }
+    public float IslandDiameterM => Microclimate.Hex.DiameterM;
 
     public long TickNumber { get; private set; }
     public double SimulatedDays { get; private set; }
@@ -156,11 +167,16 @@ public sealed class VivariumSimulation
 
     private DeterministicRng _rng;
     private float _pendingMist;
+    private long _lastMistTick = -100;
+    private readonly float[] _previousFloorPar = new float[ShallowHydrologySolver.Count];
+    private readonly Vec3[] _bpWorldPos = new Vec3[128];
+    private readonly float[] _bpScale = new float[128];
     private int _nextPlantId = 1;
+    public SpatialOccupancyIndex Occupancy { get; } = new();
     private int _mossSpeciesLutIdx;
     private int _lichenSpeciesLutIdx;
 
-    public VivariumSimulation(ulong seed, string speciesDir, VivariumLayout? layout = null, string? presetsDir = null, string? presetId = null)
+    public VivariumSimulation(ulong seed, string speciesDir, VivariumLayout? layout = null, string? presetsDir = null, string? presetId = null, float islandDiameterM = 8.0f)
     {
         WorldSeed = seed;
         _rng = new DeterministicRng(seed);
@@ -177,8 +193,9 @@ public sealed class VivariumSimulation
         _mossSpeciesLutIdx = Species.Flora.TryGetValue("calcifying_drip_moss", out var mossDef) ? mossDef.LutIndex : 0;
         _lichenSpeciesLutIdx = Species.Flora.TryGetValue("turgor_bladder_lichen", out var licDef) ? licDef.LutIndex : 0;
 
-        Microclimate = new MicroclimateGrid(Layout, presetId != null ? ActivePreset : null);
-        float waterLevel = presetId != null ? ActivePreset.WaterLevelCm : 4.65f;
+        Microclimate = new MicroclimateGrid(Layout, ActivePreset);
+        Microclimate.SetIslandDiameter(islandDiameterM);
+        float waterLevel = ActivePreset.WaterLevelCm;
         Hydrology = new ShallowHydrologySolver(Microclimate.TerrainHeightCm, Microclimate.InHexMask);
         Hydrology.ConfigureWaterTable(waterLevel, enabled: true, rimSpillover: true);
         Hydrology.SeedInitialCreekWater(waterLevel, GetBiomeMoistureFloor());
@@ -187,15 +204,8 @@ public sealed class VivariumSimulation
         Physarum = new PhysarumField(900, _rng);
         Fauna = new UtilityFaunaSystem();
 
-        if (presetId != null)
-        {
-            foreach (var sp in ActivePreset.Springs)
-                Hydrology.AddSpring(sp.XCm, sp.ZCm, sp.FlowRate, sp.RadiusCm);
-        }
-        else
-        {
-            Hydrology.AddSpring(13.5f, 19.0f, 4.0f, 1.6f);
-        }
+        foreach (var sp in ActivePreset.Springs)
+            Hydrology.AddSpring(sp.XCm, sp.ZCm, sp.FlowRate, sp.RadiusCm);
         PrewarmSprings();
 
         CreatePilotTree(null, seed);
@@ -205,7 +215,7 @@ public sealed class VivariumSimulation
     private void PrewarmSprings()
     {
         if (Hydrology.Springs.Count == 0) return;
-        for (int w = 0; w < 40; w++) Hydrology.StepWater(0.05f, substeps: 4);
+        for (int w = 0; w < 140; w++) Hydrology.StepWater(0.05f, substeps: 4);
         for (int w = 0; w < 6; w++) Hydrology.StepCapillaryDiffusion(Substrate.Aeration, 0f, GetBiomeMoistureFloor());
     }
 
@@ -229,8 +239,8 @@ public sealed class VivariumSimulation
         int corner = (int)((seed >> 4) % 6UL);
         PilotTree = new PilotTreeState(def, corner, seed, Microclimate.Hex, (xM, zM) =>
         {
-            var simPt = HexDomain.WorldXZToSim(xM, zM);
-            return Microclimate.SampleTerrainHeightCm(simPt.X, simPt.Y) * HexDomain.SimUnitsToMeters;
+            var simPt = Microclimate.Hex.WorldXZToSimScaled(xM, zM);
+            return Microclimate.SampleTerrainHeightCm(simPt.X, simPt.Y) * Microclimate.Hex.UnitsToMeters;
         });
         Microclimate.PilotTree = PilotTree;
         Microclimate.MarkParDirty();
@@ -247,7 +257,7 @@ public sealed class VivariumSimulation
         LoadPreset(ActivePreset.PresetId, seed);
     }
 
-    public void LoadPreset(string presetId, ulong? newSeed = null, string? pilotTreeId = null)
+    public void LoadPreset(string presetId, ulong? newSeed = null, string? pilotTreeId = null, float? islandDiameterM = null)
     {
         var preset = Presets.TryGet(presetId) ?? ActivePreset;
         ActivePreset = preset;
@@ -257,10 +267,14 @@ public sealed class VivariumSimulation
         TickNumber = 0;
         SimulatedDays = 0;
         _nextPlantId = 1;
+        _lastMistTick = -100;
+        Occupancy.Clear();
         VascularPlants.Clear();
         Propagules.Pending.Clear();
 
+        float targetDiameter = islandDiameterM ?? Microclimate.Hex.DiameterM;
         Microclimate = new MicroclimateGrid(Layout, preset);
+        Microclimate.SetIslandDiameter(targetDiameter);
         Hydrology = new ShallowHydrologySolver(Microclimate.TerrainHeightCm, Microclimate.InHexMask);
         Hydrology.ConfigureWaterTable(preset.WaterLevelCm, enabled: true, rimSpillover: true);
         Hydrology.SeedInitialCreekWater(preset.WaterLevelCm, GetBiomeMoistureFloor());
@@ -298,7 +312,7 @@ public sealed class VivariumSimulation
         if (!isAridOrCold && PilotTree != null)
         {
             var pt = PilotTree;
-            float S = HexDomain.SimUnitsToMeters;
+            float S = Microclimate.Hex.UnitsToMeters;
             Vec2 toCenter = new Vec2(-pt.AnchorM.X, -pt.AnchorM.Y).Normalized();
 
             if (Species.Flora.TryGetValue("thigmotropic_resin_strangler", out var strangler))
@@ -312,14 +326,14 @@ public sealed class VivariumSimulation
                     float ang = MathF.Atan2(toCenter.Y, toCenter.X) + angOffsets[s];
                     Vec2 norm2 = new(MathF.Cos(ang), MathF.Sin(ang));
                     Vec2 wPos = new Vec2(baseCenter.X, baseCenter.Z) + norm2 * (baseRad * 1.04f);
-                    Vec2 simPos = HexDomain.WorldXZToSim(wPos.X, wPos.Y);
+                    Vec2 simPos = Microclimate.Hex.WorldXZToSimScaled(wPos.X, wPos.Y);
                     if (!Microclimate.Hex.ContainsSim(simPos.X, simPos.Y, 1.5f)) continue;
                     int ix = System.Math.Clamp((int)(simPos.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
                     int iz = System.Math.Clamp((int)(simPos.Y / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
                     if (Hydrology.WaterDepthCm[iz * MicroclimateGrid.Nx + ix] > strangler.NicheEnvelope.MaxWaterDepthCm) continue;
                     var pl = new FspmPlant(_nextPlantId++, strangler,
                         new Vec3(simPos.X, Microclimate.SampleTerrainHeightCm(simPos.X, simPos.Y), simPos.Y),
-                        new Vec3(0f, 1f, 0f), Genome.RandomInitial(_rng))
+                        new Vec3(0f, 1f, 0f), Genome.RandomInitial(_rng), Species.Manifest.GetOrDefault(strangler.SpeciesId))
                     {
                         AttachNormal = Microclimate.SampleTerrainNormal(simPos.X, simPos.Y)
                     };
@@ -336,10 +350,10 @@ public sealed class VivariumSimulation
                 for (int b = 0; b < boughAnchors.Count && placedBeard < 4; b++)
                 {
                     Vec3 bPos = boughAnchors[(b * 3) % boughAnchors.Count];
-                    Vec2 simPos = HexDomain.WorldXZToSim(bPos.X, bPos.Z);
+                    Vec2 simPos = Microclimate.Hex.WorldXZToSimScaled(bPos.X, bPos.Z);
                     if (!Microclimate.Hex.ContainsSim(simPos.X, simPos.Y, 2.0f)) continue;
                     float yCm = (bPos.Y - 0.03f) / S;
-                    var pl = new FspmPlant(_nextPlantId++, beard, new Vec3(simPos.X, yCm, simPos.Y), Vec3.Up, Genome.RandomInitial(_rng))
+                    var pl = new FspmPlant(_nextPlantId++, beard, new Vec3(simPos.X, yCm, simPos.Y), Vec3.Up, Genome.RandomInitial(_rng), Species.Manifest.GetOrDefault(beard.SpeciesId))
                     {
                         IsEpiphyticOrElevated = true,
                         AttachNormal = Vec3.Up
@@ -364,14 +378,14 @@ public sealed class VivariumSimulation
                     // Flush against trunk surface (1.03x trunk radius — never buried inside or hovering off!)
                     float surfaceMul = eid == "tank_cradle_rosette" ? 1.05f : 1.03f;
                     Vec2 wPos = new Vec2(tc.X, tc.Z) + norm2 * (radAtT * surfaceMul);
-                    Vec2 simPos = HexDomain.WorldXZToSim(wPos.X, wPos.Y);
+                    Vec2 simPos = Microclimate.Hex.WorldXZToSimScaled(wPos.X, wPos.Y);
                     if (!Microclimate.Hex.ContainsSim(simPos.X, simPos.Y, 1.0f)) continue;
                     float yCm = tc.Y / S;
                     // Keep tank_cradle_rosette upright so its water funnel holds water naturally
                     Vec3 attachNrm = eid == "tank_cradle_rosette"
                         ? new Vec3(norm2.X * 0.25f, 1.0f, norm2.Y * 0.25f).Normalized()
                         : new Vec3(norm2.X, 0.08f, norm2.Y).Normalized();
-                    var pl = new FspmPlant(_nextPlantId++, eSpec, new Vec3(simPos.X, yCm, simPos.Y), Vec3.Up, Genome.RandomInitial(_rng))
+                    var pl = new FspmPlant(_nextPlantId++, eSpec, new Vec3(simPos.X, yCm, simPos.Y), Vec3.Up, Genome.RandomInitial(_rng), Species.Manifest.GetOrDefault(eSpec.SpeciesId))
                     {
                         IsEpiphyticOrElevated = true,
                         AttachNormal = attachNrm
@@ -391,7 +405,8 @@ public sealed class VivariumSimulation
                     "bellows_frond_cycad" or "flint_dagger_rosette" or "creeping_garnet_cotoneaster" or
                     "sunstone_thyme_cushion" or "silver_awn_meadow_sward" or "ruby_bead_stonecrop_mat" or
                     "bristle_mat_turf" or "wire_stitch_runner" or "pebble_toe_succulent" or
-                    "glass_bead_mist_lichen" or "turgor_bladder_lichen" or "jaw_spindle_candelabra";
+                    "glass_bead_mist_lichen" or "turgor_bladder_lichen" or "jaw_spindle_candelabra" or
+                    "corm_club_pleuromeia" or "barrel_cone_cycadeoidea";
             }
             return true;
         }
@@ -451,12 +466,13 @@ public sealed class VivariumSimulation
                 var g = Genome.RandomInitial(_rng);
                 if (PropaguleBank.EvaluateSuitability(spec, pos, g, Microclimate, Hydrology) >= spec.NicheEnvelope.MinSuitability)
                 {
-                    var pl = new FspmPlant(_nextPlantId++, spec, pos, new Vec3(_rng.Range(-0.12f, 0.12f), 0.96f, _rng.Range(-0.12f, 0.12f)), g)
+                    var pl = new FspmPlant(_nextPlantId++, spec, pos, new Vec3(_rng.Range(-0.12f, 0.12f), 0.96f, _rng.Range(-0.12f, 0.12f)), g, Species.Manifest.GetOrDefault(spec.SpeciesId))
                     {
                         AttachNormal = Microclimate.SampleTerrainNormal(x, z)
                     };
-                    float mat = _rng.Range(0.45f, 0.92f);
+                    float mat = _rng.Range(0.55f, 0.92f);
                     for (int o = 0; o < pl.Organs.Count; o++) pl.Organs[o].Maturity = mat;
+                    pl.SyncReserveForCurrentState();
                     VascularPlants.Add(pl);
                     return true;
                 }
@@ -487,9 +503,10 @@ public sealed class VivariumSimulation
         foreach (var sp in Species.FloraList)
         {
             if (!IsAllowedInBiome(sp)) continue;
+            if (sp.SpeciesId is "calcifying_drip_moss" or "turgor_bladder_lichen") continue;
             if (sp.Morphogenesis.GrowthMode == "aquatic_vascular") aquaPool.Add(sp);
             else if (sp.SpeciesId is "thigmotropic_resin_strangler" or "beard_skein_epiphyte" or "tank_cradle_rosette" or "rust_comb_bark_moss" or "chalk_plate_shelf_cluster" or "siphon_bulb_air_vine") continue;
-            else if (sp.SpeciesId is "gnarl_loom_drupebrush" or "jaw_spindle_candelabra" or "hook_comb_velvet_fern" or "goblet_snare_rush" or "velvet_spur_knucklewort")
+            else if (sp.SpeciesId is "gnarl_loom_drupebrush" or "jaw_spindle_candelabra" or "hook_comb_velvet_fern" or "goblet_snare_rush" or "velvet_spur_knucklewort" or "strata_pillar_prototaxite" or "fork_cup_cooksonia" or "scale_fang_asteroxylon" or "whisk_crown_wattieza" or "diamond_pole_sigillaria" or "corm_club_pleuromeia" or "barrel_cone_cycadeoidea")
                 oddityPool.Add(sp);
             else if (sp.SpeciesId is
                 "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "knuckle_cane_reed" or
@@ -529,7 +546,7 @@ public sealed class VivariumSimulation
         {
             if (PilotTree != null)
             {
-                var w = HexDomain.SimToWorldXZ(x, z);
+                var w = Microclimate.Hex.SimToWorldXZScaled(x, z);
                 if (PilotTree.CanopyShadeAt(w.X, w.Y) > 0.10f) return true;
             }
             return Microclimate.SampleTerrainHeightCm(x, z) < ActivePreset.BaseHeightCm + 1.5f;
@@ -542,7 +559,7 @@ public sealed class VivariumSimulation
             if (Hydrology.WaterDepthCm[cz * MicroclimateGrid.Nx + cx] > 0.05f) return false;
             if (PilotTree != null)
             {
-                var w = HexDomain.SimToWorldXZ(x, z);
+                var w = Microclimate.Hex.SimToWorldXZScaled(x, z);
                 if (PilotTree.CanopyShadeAt(w.X, w.Y) >= 0.35f) return false;
             }
             return true;
@@ -554,14 +571,15 @@ public sealed class VivariumSimulation
             "wax_bead_umbrella_sedge" or "silt_cress_creeper" or "spore_quill_lawn_rush" or
             "dew_lens_puddle_violet" or "calcifying_drip_moss" or "brook_tassel_willowwort" or
             "peat_wing_myrtle" or "slate_sabre_flag" or "whorl_plume_mare_tail" or
-            "copper_rim_pennywort_mat" or "fen_pearl_cranberry_weave" or "goblet_snare_rush" => IsRiparianCell,
+            "copper_rim_pennywort_mat" or "fen_pearl_cranberry_weave" or "goblet_snare_rush" or "fork_cup_cooksonia" => IsRiparianCell,
 
             "tallow_bell_stalk" or "lattice_veil_stinkhorn" or "pitcher_cowl_fungus" or
             "silt_umbrella_fern" or "cleft_ear_herb" or "pelt_shield_forb" or
             "litter_tongue_sedge" or "tiered_pagoda_dogwood" or "fenestrate_rib_aralia" or
             "shuttlecock_plume_fern" or "ribbed_drum_hosta" or "mottled_parasol_mandrake" or
             "amber_antler_clavaria" or "peacock_scale_spikemoss" or "black_wire_maidenhair_patch" or
-            "emerald_velvet_bolster_moss" or "hook_comb_velvet_fern" or "velvet_spur_knucklewort" => IsShadedCell,
+            "emerald_velvet_bolster_moss" or "hook_comb_velvet_fern" or "velvet_spur_knucklewort" or
+            "strata_pillar_prototaxite" or "scale_fang_asteroxylon" or "whisk_crown_wattieza" => IsShadedCell,
 
             "bladder_gourd_shrub" or "sponge_gall_elderbrush" or "soot_velvet_giant_forb" or
             "hump_leaf_bramble" or "bellows_frond_cycad" or "bristle_mat_turf" or
@@ -569,33 +587,37 @@ public sealed class VivariumSimulation
             "turgor_bladder_lichen" or "wax_lantern_kalmia" or "copper_scale_tea_bush" or
             "resin_needle_krummholz" or "cinder_plume_bottlebrush" or "flint_dagger_rosette" or
             "sunstone_thyme_cushion" or "silver_awn_meadow_sward" or "ruby_bead_stonecrop_mat" or
-            "jaw_spindle_candelabra" => IsSunlitCell,
+            "jaw_spindle_candelabra" or "diamond_pole_sigillaria" or "corm_club_pleuromeia" or
+            "barrel_cone_cycadeoidea" => IsSunlitCell,
 
             _ => null
         };
 
-        // Dense wilderness guild-clustered ecosystem (~380-430 plants across all strata + hex-grid gap fill)
-        const int targetMaxPlants = 430;
+        // Denser, organic blue-noise ecosystem scaled by island area (~285 plants on 8m island)
+        float areaScale = System.Math.Clamp((IslandDiameterM / 8.0f) * (IslandDiameterM / 8.0f), 0.25f, 4.0f);
+        int targetMaxPlants = System.Math.Clamp((int)(285f * areaScale), 75, 580);
+        float m2u = Microclimate.Hex.MetersToUnits;
 
         // 1. Aquatic beds in standing/flowing water
         if (aquaPool.Count > 0)
         {
-            for (int c = 0; c < 28 && VascularPlants.Count < targetMaxPlants; c++)
+            int aquaTarget = System.Math.Max(6, (int)(22 * areaScale));
+            for (int c = 0; c < aquaTarget && VascularPlants.Count < targetMaxPlants; c++)
             {
                 var sp = aquaPool[_rng.RangeInt(0, aquaPool.Count)];
-                bool isPool = sp.SpeciesId is "coin_pelt_floating_mat" or "lantern_bladder_wort" or "chimney_spore_bog_lotus" or "silt_curtain_horn_alga";
+                bool isPool = sp.SpeciesId is "coin_pelt_floating_mat" or "lantern_bladder_wort" or "chimney_spore_bog_lotus" or "silt_curtain_horn_alga" or "quilt_frond_charnia";
                 Func<float, float, bool> aqFilter = (x, z) =>
                 {
                     int cx = System.Math.Clamp((int)(x / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
                     int cz = System.Math.Clamp((int)(z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
                     return Hydrology.WaterDepthCm[cz * MicroclimateGrid.Nx + cx] >= (isPool ? 1.1f : 0.6f);
                 };
-                if (!TryPlaceOnGround(sp, 30f, 30f, 22f, 1.5f * 1.5f, requireWet: true, footR: 0.5f, microhabitatFilter: aqFilter, edgeMarginSim: 2.8f))
-                    TryPlaceOnGround(sp, 30f, 30f, 22f, 1.5f * 1.5f, requireWet: true, footR: 0.5f, edgeMarginSim: 2.8f);
+                if (!TryPlaceOnGround(sp, 30f, 30f, 22f, 1.4f * 1.4f, requireWet: true, footR: 0.5f, microhabitatFilter: aqFilter, edgeMarginSim: 2.8f))
+                    TryPlaceOnGround(sp, 30f, 30f, 22f, 1.4f * 1.4f, requireWet: true, footR: 0.5f, edgeMarginSim: 2.8f);
             }
         }
 
-        // 2. Varied understory shrubs & tall guilds (cycling through shuffled tallPool for species diversity)
+        // 2. Varied understory shrubs & tall guilds (Poisson-disk spaced by real physical canopy radius)
         if (tallPool.Count > 0)
         {
             var shuffledTall = tallPool.ToList();
@@ -604,11 +626,13 @@ public sealed class VivariumSimulation
                 int j = _rng.RangeInt(0, i + 1);
                 (shuffledTall[i], shuffledTall[j]) = (shuffledTall[j], shuffledTall[i]);
             }
-            for (int c = 0; c < 34 && VascularPlants.Count < targetMaxPlants; c++)
+            int tallTarget = System.Math.Max(8, (int)(32 * areaScale));
+            for (int c = 0; c < tallTarget && VascularPlants.Count < targetMaxPlants; c++)
             {
                 var sp = shuffledTall[c % shuffledTall.Count];
+                float canR = MathF.Max(2.2f, Species.Manifest.GetOrDefault(sp.SpeciesId).CanopyRadiusM * m2u * 1.15f);
                 var filt = FilterForSpecies(sp.SpeciesId);
-                TryPlaceInGuild(sp, 3.4f * 3.4f, requireWet: false, footR: 1.4f, filt: filt, edgeMargin: 3.4f);
+                TryPlaceInGuild(sp, canR * canR, requireWet: false, footR: 1.0f, filt: filt, edgeMargin: 3.4f);
             }
         }
 
@@ -617,32 +641,35 @@ public sealed class VivariumSimulation
         {
             foreach (var sp in oddityPool)
             {
-                bool isShrub = sp.PlacementGroup == "woody";
-                float minD = isShrub ? 3.8f * 3.8f : 2.6f * 2.6f;
-                float foot = isShrub ? 1.4f : 0.0f;
+                bool isShrub = sp.PlacementGroup == "woody" || sp.SpeciesId == "strata_pillar_prototaxite";
+                float canR = MathF.Max(isShrub ? 2.8f : 1.8f, Species.Manifest.GetOrDefault(sp.SpeciesId).CanopyRadiusM * m2u * 1.1f);
+                float foot = isShrub ? 1.0f : 0.0f;
                 float margin = isShrub ? 3.4f : 2.2f;
                 var filt = FilterForSpecies(sp.SpeciesId);
-                int copies = _rng.RangeInt(1, 3); // 1 or 2 specimens
+                int copies = _rng.RangeInt(1, 3);
                 for (int c = 0; c < copies && VascularPlants.Count < targetMaxPlants; c++)
                 {
-                    if (!TryPlaceInGuild(sp, minD, requireWet: false, footR: foot, filt: filt, edgeMargin: margin))
-                        TryPlaceInGuild(sp, minD * 0.7f, requireWet: false, footR: foot, filt: null, edgeMargin: margin);
+                    if (!TryPlaceInGuild(sp, canR * canR, requireWet: false, footR: foot, filt: filt, edgeMargin: margin))
+                        if (!TryPlaceInGuild(sp, canR * canR * 0.65f, requireWet: false, footR: foot, filt: null, edgeMargin: margin))
+                            TryPlaceInGuild(sp, 1.5f * 1.5f, requireWet: false, footR: 0f, filt: null, edgeMargin: 1.4f);
                 }
             }
         }
 
-        // 3. Mixed mid-canopy & micro-understory drifts (clusters of 3-4 ferns, shrubs, hostas, sedges, forbs)
+        // 3. Mixed mid-canopy & micro-understory drifts (ferns, shrubs, hostas, sedges, forbs)
         if (midPool.Count > 0)
         {
-            for (int cl = 0; cl < 32 && VascularPlants.Count < targetMaxPlants; cl++)
+            int midClusters = System.Math.Max(10, (int)(32 * areaScale));
+            for (int cl = 0; cl < midClusters && VascularPlants.Count < targetMaxPlants; cl++)
             {
                 var sp = midPool[(cl * 5 + _rng.RangeInt(0, midPool.Count)) % midPool.Count];
+                float canR = MathF.Max(1.35f, Species.Manifest.GetOrDefault(sp.SpeciesId).CanopyRadiusM * m2u * 0.95f);
                 var filt = FilterForSpecies(sp.SpeciesId);
                 float cx = _rng.Range(7.5f, 52.5f);
                 float cz = _rng.Range(7.5f, 52.5f);
-                if (!TryPlaceOnGround(sp, cx, cz, 5.5f, 1.65f * 1.65f, requireWet: false, footR: 0.0f, microhabitatFilter: filt, edgeMarginSim: 2.5f))
+                if (!TryPlaceOnGround(sp, cx, cz, 5.5f, canR * canR, requireWet: false, footR: 0.0f, microhabitatFilter: filt, edgeMarginSim: 2.5f))
                 {
-                    if (!TryPlaceInGuild(sp, 1.65f * 1.65f, requireWet: false, footR: 0.0f, filt: filt, edgeMargin: 2.5f))
+                    if (!TryPlaceInGuild(sp, canR * canR, requireWet: false, footR: 0.0f, filt: filt, edgeMargin: 2.5f))
                         continue;
                     cx = VascularPlants[^1].RootPosCm.X;
                     cz = VascularPlants[^1].RootPosCm.Z;
@@ -650,17 +677,19 @@ public sealed class VivariumSimulation
                 for (int k = 0; k < 3 && VascularPlants.Count < targetMaxPlants; k++)
                 {
                     var sp2 = k == 1 ? midPool[_rng.RangeInt(0, midPool.Count)] : sp;
+                    float canR2 = MathF.Max(1.25f, Species.Manifest.GetOrDefault(sp2.SpeciesId).CanopyRadiusM * m2u * 0.90f);
                     var filt2 = FilterForSpecies(sp2.SpeciesId);
-                    if (!TryPlaceOnGround(sp2, cx, cz, 4.4f, 1.45f * 1.45f, requireWet: false, footR: 0.0f, microhabitatFilter: filt2, edgeMarginSim: 2.4f))
-                        TryPlaceOnGround(sp, cx, cz, 4.4f, 1.45f * 1.45f, requireWet: false, footR: 0.0f, microhabitatFilter: filt, edgeMarginSim: 2.4f);
+                    if (!TryPlaceOnGround(sp2, cx, cz, 4.8f, canR2 * canR2, requireWet: false, footR: 0.0f, microhabitatFilter: filt2, edgeMarginSim: 2.4f))
+                        TryPlaceOnGround(sp, cx, cz, 4.8f, canR * canR, requireWet: false, footR: 0.0f, microhabitatFilter: filt, edgeMarginSim: 2.4f);
                 }
             }
         }
 
-        // 4. Dense groundcover & soil-smothering carpet drifts (clusters of 5-6 overlapping mats)
+        // 4. Organic blue-noise groundcover drifts (no Cartesian gap-fill grid!)
         if (groundPool.Count > 0)
         {
-            for (int cl = 0; cl < 34 && VascularPlants.Count < targetMaxPlants; cl++)
+            int groundClusters = System.Math.Max(14, (int)(48 * areaScale));
+            for (int cl = 0; cl < groundClusters && VascularPlants.Count < targetMaxPlants; cl++)
             {
                 var sp = groundPool[(cl * 3 + _rng.RangeInt(0, groundPool.Count)) % groundPool.Count];
                 var filt = FilterForSpecies(sp.SpeciesId);
@@ -673,58 +702,8 @@ public sealed class VivariumSimulation
                     cx = VascularPlants[^1].RootPosCm.X;
                     cz = VascularPlants[^1].RootPosCm.Z;
                 }
-                for (int k = 0; k < 5 && VascularPlants.Count < targetMaxPlants; k++)
-                    TryPlaceOnGround(sp, cx, cz, 4.0f, 0.95f * 0.95f, requireWet: false, footR: 0.0f, microhabitatFilter: filt, edgeMarginSim: 2.0f);
-            }
-        }
-
-        // 5. Stratified hex-grid bare-dirt gap fill across outer lobes, slopes & dry scrubland
-        if (groundPool.Count > 0)
-        {
-            int gapIdx = 0;
-            for (float gz = 5.5f; gz <= 54.5f && VascularPlants.Count < targetMaxPlants; gz += 4.9f)
-            {
-                for (float gx = 5.5f; gx <= 54.5f && VascularPlants.Count < targetMaxPlants; gx += 4.9f)
-                {
-                    if (!Microclimate.Hex.ContainsSim(gx, gz, 2.0f)) continue;
-                    if (Microclimate.IsBlockedByHardscapeOrRoot(gx, gz, 0.35f)) continue;
-                    int ix = System.Math.Clamp((int)(gx / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
-                    int iz = System.Math.Clamp((int)(gz / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
-                    if (Hydrology.WaterDepthCm[iz * MicroclimateGrid.Nx + ix] > 0.1f) continue;
-
-                    int nearby = 0;
-                    for (int p = 0; p < VascularPlants.Count; p++)
-                    {
-                        var op = VascularPlants[p];
-                        if (op.IsEpiphyticOrElevated) continue;
-                        float dx = op.RootPosCm.X - gx;
-                        float dz = op.RootPosCm.Z - gz;
-                        if (dx * dx + dz * dz < 3.1f * 3.1f) nearby++;
-                    }
-                    if (nearby >= 2) continue;
-
-                    int toAdd = 2 - nearby;
-                    for (int a = 0; a < toAdd && VascularPlants.Count < targetMaxPlants; a++)
-                    {
-                        for (int tries = 0; tries < 6; tries++)
-                        {
-                            var sp = groundPool[_rng.RangeInt(0, groundPool.Count)];
-                            if (TryPlaceOnGround(sp, gx, gz, 2.2f, 0.95f * 0.95f, requireWet: false, footR: 0.0f, microhabitatFilter: FilterForSpecies(sp.SpeciesId), edgeMarginSim: 1.9f))
-                                break;
-                        }
-                    }
-
-                    if (gapIdx % 3 == 0 && midPool.Count > 0 && VascularPlants.Count < targetMaxPlants)
-                    {
-                        for (int tries = 0; tries < 4; tries++)
-                        {
-                            var msp = midPool[_rng.RangeInt(0, midPool.Count)];
-                            if (TryPlaceOnGround(msp, gx, gz, 2.0f, 1.35f * 1.35f, requireWet: false, footR: 0.0f, microhabitatFilter: FilterForSpecies(msp.SpeciesId), edgeMarginSim: 2.2f))
-                                break;
-                        }
-                    }
-                    gapIdx++;
-                }
+                for (int k = 0; k < 4 && VascularPlants.Count < targetMaxPlants; k++)
+                    TryPlaceOnGround(sp, cx, cz, 4.2f, 0.95f * 0.95f, requireWet: false, footR: 0.0f, microhabitatFilter: filt, edgeMarginSim: 2.0f);
             }
         }
 
@@ -740,7 +719,7 @@ public sealed class VivariumSimulation
                 Vec2 canC = PilotTree.AnchorM * 0.72f;
                 float a = _rng.Range(0f, MathF.PI * 2f);
                 float r = _rng.Range(0.25f, PilotTree.Def.CanopyRadiusM * 0.92f);
-                var sPt = HexDomain.WorldXZToSim(canC.X + MathF.Cos(a) * r, canC.Y + MathF.Sin(a) * r);
+                var sPt = Microclimate.Hex.WorldXZToSimScaled(canC.X + MathF.Cos(a) * r, canC.Y + MathF.Sin(a) * r);
                 lx = sPt.X;
                 lz = sPt.Y;
             }
@@ -761,6 +740,21 @@ public sealed class VivariumSimulation
     public bool IntroduceFlora(string speciesId, Vec3 posCm)
     {
         if (!Species.Flora.TryGetValue(speciesId, out var spec)) return false;
+
+        // Player transplants are gated only by physical impossibility, never by shade/crowding/N.
+        if (!Microclimate.Hex.ContainsSim(posCm.X, posCm.Z, 1.0f)) return false;
+        if (Microclimate.IsBlockedByHardscapeOrRoot(posCm.X, posCm.Z, 0.35f)) return false;
+        {
+            int px = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+            int pz = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+            int pIdx = pz * MicroclimateGrid.Nx + px;
+            float depth = Hydrology.WaterDepthCm[pIdx];
+            if (spec.Morphogenesis.GrowthMode == "aquatic_vascular" && depth < 0.8f) return false;
+            if (spec.Morphogenesis.GrowthMode != "aquatic_vascular" && depth > spec.NicheEnvelope.MaxWaterDepthCm + 0.25f) return false;
+            string sub = Microclimate.GetSubstrateNameAt(posCm.X, posCm.Z);
+            if (spec.NicheEnvelope.RefuseSubstrates.Contains(sub)) return false;
+        }
+
         if (spec.Morphogenesis.GrowthMode == "surface_colony" || speciesId is "peacock_scale_spikemoss" or "emerald_velvet_bolster_moss")
         {
             int cx = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
@@ -809,13 +803,13 @@ public sealed class VivariumSimulation
 
         if (PilotTree != null && speciesId is "beard_skein_epiphyte" or "tank_cradle_rosette" or "rust_comb_bark_moss" or "siphon_bulb_air_vine" or "chalk_plate_shelf_cluster")
         {
-            var w = HexDomain.SimToWorldXZ(clamped.X, clamped.Z);
+            var w = Microclimate.Hex.SimToWorldXZScaled(clamped.X, clamped.Z);
             float dx = w.X - PilotTree.AnchorM.X;
             float dz = w.Y - PilotTree.AnchorM.Y;
             float distM = MathF.Sqrt(dx * dx + dz * dz);
             if (distM < 2.4f)
             {
-                float S = HexDomain.SimUnitsToMeters;
+                float S = Microclimate.Hex.UnitsToMeters;
                 Vec2 norm2 = distM > 1e-4f ? new Vec2(dx / distM, dz / distM) : new Vec2(-PilotTree.AnchorM.X, -PilotTree.AnchorM.Y).Normalized();
                 if (speciesId == "beard_skein_epiphyte")
                 {
@@ -823,7 +817,7 @@ public sealed class VivariumSimulation
                     if (boughs.Count > 0)
                     {
                         var bPos = boughs[VascularPlants.Count % boughs.Count];
-                        var bSim = HexDomain.WorldXZToSim(bPos.X, bPos.Z);
+                        var bSim = Microclimate.Hex.WorldXZToSimScaled(bPos.X, bPos.Z);
                         clamped = new Vec3(bSim.X, (bPos.Y - 0.03f) / S, bSim.Y);
                     }
                     else
@@ -840,7 +834,7 @@ public sealed class VivariumSimulation
                     float radAtT = PilotTree.TrunkRadiusM(tFrac);
                     float surfMul = speciesId == "tank_cradle_rosette" ? 1.05f : 1.03f;
                     Vec2 wSurf = new Vec2(tc.X, tc.Z) + norm2 * (radAtT * surfMul);
-                    Vec2 sSurf = HexDomain.WorldXZToSim(wSurf.X, wSurf.Y);
+                    Vec2 sSurf = Microclimate.Hex.WorldXZToSimScaled(wSurf.X, wSurf.Y);
                     clamped = new Vec3(sSurf.X, tc.Y / S, sSurf.Y);
                     attachNrm = speciesId == "tank_cradle_rosette"
                         ? new Vec3(norm2.X * 0.25f, 1.0f, norm2.Y * 0.25f).Normalized()
@@ -850,13 +844,15 @@ public sealed class VivariumSimulation
             }
         }
 
-        var newPlant = new FspmPlant(_nextPlantId++, spec, clamped, Vec3.Up, Genome.RandomInitial(_rng))
+        var newPlant = new FspmPlant(_nextPlantId++, spec, clamped, Vec3.Up, Genome.RandomInitial(_rng), Species.Manifest.GetOrDefault(spec.SpeciesId))
         {
             AttachNormal = attachNrm,
-            IsEpiphyticOrElevated = elevated
+            IsEpiphyticOrElevated = elevated,
+            ReservePool = 0f
         };
+        newPlant.BeginTransplantEstablishment(); // starter reserve for player transplants
         for (int o = 0; o < newPlant.Organs.Count; o++)
-            newPlant.Organs[o].Maturity = MathF.Max(newPlant.Organs[o].Maturity, 0.45f);
+            newPlant.Organs[o].Maturity = MathF.Max(newPlant.Organs[o].Maturity, 0.05f);
         VascularPlants.Add(newPlant);
         return true;
     }
@@ -889,6 +885,9 @@ public sealed class VivariumSimulation
         int z = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
         int fIdx = z * MicroclimateGrid.Nx + x;
 
+        if (Microclimate.IsBlockedByHardscapeOrRoot(posCm.X, posCm.Z, 0.35f))
+            return "blocked by hardscape or roots";
+
         // Elevated bark & bough epiphytes attach to the Pilot Tree above the ground — do not reject for ground water/soil below!
         bool isElevatedEpiphyte = speciesId is
             "beard_skein_epiphyte" or "tank_cradle_rosette" or "rust_comb_bark_moss" or
@@ -909,13 +908,8 @@ public sealed class VivariumSimulation
         if (spec.Morphogenesis.GrowthMode != "aquatic_vascular" && waterDepth > spec.NicheEnvelope.MaxWaterDepthCm + 0.25f)
             return "too deep in water";
 
-        if (Hydrology.CapillaryMoisture[fIdx] < spec.NicheEnvelope.HardMinMoisture)
-            return "soil is too dry — try misting or pouring water";
-
-        bool isColony = spec.Morphogenesis.GrowthMode is "surface_colony" or "physarum_network";
-        if (!isColony && suitability < spec.NicheEnvelope.MinSuitability)
-            return $"unsuitable habitat ({suitability * 100f:0}%)";
-
+        // Deliberately no shade, crowding, dryness, nitrogen, or suitability rejection here:
+        // those affect establishment and survival, not whether the player may physically place a plant.
         return null;
     }
 
@@ -927,7 +921,7 @@ public sealed class VivariumSimulation
             return "outside the island";
         if (Fauna.Agents.Count(a => a.Alive) >= 64)
             return "fauna capacity reached (64)";
-        if (spec.UtilityClass == "aquatic_grazer_detritivore")
+        if (spec.Medium == "aquatic")
         {
             int x = System.Math.Clamp((int)(posCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
             int z = System.Math.Clamp((int)(posCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
@@ -970,8 +964,11 @@ public sealed class VivariumSimulation
         }
         if (bestIdx >= 0)
         {
+            var removedPos = VascularPlants[bestIdx].RootPosCm;
             removedName = VascularPlants[bestIdx].Species.DisplayName;
             VascularPlants.RemoveAt(bestIdx);
+            WakePlantsWithin(removedPos, 12.0f);
+            Microclimate.MarkParDirty();
             return true;
         }
 
@@ -1227,7 +1224,21 @@ public sealed class VivariumSimulation
     public void TriggerMist()
     {
         _pendingMist = 0.25f;
+        _lastMistTick = TickNumber;
         Microclimate.TriggerMist(0.35f);
+        for (int i = 0; i < VascularPlants.Count; i++)
+            VascularPlants[i].Wake();
+    }
+
+    private void WakePlantsWithin(Vec3 centerCm, float radiusCm)
+    {
+        float rSq = radiusCm * radiusCm;
+        for (int i = 0; i < VascularPlants.Count; i++)
+        {
+            var p = VascularPlants[i];
+            if ((p.RootPosCm - centerCm).LengthSquared() <= rSq)
+                p.Wake();
+        }
     }
 
     public VivariumMk2.SimCore.Hydrology.WaterSpring? PlaceSpring(float xCm, float zCm, float flowRateCmPerSec = 4.5f, float radiusCm = 1.6f)
@@ -1269,6 +1280,11 @@ public sealed class VivariumSimulation
         TickNumber++;
         SimulatedDays += dtDays;
 
+        // Snapshot last tick's floor PAR before this tick's possible canopy-gap recompute.
+        for (int z = 0; z < MicroclimateGrid.Nz; z++)
+            for (int x = 0; x < MicroclimateGrid.Nx; x++)
+                _previousFloorPar[z * MicroclimateGrid.Nx + x] = Microclimate.ParLight[MicroclimateGrid.VoxelIndex(x, 2, z)];
+
         float dayPhase = (float)(SimulatedDays - System.Math.Floor(SimulatedDays));
         float lightTarget = IsDaylight ? (0.78f + 0.22f * MathF.Sin(dayPhase * MathF.PI)) : 0.06f;
         Microclimate.SetGrowLightIntensity(lightTarget);
@@ -1279,36 +1295,106 @@ public sealed class VivariumSimulation
         _pendingMist = 0f;
 
         Microclimate.StepMicroclimate(dtDays, Hydrology.CapillaryMoisture);
-        Microclimate.ClearLeafAreaDensity();
+        Microclimate.BeginLeafAreaWrite();
+        if (TickNumber <= 2 || TickNumber % 2 == 1)
+            RebuildSpatialOccupancy();
 
         for (int i = 0; i < VascularPlants.Count; i++)
         {
             var plant = VascularPlants[i];
+            if (!plant.ShouldStepOnTick(TickNumber, Microclimate))
+            {
+                plant.SplatCanopyLad(Microclimate);
+                continue;
+            }
             int maxNodes = plant.Species.Morphogenesis.GrowthMode == "modular_stalk" ? 4 : (VascularPlants.Count > 220 ? 12 : 20);
-            plant.Step(dtDays, Microclimate, Layout, Substrate, _rng, maxNodes, Propagules);
+            plant.Step(dtDays, Microclimate, Layout, Substrate, _rng, maxNodes, Propagules, Hydrology, Occupancy);
+        }
+        Microclimate.SwapLeafAreaBuffers();
+
+        // Universal plant mortality: remove exhausted plants, return biomass as litter, and reopen canopy PAR.
+        for (int i = VascularPlants.Count - 1; i >= 0; i--)
+        {
+            var plant = VascularPlants[i];
+            if (plant.Alive) continue;
+            float biomass = 2.5f + plant.Organs.Count * 0.35f;
+            int litterCount = 2 + (int)(biomass * 0.4f);
+            for (int l = 0; l < litterCount; l++)
+            {
+                float lx = System.Math.Clamp(plant.RootPosCm.X + _rng.Range(-1.8f, 1.8f), 2f, 58f);
+                float lz = System.Math.Clamp(plant.RootPosCm.Z + _rng.Range(-1.8f, 1.8f), 2f, 58f);
+                Substrate.SpawnLitterToken(new Vec3(lx, Microclimate.SampleTerrainHeightCm(lx, lz) + 0.04f, lz),
+                    biomass / litterCount, plant.Species.Organs.LitterNRatio, plant.Species.Organs.LitterCaRatio);
+            }
+            WakePlantsWithin(plant.RootPosCm, 12.0f);
+            VascularPlants.RemoveAt(i);
+            Microclimate.MarkParDirty();
         }
 
-        // Gap-phase propagule germination
-        if (VascularPlants.Count < 480 && Propagules.Pending.Count > 0 && TickNumber % 10 == 0)
+        // Direct juvenile recruitment: skip dormant seed/sprout stages and establish viable miniature juveniles
+        float areaScaleCap = System.Math.Clamp((IslandDiameterM / 8.0f) * (IslandDiameterM / 8.0f), 0.25f, 4.0f);
+        int maxFloraCap = System.Math.Clamp((int)(320f * areaScaleCap), 85, 640);
+        if (VascularPlants.Count < maxFloraCap && Propagules.Pending.Count > 0)
+            RebuildSpatialOccupancy();
+        int recruitsProcessed = 0;
+        while (VascularPlants.Count < maxFloraCap && Propagules.Pending.Count > 0 && recruitsProcessed < 4)
         {
+            recruitsProcessed++;
             int idx = _rng.RangeInt(0, Propagules.Pending.Count);
             var prop = Propagules.Pending[idx];
-            if (!Microclimate.IsBlockedByHardscapeOrRoot(prop.PosCm.X, prop.PosCm.Z, 0.35f)
-                && Species.Flora.TryGetValue(prop.SpeciesId, out var pDef)
-                && PropaguleBank.EvaluateSuitability(pDef, prop.PosCm, prop.Genome, Microclimate, Hydrology) >= pDef.NicheEnvelope.MinSuitability)
+            Propagules.Pending.RemoveAt(idx);
+            if (!Species.Flora.TryGetValue(prop.SpeciesId, out var pDef)) continue;
+
+            float canopyRadSim = MathF.Max(0.65f, Species.Manifest.GetOrDefault(pDef.SpeciesId).CanopyRadiusM * Microclimate.Hex.MetersToUnits * 0.72f);
+            bool isGround = pDef.Guild.StartsWith("groundcover_", StringComparison.Ordinal) || pDef.Tropisms.ProstrateWhenUnsupported;
+            var occLayer = pDef.Archetype == "fungus" ? OccupancyLayer.Fruiting : (isGround ? OccupancyLayer.GroundMat : OccupancyLayer.Foliage);
+
+            for (int candTry = 0; candTry < 4; candTry++)
             {
-                VascularPlants.Add(new FspmPlant(_nextPlantId++, pDef, prop.PosCm, Vec3.Up, prop.Genome)
+                Vec3 candPos = prop.PosCm;
+                if (candTry > 0)
                 {
-                    AttachNormal = Microclimate.SampleTerrainNormal(prop.PosCm.X, prop.PosCm.Z)
-                });
-                Propagules.Pending.RemoveAt(idx);
+                    float ang = _rng.Range(0f, MathF.PI * 2f);
+                    float rad = _rng.Range(0.6f, MathF.Max(1.6f, canopyRadSim * 1.4f));
+                    var cl = Microclimate.Hex.ClampInsideSim(prop.PosCm.X + MathF.Cos(ang) * rad, prop.PosCm.Z + MathF.Sin(ang) * rad, 2.2f);
+                    candPos = new Vec3(cl.X, Microclimate.SampleTerrainHeightCm(cl.X, cl.Y), cl.Y);
+                }
+
+                if (Microclimate.IsBlockedByHardscapeOrRoot(candPos.X, candPos.Z, 0.35f)) continue;
+
+                Occupancy.ScoreOrganPose(new SpatialVolume
+                {
+                    PlantId = -1,
+                    PartId = -1,
+                    ParentPartId = -1,
+                    Kind = VolumeKind.LeafDisc,
+                    Layer = occLayer,
+                    PointA = candPos + new Vec3(0f, isGround ? 0.35f : 1.0f, 0f),
+                    PointB = Vec3.Up,
+                    RadiusCm = canopyRadSim,
+                    ThicknessCm = 1.0f,
+                    Shyness = 1.0f
+                }, occLayer, out _, out float overlap);
+                if (overlap > 0.15f) continue;
+
+                if (PropaguleBank.EvaluateWildGermination(pDef, candPos, prop.Genome, Microclimate, Hydrology,
+                        Substrate, Occupancy, _previousFloorPar, TickNumber, _lastMistTick))
+                {
+                    var wild = new FspmPlant(_nextPlantId++, pDef, candPos, Vec3.Up, prop.Genome, Species.Manifest.GetOrDefault(pDef.SpeciesId))
+                    {
+                        AttachNormal = Microclimate.SampleTerrainNormal(candPos.X, candPos.Z)
+                    };
+                    wild.BeginWildEstablishment();
+                    VascularPlants.Add(wild);
+                    break;
+                }
             }
         }
 
         var mossDef = Species.GetFlora("calcifying_drip_moss");
         var lichenDef = Species.GetFlora("turgor_bladder_lichen");
         Colonies.Step(dtDays, mossDef, lichenDef, Microclimate, Hydrology, _rng);
-        Substrate.StepDecomposition(dtDays, Hydrology.CapillaryMoisture);
+        Substrate.StepDecomposition(dtDays, Hydrology.CapillaryMoisture, Physarum.TrailMap);
         Fauna.Step(dtDays, dtRealSec, Microclimate, Hydrology, Substrate, VascularPlants, Colonies, Propagules, _rng);
 
         // Pilot Tree sheds occasional litter under its canopy
@@ -1317,27 +1403,181 @@ public sealed class VivariumSimulation
             Vec2 canopyCenter = PilotTree.AnchorM * 0.72f;
             float ang = _rng.Range(0f, MathF.PI * 2f);
             float rad = _rng.Range(0.2f, PilotTree.Def.CanopyRadiusM * 0.85f);
-            Vec2 dropSim = HexDomain.WorldXZToSim(canopyCenter.X + MathF.Cos(ang) * rad, canopyCenter.Y + MathF.Sin(ang) * rad);
+            Vec2 dropSim = Microclimate.Hex.WorldXZToSimScaled(canopyCenter.X + MathF.Cos(ang) * rad, canopyCenter.Y + MathF.Sin(ang) * rad);
             dropSim = Microclimate.Hex.ClampInsideSim(dropSim.X, dropSim.Y, 2.0f);
             Substrate.SpawnLitterToken(new Vec3(dropSim.X, Microclimate.SampleTerrainHeightCm(dropSim.X, dropSim.Y) + 0.04f, dropSim.Y), 5.0f, 0.04f, 0.05f);
         }
     }
 
-    public void CaptureSnapshot(SimSnapshot snap)
+    private void RebuildSpatialOccupancy()
     {
+        Occupancy.Clear();
+        float m2u = Microclimate.Hex.MetersToUnits;
+        float u2m = Microclimate.Hex.UnitsToMeters;
+
+        // Register Pilot Tree trunk & lower boughs so surrounding plants avoid intersecting it
+        if (PilotTree != null)
+        {
+            Vec3 tBotM = PilotTree.TrunkCenterM(0.0f);
+            Vec3 tTopM = PilotTree.TrunkCenterM(0.55f);
+            Vec2 tBotS = Microclimate.Hex.WorldXZToSimScaled(tBotM.X, tBotM.Z);
+            Vec2 tTopS = Microclimate.Hex.WorldXZToSimScaled(tTopM.X, tTopM.Z);
+            Occupancy.AddVolume(new SpatialVolume
+            {
+                PlantId = -999,
+                PartId = 1,
+                ParentPartId = -1,
+                Kind = VolumeKind.StemCapsule,
+                Layer = OccupancyLayer.WoodyStem | OccupancyLayer.SoftShoot,
+                PointA = new Vec3(tBotS.X, tBotM.Y / u2m, tBotS.Y),
+                PointB = new Vec3(tTopS.X, tTopM.Y / u2m, tTopS.Y),
+                RadiusCm = PilotTree.Def.TrunkRadiusM * 0.85f * m2u,
+                ThicknessCm = PilotTree.Def.TrunkRadiusM * 1.7f * m2u,
+                Shyness = 1.0f
+            });
+        }
+
+        for (int p = 0; p < VascularPlants.Count; p++)
+        {
+            var plant = VascularPlants[p];
+            var man = Species.Manifest.GetOrDefault(plant.Species.SpeciesId);
+            if (man.BlueprintParts.Count > 0 && plant.PartMaturity.Length == man.BlueprintParts.Count)
+            {
+                int bpN = System.Math.Min(man.BlueprintParts.Count, _bpWorldPos.Length);
+                for (int i = 0; i < bpN; i++)
+                {
+                    if (plant.PartPruned[i] || plant.PartMaturity[i] <= 0.05f) continue;
+                    var bp = man.BlueprintParts[i];
+                    float sc = (0.55f + 0.45f * plant.PartMaturity[i]) * plant.CanopyScaleCap * plant.Genome.ScaleFactor;
+                    _bpScale[i] = sc;
+                    int par = bp.ParentIdx;
+                    float parSc = (par >= 0 && par < i) ? _bpScale[par] : sc;
+                    float parYaw = plant.PlantYawRad + ((par >= 0 && par < i) ? plant.PartYawDeflectRad[par] : 0f);
+                    Vec3 lp = bp.LocalPosM.Length >= 3 ? new Vec3(bp.LocalPosM[0], bp.LocalPosM[1], bp.LocalPosM[2]) : Vec3.Zero;
+                    Vec3 basePos = (par >= 0 && par < i) ? _bpWorldPos[par] : plant.RootPosCm;
+                    _bpWorldPos[i] = basePos + RotateYSim(lp * m2u * parSc, parYaw);
+
+                    Vec3 co = bp.CenterOffsetM.Length >= 3 ? new Vec3(bp.CenterOffsetM[0], bp.CenterOffsetM[1], bp.CenterOffsetM[2]) : Vec3.Zero;
+                    Vec3 wCenter = _bpWorldPos[i] + RotateYSim(co * m2u * sc, plant.PlantYawRad + plant.PartYawDeflectRad[i]);
+                    var layer = bp.Kind is "Stem" or "Branch" or "RootCrown" ? OccupancyLayer.WoodyStem
+                        : (bp.Kind == "MatTuft" ? OccupancyLayer.GroundMat
+                        : (bp.Kind is "FloweringBranch" or "FruitingBranch" or "FruitingBody" ? OccupancyLayer.Fruiting : OccupancyLayer.Foliage));
+                    Occupancy.AddVolume(new SpatialVolume
+                    {
+                        PlantId = plant.PlantId,
+                        PartId = i,
+                        ParentPartId = par,
+                        Kind = VolumeKind.SolidOrgan,
+                        Layer = layer,
+                        PointA = wCenter,
+                        PointB = Vec3.Up,
+                        RadiusCm = MathF.Max(0.20f, bp.RadiusM * m2u * sc),
+                        ThicknessCm = MathF.Max(0.25f, bp.RadiusM * m2u * sc),
+                        Shyness = plant.Species.Spatial.NeighborShyness
+                    });
+                }
+                continue;
+            }
+
+            bool isFruiting = plant.Species.Archetype == "fungus";
+            bool isGroundMat = plant.Species.Guild.StartsWith("groundcover_", StringComparison.Ordinal)
+                || plant.Species.PlacementGroup == "moss_lichen";
+            bool isRosette = plant.Species.Habit == "RosetteCrown";
+
+            // Basal crown/root exclusion cylinder
+            float crownRadSim = MathF.Max(0.32f, man.CrownRadiusM * m2u);
+            Occupancy.AddVolume(new SpatialVolume
+            {
+                PlantId = plant.PlantId,
+                PartId = 0,
+                ParentPartId = -1,
+                Kind = VolumeKind.SolidOrgan,
+                Layer = isGroundMat ? OccupancyLayer.GroundMat : (isFruiting ? OccupancyLayer.Fruiting : OccupancyLayer.WoodyStem),
+                PointA = plant.RootPosCm,
+                PointB = Vec3.Up,
+                RadiusCm = crownRadSim,
+                ThicknessCm = MathF.Max(0.35f, man.CrownAttachYM * m2u),
+                Shyness = plant.Species.Spatial.NeighborShyness
+            });
+
+            for (int n = 0; man.EmitStems && n < plant.Internodes.Count; n++)
+            {
+                var node = plant.Internodes[n];
+                if (!node.Alive) continue;
+                Occupancy.AddVolume(new SpatialVolume
+                {
+                    PlantId = plant.PlantId,
+                    PartId = node.Id,
+                    ParentPartId = node.ParentId,
+                    Kind = VolumeKind.StemCapsule,
+                    Layer = node.Lignification > 0.55f ? OccupancyLayer.WoodyStem : OccupancyLayer.SoftShoot,
+                    PointA = node.BasePosCm,
+                    PointB = node.TipPosCm,
+                    RadiusCm = node.RadiusCm,
+                    ThicknessCm = node.RadiusCm * 2f,
+                    Shyness = plant.Species.Spatial.NeighborShyness
+                });
+            }
+
+            float leafLenSim = MathF.Max(0.30f, man.LeafLengthM * m2u);
+            float leafWidSim = MathF.Max(0.22f, man.LeafWidthM * m2u * 0.55f);
+            float crownAttachSim = man.CrownAttachYM * m2u;
+            for (int o = 0; o < plant.Organs.Count; o++)
+            {
+                var org = plant.Organs[o];
+                if (!org.Attached) continue;
+                var node = plant.FindInternode(org.InternodeId);
+                if (node == null || !node.Alive) continue;
+                float matScale = 0.55f + 0.45f * System.Math.Clamp(org.Maturity, 0f, 1f);
+                Vec3 attachBase = (isRosette || isFruiting)
+                    ? plant.RootPosCm + new Vec3(0f, crownAttachSim, 0f)
+                    : node.TipPosCm;
+                Vec3 dir = (node.Direction * 0.25f + org.LocalOffsetDir).Normalized();
+                Occupancy.AddVolume(new SpatialVolume
+                {
+                    PlantId = plant.PlantId,
+                    PartId = org.Id,
+                    ParentPartId = org.InternodeId,
+                    Kind = isRosette ? VolumeKind.FrondCapsule : VolumeKind.LeafDisc,
+                    Layer = isFruiting ? OccupancyLayer.Fruiting : (isGroundMat ? OccupancyLayer.GroundMat : OccupancyLayer.Foliage),
+                    PointA = isRosette ? attachBase : attachBase + org.LocalOffsetDir * (leafLenSim * 0.45f * matScale),
+                    PointB = isRosette ? attachBase + dir * (leafLenSim * matScale) : dir,
+                    RadiusCm = isRosette ? leafWidSim * matScale : MathF.Max(0.28f, leafLenSim * 0.48f * matScale),
+                    ThicknessCm = plant.Species.Spatial.LeafThicknessCm,
+                    Shyness = plant.Species.Spatial.NeighborShyness
+                });
+            }
+        }
+        Occupancy.Build();
+    }
+
+    public void CaptureIsolatedPlantSnapshot(FspmPlant plant, SimSnapshot snap)
+        => CaptureSnapshotInternal(snap, customPlants: new[] { plant }, snapMatTuftToRoot: false);
+
+    public void CaptureCustomPlantsSnapshot(IReadOnlyList<FspmPlant> plants, SimSnapshot snap, bool snapUnparentedMatTuftToRoot = true)
+        => CaptureSnapshotInternal(snap, customPlants: plants, snapMatTuftToRoot: snapUnparentedMatTuftToRoot);
+
+    public void CaptureSnapshot(SimSnapshot snap)
+        => CaptureSnapshotInternal(snap, customPlants: null, snapMatTuftToRoot: false);
+
+    private void CaptureSnapshotInternal(SimSnapshot snap, IReadOnlyList<FspmPlant>? customPlants, bool snapMatTuftToRoot)
+    {
+        bool flatGround = customPlants != null;
         snap.TickNumber = TickNumber;
         snap.SimulatedDays = SimulatedDays;
         snap.ActivePresetId = ActivePreset.PresetId;
+        snap.IslandDiameterM = flatGround ? 6.0f : Microclimate.Hex.DiameterM;
 
         int iCount = 0;
         int oCount = 0;
         int pCount = 0;
-        for (int p = 0; p < VascularPlants.Count; p++)
+        int plantTotal = customPlants != null ? customPlants.Count : VascularPlants.Count;
+        for (int p = 0; p < plantTotal; p++)
         {
-            var plant = VascularPlants[p];
-            int archIdx = plant.Species.OrganFamilyIndex;
+            var plant = customPlants != null ? customPlants[p] : VascularPlants[p];
             int lutIdx = plant.Species.LutIndex;
             bool isAquatic = plant.Species.Morphogenesis.GrowthMode == "aquatic_vascular";
+            float waterSurf = 0f;
 
             float sumMat = 0f, sumTur = 0f, sumChl = 0f, sumSen = 0f;
             int attachedCount = 0;
@@ -1351,31 +1591,41 @@ public sealed class VivariumSimulation
                 sumSen += org.Senescence;
                 attachedCount++;
             }
-            if (pCount < snap.Plants.Length)
+            if (!flatGround)
             {
-                float meanMat = attachedCount > 0 ? sumMat / attachedCount : 0.45f;
-                float dev = System.Math.Clamp(0.45f + (plant.Internodes.Count / 18f) * 0.35f + meanMat * 0.20f, 0.45f, 1.0f);
                 int cx = System.Math.Clamp((int)(plant.RootPosCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
                 int cz = System.Math.Clamp((int)(plant.RootPosCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
                 int fIdx = cz * MicroclimateGrid.Nx + cx;
-                float waterSurf = Microclimate.TerrainHeightCm[fIdx] + Hydrology.MineralDamCm[fIdx] + Hydrology.WaterDepthCm[fIdx];
-                float vx = Hydrology.VelocityX[fIdx];
-                float vz = Hydrology.VelocityZ[fIdx];
-                Vec2 flowDir;
-                if (vx * vx + vz * vz > 0.0025f)
+                waterSurf = Microclimate.TerrainHeightCm[fIdx] + Hydrology.MineralDamCm[fIdx] + Hydrology.WaterDepthCm[fIdx];
+            }
+            if (pCount < snap.Plants.Length)
+            {
+                float meanMat = attachedCount > 0 ? sumMat / attachedCount : 0f;
+                float dev = System.Math.Clamp((plant.Internodes.Count / 16f) * 0.45f + meanMat * 0.55f, 0f, 1.0f);
+                Vec2 flowDir = Vec2.Zero;
+                if (!flatGround)
                 {
-                    flowDir = new Vec2(vx, vz).Normalized();
+                    int cx = System.Math.Clamp((int)(plant.RootPosCm.X / Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                    int cz = System.Math.Clamp((int)(plant.RootPosCm.Z / Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                    int fIdx = cz * MicroclimateGrid.Nx + cx;
+                    float vx = Hydrology.VelocityX[fIdx];
+                    float vz = Hydrology.VelocityZ[fIdx];
+                    if (vx * vx + vz * vz > 0.0025f)
+                    {
+                        flowDir = new Vec2(vx, vz).Normalized();
+                    }
+                    else
+                    {
+                        float hL = cx > 0 ? Microclimate.TerrainHeightCm[fIdx - 1] + Hydrology.MineralDamCm[fIdx - 1] + Hydrology.WaterDepthCm[fIdx - 1] : waterSurf;
+                        float hR = cx < MicroclimateGrid.Nx - 1 ? Microclimate.TerrainHeightCm[fIdx + 1] + Hydrology.MineralDamCm[fIdx + 1] + Hydrology.WaterDepthCm[fIdx + 1] : waterSurf;
+                        float hD = cz > 0 ? Microclimate.TerrainHeightCm[fIdx - MicroclimateGrid.Nx] + Hydrology.MineralDamCm[fIdx - MicroclimateGrid.Nx] + Hydrology.WaterDepthCm[fIdx - MicroclimateGrid.Nx] : waterSurf;
+                        float hU = cz < MicroclimateGrid.Nz - 1 ? Microclimate.TerrainHeightCm[fIdx + MicroclimateGrid.Nx] + Hydrology.MineralDamCm[fIdx + MicroclimateGrid.Nx] + Hydrology.WaterDepthCm[fIdx + MicroclimateGrid.Nx] : waterSurf;
+                        flowDir = new Vec2(hL - hR, hD - hU);
+                        if (flowDir.LengthSquared() > 1e-6f) flowDir = flowDir.Normalized();
+                    }
                 }
-                else
-                {
-                    float hL = cx > 0 ? Microclimate.TerrainHeightCm[fIdx - 1] + Hydrology.MineralDamCm[fIdx - 1] + Hydrology.WaterDepthCm[fIdx - 1] : waterSurf;
-                    float hR = cx < MicroclimateGrid.Nx - 1 ? Microclimate.TerrainHeightCm[fIdx + 1] + Hydrology.MineralDamCm[fIdx + 1] + Hydrology.WaterDepthCm[fIdx + 1] : waterSurf;
-                    float hD = cz > 0 ? Microclimate.TerrainHeightCm[fIdx - MicroclimateGrid.Nx] + Hydrology.MineralDamCm[fIdx - MicroclimateGrid.Nx] + Hydrology.WaterDepthCm[fIdx - MicroclimateGrid.Nx] : waterSurf;
-                    float hU = cz < MicroclimateGrid.Nz - 1 ? Microclimate.TerrainHeightCm[fIdx + MicroclimateGrid.Nx] + Hydrology.MineralDamCm[fIdx + MicroclimateGrid.Nx] + Hydrology.WaterDepthCm[fIdx + MicroclimateGrid.Nx] : waterSurf;
-                    flowDir = new Vec2(hL - hR, hD - hU);
-                    if (flowDir.LengthSquared() > 1e-6f) flowDir = flowDir.Normalized();
-                }
-                Vec3 attachNrm = plant.IsEpiphyticOrElevated ? plant.AttachNormal : Microclimate.SampleTerrainNormal(plant.RootPosCm.X, plant.RootPosCm.Z);
+                Vec3 attachNrm = flatGround ? Vec3.Up
+                    : (plant.IsEpiphyticOrElevated ? plant.AttachNormal : Microclimate.SampleTerrainNormal(plant.RootPosCm.X, plant.RootPosCm.Z));
 
                 snap.Plants[pCount++] = new PlantSnap
                 {
@@ -1398,7 +1648,14 @@ public sealed class VivariumSimulation
                 };
             }
 
-            for (int n = 0; n < plant.Internodes.Count && iCount < snap.Internodes.Length; n++)
+            var man = Species.Manifest.GetOrDefault(plant.Species.SpeciesId);
+            float m2u = 60.0f / snap.IslandDiameterM;
+            bool hasBlueprint = man.BlueprintParts.Count > 0 && plant.PartMaturity.Length == man.BlueprintParts.Count;
+            bool emitStems = hasBlueprint ? (plant.Species.Tropisms.FacultativeClimber && plant.Internodes.Any(n => n.Alive && n.IsClimbing)) : man.EmitStems;
+            float stemR = man.StemColor.Length >= 3 ? man.StemColor[0] : 0.34f;
+            float stemG = man.StemColor.Length >= 3 ? man.StemColor[1] : 0.24f;
+            float stemB = man.StemColor.Length >= 3 ? man.StemColor[2] : 0.16f;
+            for (int n = 0; emitStems && n < plant.Internodes.Count && iCount < snap.Internodes.Length; n++)
             {
                 var node = plant.Internodes[n];
                 if (!node.Alive) continue;
@@ -1410,9 +1667,98 @@ public sealed class VivariumSimulation
                     BasePosCm = node.BasePosCm,
                     TipPosCm = node.TipPosCm,
                     RadiusCm = node.RadiusCm,
-                    Lignification = node.Lignification
+                    Lignification = node.Lignification,
+                    StemColorR = stemR,
+                    StemColorG = stemG,
+                    StemColorB = stemB,
+                    StemWoodiness = man.StemWoodiness
                 };
             }
+
+            if (hasBlueprint)
+            {
+                int bpN = System.Math.Min(man.BlueprintParts.Count, _bpWorldPos.Length);
+                float turgorAvg = attachedCount > 0 ? sumTur / attachedCount : 0.92f;
+                float chlAvg = attachedCount > 0 ? sumChl / attachedCount : 0.85f;
+                float senAvg = attachedCount > 0 ? sumSen / attachedCount : 0f;
+                bool isFloatAq = isAquatic && plant.Species.Guild.Contains("floating", StringComparison.OrdinalIgnoreCase);
+                Vec3 pAttachNrm = flatGround ? Vec3.Up : (plant.IsEpiphyticOrElevated ? plant.AttachNormal : Microclimate.SampleTerrainNormal(plant.RootPosCm.X, plant.RootPosCm.Z));
+
+                for (int i = 0; i < bpN && oCount < snap.Organs.Length; i++)
+                {
+                    if (plant.PartPruned[i] || plant.PartMaturity[i] <= 0.05f) continue;
+                    var bp = man.BlueprintParts[i];
+                    int par = bp.ParentIdx;
+                    if (par >= 0 && par < bpN && (plant.PartPruned[par] || plant.PartMaturity[par] <= 0.05f))
+                    {
+                        plant.PartPruned[i] = true;
+                        continue;
+                    }
+                    float sc = (0.55f + 0.45f * plant.PartMaturity[i]) * plant.CanopyScaleCap * plant.Genome.ScaleFactor;
+                    _bpScale[i] = sc;
+                    float parSc = (par >= 0 && par < i) ? _bpScale[par] : sc;
+                    float parYaw = plant.PlantYawRad + ((par >= 0 && par < i) ? plant.PartYawDeflectRad[par] : 0f);
+                    Vec3 lp = bp.LocalPosM.Length >= 3 ? new Vec3(bp.LocalPosM[0], bp.LocalPosM[1], bp.LocalPosM[2]) : Vec3.Zero;
+                    Vec3 basePos = (par >= 0 && par < i) ? _bpWorldPos[par] : plant.RootPosCm;
+                    Vec3 wPos = basePos + RotateYSim(lp * m2u * parSc, parYaw);
+                    if (par < 0 && bp.Kind == "MatTuft")
+                    {
+                        if (!flatGround)
+                        {
+                            float ox = System.Math.Clamp(wPos.X, 1.5f, 58.5f);
+                            float oz = System.Math.Clamp(wPos.Z, 1.5f, 58.5f);
+                            wPos = new Vec3(ox, isFloatAq ? waterSurf : Microclimate.SampleTerrainHeightCm(ox, oz), oz);
+                        }
+                        else if (snapMatTuftToRoot)
+                        {
+                            wPos = new Vec3(wPos.X, plant.RootPosCm.Y, wPos.Z);
+                        }
+                    }
+                    else if (!flatGround && isFloatAq && bp.Kind is "Leaf" or "MatTuft")
+                    {
+                        wPos = new Vec3(wPos.X, waterSurf, wPos.Z);
+                    }
+                    _bpWorldPos[i] = wPos;
+
+                    OrganKind okind = bp.Kind switch
+                    {
+                        "RootCrown" => OrganKind.RootCrown,
+                        "Stem" => OrganKind.Stem,
+                        "Branch" => OrganKind.Branch,
+                        "FloweringBranch" => OrganKind.FloweringBranch,
+                        "FruitingBranch" => OrganKind.FruitingBranch,
+                        "FruitingBody" => OrganKind.FruitingBody,
+                        "MatTuft" => OrganKind.MatTuft,
+                        _ => OrganKind.Leaf
+                    };
+                    snap.Organs[oCount++] = new OrganSnap
+                    {
+                        OrganId = plant.PlantId * 100_000 + i + 1,
+                        SpeciesLutIndex = lutIdx,
+                        Kind = okind,
+                        BlueprintPartIdx = (short)i,
+                        ArchMode = 0,
+                        PigmentShift = plant.Genome.PigmentShift,
+                        IsAquatic = isAquatic,
+                        PositionCm = wPos,
+                        UpDir = pAttachNrm,
+                        AttachNormal = pAttachNrm,
+                        YawRad = parYaw + plant.PartYawDeflectRad[i],
+                        PitchRad = 0f,
+                        ScaleCm = sc,
+                        Maturity = plant.PartMaturity[i],
+                        Turgor = turgorAvg,
+                        Chlorophyll = chlAvg,
+                        Senescence = senAvg
+                    };
+                }
+                continue;
+            }
+
+            float crownAttachSim = man.CrownAttachYM * m2u;
+            float crownRadSim = man.CrownRadiusM * m2u;
+            byte archMode = man.GrowthArch == "StalkedCarpetMat" ? (byte)1
+                : (man.GrowthArch == "RosetteFernOrBlade" ? (byte)2 : (byte)0);
 
             for (int o = 0; o < plant.Organs.Count && oCount < snap.Organs.Length; o++)
             {
@@ -1421,16 +1767,51 @@ public sealed class VivariumSimulation
                 var node = plant.FindInternode(org.InternodeId);
                 if (node == null || !node.Alive) continue;
 
+                Vec3 organPosCm;
+                Vec3 upDir = org.LocalOffsetDir;
+                if (emitStems)
+                {
+                    organPosCm = node.TipPosCm + org.LocalOffsetDir * (node.RadiusCm * 0.65f);
+                }
+                else if (man.GrowthArch == "StalkedCarpetMat")
+                {
+                    float ox = System.Math.Clamp(plant.RootPosCm.X + MathF.Cos(org.YawRad) * org.RadialOffsetCm, 1.5f, 58.5f);
+                    float oz = System.Math.Clamp(plant.RootPosCm.Z + MathF.Sin(org.YawRad) * org.RadialOffsetCm, 1.5f, 58.5f);
+                    float oy = flatGround ? plant.RootPosCm.Y : Microclimate.SampleTerrainHeightCm(ox, oz);
+                    organPosCm = new Vec3(ox, oy, oz);
+                    upDir = flatGround ? Vec3.Up : Microclimate.SampleTerrainNormal(ox, oz);
+                }
+                else if (man.GrowthArch == "AquaticFlora")
+                {
+                    float ox = System.Math.Clamp(plant.RootPosCm.X + MathF.Cos(org.YawRad) * org.RadialOffsetCm, 1.5f, 58.5f);
+                    float oz = System.Math.Clamp(plant.RootPosCm.Z + MathF.Sin(org.YawRad) * org.RadialOffsetCm, 1.5f, 58.5f);
+                    bool isFloat = plant.Species.Guild.Contains("floating", StringComparison.OrdinalIgnoreCase);
+                    float oy = flatGround ? (isFloat ? 0.12f : plant.RootPosCm.Y) : (isFloat ? waterSurf : Microclimate.SampleTerrainHeightCm(ox, oz));
+                    organPosCm = new Vec3(ox, oy, oz);
+                }
+                else
+                {
+                    // RosetteFernOrBlade or FruitingFungusOrLichen: anchored strictly inside the basal crown
+                    Vec3 radial = new Vec3(org.LocalOffsetDir.X, 0f, org.LocalOffsetDir.Z);
+                    if (radial.LengthSquared() > 1e-4f) radial = radial.Normalized();
+                    float rOff = org.RadialOffsetCm > 0.01f ? org.RadialOffsetCm : crownRadSim * 0.12f;
+                    organPosCm = plant.RootPosCm + new Vec3(0f, crownAttachSim * 0.72f, 0f) + radial * rOff;
+                }
+
                 snap.Organs[oCount++] = new OrganSnap
                 {
-                    OrganId = plant.PlantId * 10000 + org.Id,
-                    ArchetypeIndex = archIdx,
+                    OrganId = plant.PlantId * 100_000 + org.Id,
                     SpeciesLutIndex = lutIdx,
+                    Kind = org.Kind,
+                    BlueprintPartIdx = -1,
+                    ArchMode = archMode,
                     PigmentShift = plant.Genome.PigmentShift,
                     IsAquatic = isAquatic,
-                    PositionCm = node.TipPosCm + org.LocalOffsetDir * (node.RadiusCm * 0.9f),
-                    UpDir = (node.Direction * 0.5f + org.LocalOffsetDir * 0.5f).Normalized(),
+                    PositionCm = organPosCm,
+                    UpDir = upDir,
+                    AttachNormal = plant.AttachNormal,
                     YawRad = org.YawRad,
+                    PitchRad = org.PitchRad,
                     ScaleCm = org.ScaleCm * plant.Genome.ScaleFactor,
                     Maturity = org.Maturity,
                     Turgor = org.Turgor,
@@ -1440,19 +1821,32 @@ public sealed class VivariumSimulation
             }
         }
 
-        // Colony organs: Drip-Moss Cushions (family 9) & Bladder-Lichen Rosettes (family 11)
-        for (int m = 0; m < Colonies.MossTufts.Count && oCount < snap.Organs.Length; m++)
+        if (flatGround)
+        {
+            snap.InternodeCount = iCount;
+            snap.OrganCount = oCount;
+            snap.PlantCount = pCount;
+            snap.FaunaCount = 0;
+            snap.LitterCount = 0;
+            return;
+        }
+
+        // Colony cushions: sparse blue-noise-jittered flat moss tufts at dense fronts (> 0.74)
+        for (int m = 0; !flatGround && m < Colonies.MossTufts.Count && oCount < snap.Organs.Length; m++)
         {
             var t = Colonies.MossTufts[m];
             snap.Organs[oCount++] = new OrganSnap
             {
-                OrganId = 1_000_000 + t.CellIndex,
-                ArchetypeIndex = 9,
+                OrganId = 1_000_000_000 + t.CellIndex,
                 SpeciesLutIndex = _mossSpeciesLutIdx,
+                Kind = OrganKind.ColonyCushion,
+                BlueprintPartIdx = -1,
                 PigmentShift = 0.5f,
                 PositionCm = t.PositionCm,
                 UpDir = t.Normal,
+                AttachNormal = t.Normal,
                 YawRad = t.YawRad,
+                PitchRad = 0f,
                 ScaleCm = t.ScaleCm,
                 Maturity = t.Maturity,
                 Turgor = t.Turgor,
@@ -1461,38 +1855,18 @@ public sealed class VivariumSimulation
             };
         }
 
-        for (int l = 0; l < Colonies.LichenBlisters.Count && oCount < snap.Organs.Length; l++)
-        {
-            var b = Colonies.LichenBlisters[l];
-            snap.Organs[oCount++] = new OrganSnap
-            {
-                OrganId = 2_000_000 + b.CellIndex,
-                ArchetypeIndex = 11,
-                SpeciesLutIndex = _lichenSpeciesLutIdx,
-                PigmentShift = 0.5f,
-                PositionCm = b.PositionCm,
-                UpDir = b.Normal,
-                YawRad = b.YawRad,
-                ScaleCm = b.ScaleCm,
-                Maturity = b.Maturity,
-                Turgor = b.Turgor,
-                Chlorophyll = b.Chlorophyll,
-                Senescence = b.Senescence
-            };
-        }
-
         snap.InternodeCount = iCount;
         snap.OrganCount = oCount;
         snap.PlantCount = pCount;
 
         int fCount = 0;
-        for (int f = 0; f < Fauna.Agents.Count && fCount < snap.Fauna.Length; f++)
+        for (int f = 0; !flatGround && f < Fauna.Agents.Count && fCount < snap.Fauna.Length; f++)
         {
             var ag = Fauna.Agents[f];
             if (!ag.Alive) continue;
             bool upright = ag.Species.UtilityClass == "flying_grazer_scavenger"
                 || ag.Species.UtilityClass == "canopy_pruner_courier"
-                || (ag.Species.UtilityClass == "aquatic_grazer_detritivore" && ag.Species.MeshId != "fauna_aquatic_crawler");
+                || (ag.Species.Medium == "aquatic" && ag.Species.MeshId != "fauna_aquatic_crawler");
             Vec3 surfNrm = upright ? Vec3.Up : Microclimate.SampleTerrainNormal(ag.PositionCm.X, ag.PositionCm.Z);
             snap.Fauna[fCount++] = new FaunaSnap
             {
@@ -1512,7 +1886,7 @@ public sealed class VivariumSimulation
         snap.FaunaCount = fCount;
 
         int litCount = 0;
-        for (int i = 0; i < Substrate.LitterTokens.Count && litCount < snap.Litter.Length; i++)
+        for (int i = 0; !flatGround && i < Substrate.LitterTokens.Count && litCount < snap.Litter.Length; i++)
         {
             var tok = Substrate.LitterTokens[i];
             if (!tok.Active) continue;
@@ -1556,5 +1930,12 @@ public sealed class VivariumSimulation
         snap.TotalShootsPruned = Fauna.TotalShootsPruned;
         snap.TotalPredationEvents = Fauna.TotalPredationEvents;
         snap.PendingPropagules = Propagules.Pending.Count;
+    }
+
+    private static Vec3 RotateYSim(Vec3 v, float yawRad)
+    {
+        float c = MathF.Cos(yawRad);
+        float s = MathF.Sin(yawRad);
+        return new Vec3(v.X * c - v.Z * s, v.Y, v.X * s + v.Z * c);
     }
 }

@@ -13,6 +13,11 @@ public sealed class TerrainFeatureDef
     [JsonPropertyName("bed_height_cm")] public float? BedHeightCm { get; set; }
     [JsonPropertyName("outline")] public string Outline { get; set; } = "round";
     [JsonPropertyName("sharp")] public bool Sharp { get; set; }
+    [JsonPropertyName("x2_cm")] public float? X2Cm { get; set; }
+    [JsonPropertyName("z2_cm")] public float? Z2Cm { get; set; }
+    [JsonPropertyName("target_height_cm")] public float? TargetHeightCm { get; set; }
+    [JsonPropertyName("steepness")] public float Steepness { get; set; } = 0.28f;
+    [JsonPropertyName("points")] public float[][]? Points { get; set; }
 }
 
 public sealed class SpringDef

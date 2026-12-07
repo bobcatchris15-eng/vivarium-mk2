@@ -1,0 +1,35 @@
+{
+  "species_id": "lichen_mantle_crab",
+  "display_name": "Lichen-Mantle Tree-Crab",
+  "order": "Decapoda",
+  "niche_role": "Arboreal tree-crab that prunes overgrown shoots and ferries spores between stems.",
+  "medium": "terrestrial",
+  "utility_class": "canopy_pruner_courier",
+  "locomotion": "crawl",
+  "habitat_preference": "canopy",
+  "archetype_mesh": "fauna/fauna_bark_grazer.glb",
+  "mesh_id": "fauna_bark_grazer",
+  "color": [
+    0.32,
+    0.48,
+    0.35
+  ],
+  "body_scale_cm": 1.6,
+  "speed_cm_per_sec": 0.52,
+  "preferred_moisture": [
+    0.4,
+    0.95
+  ],
+  "preferred_par": [
+    0.15,
+    0.85
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.14,
+  "biofilm_graze_rate_per_day": 0.18,
+  "n_release_efficiency": 0.78,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.28,
+  "spore_carry_capacity": 4
+}

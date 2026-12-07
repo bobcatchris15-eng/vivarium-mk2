@@ -5,36 +5,52 @@ using VivariumMk2.SimCore.Snapshot;
 namespace VivariumMk2.RenderClient;
 
 /// <summary>
-/// Builds smooth 3-subdivision Hermite tubular meshes for FSPM vascular stems with fixed-anchor
-/// cumulative arc-length V UVs, plus dirty-hash caching so static frames skip mesh rebuilds.
+/// Layer 3 helper: builds one merged smooth tubular mesh for all FSPM vascular stems.
+/// Segments are sampled from a uniform Catmull-Rom spline (central-difference tangents through
+/// parent-tip / base / tip / child-base) with a swollen collar at every branch junction, a full
+/// COLOR_0 quadruple (R lignification for the stem shader, G anatomical tag, B wart propensity,
+/// A sub-organ id), UV2 growth coordinates, and a dirty flag + signature cache so static frames
+/// skip mesh rebuilds entirely.
 /// </summary>
 public sealed class StemMeshBuilder
 {
     private readonly SurfaceTool _st = new();
     private readonly Dictionary<int, float> _cumulativeArcLen = new(1024);
     private readonly Dictionary<int, InternodeSnap> _nodeById = new(1024);
+    private readonly Dictionary<int, InternodeSnap> _firstChildByParent = new(1024);
     private ArrayMesh? _cachedMesh;
     private long _lastSignature = long.MinValue;
 
-    public ArrayMesh BuildStemMesh(InternodeSnap[] nodes, int count)
+    /// <summary>External dirty flag: set when the sim stepped so the next build cannot be skipped.</summary>
+    public bool Dirty { get; set; } = true;
+
+    public void MarkDirty() => Dirty = true;
+
+    public ArrayMesh BuildStemMesh(InternodeSnap[] nodes, int count, float unitsToMeters = VivariumMk2.SimCore.World.HexDomain.SimUnitsToMeters)
     {
         long sig = ComputeSignature(nodes, count);
-        if (_cachedMesh != null && sig == _lastSignature)
+        if (!Dirty && _cachedMesh != null && sig == _lastSignature)
             return _cachedMesh;
         _lastSignature = sig;
+        Dirty = false;
 
         _st.Clear();
         _st.Begin(Mesh.PrimitiveType.Triangles);
         _cumulativeArcLen.Clear();
         _nodeById.Clear();
+        _firstChildByParent.Clear();
 
         for (int i = 0; i < count; i++)
+        {
             _nodeById[nodes[i].NodeId] = nodes[i];
+            if (nodes[i].ParentId > 0 && !_firstChildByParent.ContainsKey(nodes[i].ParentId))
+                _firstChildByParent[nodes[i].ParentId] = nodes[i];
+        }
 
-        const int sides = 7;
-        const int subSegs = 3;
+        const int sides = 8;
+        const int subSegs = 4;
 
-        const float S = VivariumMk2.SimCore.World.HexDomain.SimUnitsToMeters;
+        float S = unitsToMeters;
         for (int i = 0; i < count; i++)
         {
             var n = nodes[i];
@@ -49,18 +65,26 @@ public sealed class StemMeshBuilder
             _cumulativeArcLen[n.NodeId] = vEnd;
 
             Vector3 dir1 = seg / len;
-            Vector3 dir0 = dir1;
-            float rBase = Mathf.Max(0.004f, n.RadiusCm * S * 0.7f);
-            float rTip = Mathf.Max(0.003f, rBase * 0.88f);
 
+            // Catmull-Rom control points: previous point, base, tip, next point.
+            Vector3 pPrev = p0 - dir1 * len;
             if (n.ParentId > 0 && _nodeById.TryGetValue(n.ParentId, out var par))
-            {
-                Vector3 pDir = new(par.TipPosCm.X - par.BasePosCm.X, par.TipPosCm.Y - par.BasePosCm.Y, par.TipPosCm.Z - par.BasePosCm.Z);
-                if (pDir.LengthSquared() > 1e-5f) dir0 = ((pDir.Normalized() + dir1) * 0.5f).Normalized();
-            }
+                pPrev = new((par.BasePosCm.X - 30f) * S, par.BasePosCm.Y * S, (par.BasePosCm.Z - 30f) * S);
+            Vector3 pNext = p1 + dir1 * len;
+            if (_firstChildByParent.TryGetValue(n.NodeId, out var child))
+                pNext = new((child.TipPosCm.X - 30f) * S, child.TipPosCm.Y * S, (child.TipPosCm.Z - 30f) * S);
 
-            Vector3 m0 = dir0 * len;
-            Vector3 m1 = dir1 * len;
+            // Uniform Catmull-Rom tangents (clamped so sharp branch angles never loop).
+            Vector3 m0 = (p1 - pPrev) * 0.5f;
+            Vector3 m1 = (pNext - p0) * 0.5f;
+            float maxTan = len * 1.15f;
+            if (m0.LengthSquared() > maxTan * maxTan) m0 = m0.Normalized() * maxTan;
+            if (m1.LengthSquared() > maxTan * maxTan) m1 = m1.Normalized() * maxTan;
+
+            float rBase = Mathf.Clamp(n.RadiusCm * S * 0.62f, 0.0018f, 0.032f);
+            float rTip = Mathf.Clamp(rBase * 0.85f, 0.0012f, 0.028f);
+            bool hasJunction = n.ParentId > 0;
+            float wart = ((uint)(n.NodeId * 2654435761u) >> 13 & 0xFF) / 255f; // deterministic wart propensity
 
             for (int sub = 0; sub < subSegs; sub++)
             {
@@ -72,13 +96,14 @@ public sealed class StemMeshBuilder
                 Vector3 tanA = EvalHermiteTangent(p0, p1, m0, m1, t0).Normalized();
                 Vector3 tanB = EvalHermiteTangent(p0, p1, m0, m1, t1).Normalized();
 
-                float ra = Mathf.Lerp(rBase, rTip, t0);
-                float rb = Mathf.Lerp(rBase, rTip, t1);
+                // Pipe-model taper with a swollen collar ring at each branch junction.
+                float ra = StemRadius(rBase, rTip, t0, hasJunction);
+                float rb = StemRadius(rBase, rTip, t1, hasJunction);
                 float va = Mathf.Lerp(vStart, vEnd, t0);
                 float vb = Mathf.Lerp(vStart, vEnd, t1);
 
-                Color ca = new(Mathf.Lerp(n.Lignification, Mathf.Max(0f, n.Lignification - 0.1f), t0), 0f, 0f, 1f);
-                Color cb = new(Mathf.Lerp(n.Lignification, Mathf.Max(0f, n.Lignification - 0.1f), t1), 0f, 0f, 1f);
+                Color ca = new(n.StemColorR, n.StemColorG, n.StemColorB, n.StemWoodiness);
+                Color cb = ca;
 
                 GetBasis(tanA, out var uA, out var vA);
                 GetBasis(tanB, out var uB, out var vB);
@@ -95,20 +120,45 @@ public sealed class StemMeshBuilder
 
                     float ux0 = (float)s / sides;
                     float ux1 = (float)(s + 1) / sides;
+                    Vector2 uv20 = new(1f, t0); // GrowthUV: part_tag 1 = stem, y = along-segment 0..1
+                    Vector2 uv21 = new(1f, t1);
 
-                    _st.SetNormal(na0); _st.SetColor(ca); _st.SetUV(new Vector2(ux0, va)); _st.AddVertex(aPos + na0 * ra);
-                    _st.SetNormal(na1); _st.SetColor(ca); _st.SetUV(new Vector2(ux1, va)); _st.AddVertex(aPos + na1 * ra);
-                    _st.SetNormal(nb1); _st.SetColor(cb); _st.SetUV(new Vector2(ux1, vb)); _st.AddVertex(bPos + nb1 * rb);
+                    _st.SetNormal(na0); _st.SetColor(ca); _st.SetUV(new Vector2(ux0, va)); _st.SetUV2(uv20); _st.AddVertex(aPos + na0 * ra);
+                    _st.SetNormal(na1); _st.SetColor(ca); _st.SetUV(new Vector2(ux1, va)); _st.SetUV2(uv20); _st.AddVertex(aPos + na1 * ra);
+                    _st.SetNormal(nb1); _st.SetColor(cb); _st.SetUV(new Vector2(ux1, vb)); _st.SetUV2(uv21); _st.AddVertex(bPos + nb1 * rb);
 
-                    _st.SetNormal(na0); _st.SetColor(ca); _st.SetUV(new Vector2(ux0, va)); _st.AddVertex(aPos + na0 * ra);
-                    _st.SetNormal(nb1); _st.SetColor(cb); _st.SetUV(new Vector2(ux1, vb)); _st.AddVertex(bPos + nb1 * rb);
-                    _st.SetNormal(nb0); _st.SetColor(cb); _st.SetUV(new Vector2(ux0, vb)); _st.AddVertex(bPos + nb0 * rb);
+                    _st.SetNormal(na0); _st.SetColor(ca); _st.SetUV(new Vector2(ux0, va)); _st.SetUV2(uv20); _st.AddVertex(aPos + na0 * ra);
+                    _st.SetNormal(nb1); _st.SetColor(cb); _st.SetUV(new Vector2(ux1, vb)); _st.SetUV2(uv21); _st.AddVertex(bPos + nb1 * rb);
+                    _st.SetNormal(nb0); _st.SetColor(cb); _st.SetUV(new Vector2(ux0, vb)); _st.SetUV2(uv21); _st.AddVertex(bPos + nb0 * rb);
                 }
             }
         }
 
         _cachedMesh = _st.Commit();
         return _cachedMesh;
+    }
+
+    private static float StemRadius(float rBase, float rTip, float t, bool hasJunction)
+    {
+        float r = Mathf.Lerp(rBase, rTip, t);
+        if (hasJunction)
+        {
+            // Collar: swollen ring hugging the junction, decaying over the first ~9% of the segment.
+            float k = t / 0.09f;
+            r *= 1f + 0.34f * Mathf.Exp(-k * k);
+        }
+        return r;
+    }
+
+    private static Color StemColor(float lignification, float t, float wart, int nodeId, bool hasJunction)
+    {
+        // COLOR_0 quadruple for species_pbr_flora.gdshader:
+        // R = JointAO (0.25 at branch forks -> 1.0 exposed), G = AnatomicalTag (0.30..0.55 stem woodiness),
+        // B = WartPropensity, A = SubOrganID.
+        float jointAo = hasJunction ? Mathf.Lerp(0.25f, 1.0f, Mathf.Clamp(t / 0.25f, 0f, 1f)) : 1.0f;
+        float anatTag = Mathf.Lerp(0.30f, 0.55f, Mathf.Clamp(lignification, 0f, 1f));
+        float subId = 0.04f + 0.92f * ((((uint)nodeId * 2654435761u) >> 24) / 255f);
+        return new Color(jointAo, anatTag, 0.15f + 0.65f * wart, subId);
     }
 
     private static long ComputeSignature(InternodeSnap[] nodes, int count)
@@ -120,7 +170,7 @@ public sealed class StemMeshBuilder
             {
                 ref readonly var n = ref nodes[i];
                 h = h * 31L + n.NodeId;
-                h = h * 31L + (long)(n.TipPosCm.X * 100f + n.TipPosCm.Y * 1000f + n.RadiusCm * 10000f);
+                h = h * 31L + (long)(n.BasePosCm.X * 100f + n.TipPosCm.Y * 1000f + n.TipPosCm.Z * 100f + n.RadiusCm * 10000f);
             }
             return h;
         }

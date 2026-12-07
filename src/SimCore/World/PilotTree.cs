@@ -222,6 +222,41 @@ public sealed class PilotTreeState
     };
 
     /// <summary>
+    /// Signed distance in meters from a world-space point to the Pilot Tree bark surface.
+    /// Negative means inside the trunk; used by facultative climbers as physical support.
+    /// </summary>
+    public float EvaluateBarkSdfM(Vec3 pM, out Vec3 normalM)
+    {
+        normalM = Vec3.Up;
+        float best = float.MaxValue;
+        const int segments = 10;
+        Vec3 prev = TrunkCenterM(0f);
+        float prevR = TrunkRadiusM(0f);
+        for (int i = 1; i <= segments; i++)
+        {
+            float t = GetBoleTopT() * i / segments;
+            Vec3 cur = TrunkCenterM(t);
+            float curR = TrunkRadiusM(t);
+            Vec3 ab = cur - prev;
+            float abSq = ab.LengthSquared();
+            float u = abSq > 1e-7f ? System.Math.Clamp(Vec3.Dot(pM - prev, ab) / abSq, 0f, 1f) : 0f;
+            Vec3 closest = prev + ab * u;
+            float radius = prevR + (curR - prevR) * u;
+            Vec3 diff = pM - closest;
+            float dist = diff.Length();
+            float d = dist - radius;
+            if (d < best)
+            {
+                best = d;
+                normalM = dist > 1e-5f ? diff * (1f / dist) : Vec3.Up;
+            }
+            prev = cur;
+            prevR = curR;
+        }
+        return best;
+    }
+
+    /// <summary>
     /// Deterministic world-space primary scaffold limb anchor points matching PilotTreeBuilder's
     /// exact per-species CrownAngle & branch curve geometry so hanging epiphytes attach directly
     /// beneath real woody boughs (zero floating skeins!).

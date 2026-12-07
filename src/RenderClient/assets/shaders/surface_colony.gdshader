@@ -7,6 +7,15 @@ uniform sampler2D base_roughness : filter_linear_mipmap, repeat_enable;
 uniform sampler2D moss_albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D moss_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 
+uniform sampler2D rock_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_roughness : filter_linear_mipmap, repeat_enable;
+uniform float rock_min_y_m = 1.25;
+uniform float rock_slope_lo = 0.62;
+uniform float rock_slope_hi = 0.82;
+uniform float rock_uv_scale = 0.85;
+uniform float island_diameter_m = 8.0;
+
 uniform sampler2D colony_field_tex : filter_linear, repeat_disable; // R=moss, G=lichen, B=moisture, A=mineral_crust
 uniform sampler2D physarum_tex : filter_linear, repeat_disable;     // R=slime vein intensity
 uniform sampler2D overlay_field_tex : filter_linear, repeat_disable; // R=PAR, G=Moisture, B=Nitrogen
@@ -19,6 +28,7 @@ uniform bool enable_colonies = true;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
+varying float v_is_rim_wall;
 
 float hash21(vec2 p) {
     p = fract(p * vec2(127.1, 311.7));
@@ -47,9 +57,19 @@ float fbm(vec2 p) {
     return v;
 }
 
+vec3 sample_triplanar_rgb(sampler2D tex, vec3 wp, vec3 wn, float scale) {
+    vec3 w = pow(abs(wn), vec3(4.0));
+    w /= max(w.x + w.y + w.z, 1e-5);
+    vec3 cx = texture(tex, wp.zy * scale).rgb;
+    vec3 cy = texture(tex, wp.xz * scale).rgb;
+    vec3 cz = texture(tex, wp.xy * scale).rgb;
+    return cx * w.x + cy * w.y + cz * w.z;
+}
+
 void vertex() {
     v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+    v_is_rim_wall = COLOR.r;
 }
 
 void fragment() {
@@ -64,14 +84,14 @@ void fragment() {
     float rough = clamp(base_r, 0.68, 0.96);
     float clearcoat = 0.0;
 
-    // Map world XZ (-4.0..+4.0m) to SimCore 2D grid UV (0..1)
-    vec2 sim_uv = clamp(v_world_pos.xz / 8.0 + 0.5, vec2(0.0), vec2(1.0));
+    // Map world XZ (-diameter/2..+diameter/2) to SimCore 2D grid UV (0..1)
+    vec2 sim_uv = clamp(v_world_pos.xz / max(island_diameter_m, 1.0) + 0.5, vec2(0.0), vec2(1.0));
     vec4 col_data = texture(colony_field_tex, sim_uv);
     float moisture = clamp(col_data.b + ambient_wetness * 0.35, 0.0, 1.0);
     float water_depth_cm = texture(water_depth_tex, sim_uv).r * 10.0;
     float submerge = smoothstep(0.02, 0.18, water_depth_cm);
 
-    bool is_cut_wall = abs(v_world_normal.y) < 0.38;
+    bool is_cut_wall = v_is_rim_wall > 0.5;
     if (is_cut_wall) {
         // Multi-octave domain-warped geological strata seamlessly matching the dark warm bedrock underside (zero pale cake stripe!)
         float strata_t = clamp(UV.y, 0.0, 1.0);
@@ -135,6 +155,25 @@ void fragment() {
         col = mix(col, lichen_c, lichen_cov * 0.48);
         n_map = mix(n_map, moss_n, lichen_cov * 0.45);
         rough = mix(rough, 0.92, lichen_cov * 0.50);
+    }
+
+    // Triplanar stratified cliff rock faces on steep, elevated top-surface slopes
+    if (!is_cut_wall) {
+        float cliff_slope = 1.0 - smoothstep(rock_slope_lo, rock_slope_hi, v_world_normal.y);
+        float cliff_height = smoothstep(rock_min_y_m, rock_min_y_m + 0.32, v_world_pos.y);
+        float cliff_noise = (fbm(v_world_pos.xz * 2.8 + vec2(v_world_pos.y * 1.9, 4.1)) - 0.5) * 0.38;
+        float rock_mask = smoothstep(0.28, 0.58, cliff_slope * cliff_height + cliff_noise * cliff_slope);
+        if (rock_mask > 0.01) {
+            vec3 r_alb = sample_triplanar_rgb(rock_albedo, v_world_pos, v_world_normal, rock_uv_scale);
+            vec3 r_nrm = sample_triplanar_rgb(rock_normal, v_world_pos, v_world_normal, rock_uv_scale);
+            float r_rgh = sample_triplanar_rgb(rock_roughness, v_world_pos, v_world_normal, rock_uv_scale).r;
+            float strata = 0.86 + 0.24 * fbm(vec2(v_world_pos.y * 7.5 + cliff_noise * 2.0, v_world_pos.x * 0.9 + v_world_pos.z * 0.9));
+            r_alb *= strata;
+            float ledge_moss_allow = smoothstep(0.48, 0.72, v_world_normal.y);
+            col = mix(col, r_alb, rock_mask * (1.0 - ledge_moss_allow * 0.35));
+            n_map = mix(n_map, r_nrm, rock_mask * 0.90);
+            rough = mix(rough, clamp(r_rgh, 0.55, 0.95), rock_mask);
+        }
     }
 
     // Submerged riverbed converts visually to fine olive-umber silt & sand specks

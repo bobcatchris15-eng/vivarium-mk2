@@ -1,0 +1,35 @@
+{
+  "species_id": "glass_fan_shrimp",
+  "display_name": "Glass-Fan Filter-Shrimp",
+  "order": "Decapoda",
+  "niche_role": "Translucent creek shrimp that filters suspended detritus and recycles dissolved N.",
+  "medium": "aquatic",
+  "utility_class": "aquatic_grazer_detritivore",
+  "locomotion": "swim",
+  "habitat_preference": "creek",
+  "archetype_mesh": "fauna/fauna_aquatic_swimmer.glb",
+  "mesh_id": "fauna_aquatic_swimmer",
+  "color": [
+    0.44,
+    0.62,
+    0.56
+  ],
+  "body_scale_cm": 1.55,
+  "speed_cm_per_sec": 0.82,
+  "preferred_moisture": [
+    0.85,
+    1.0
+  ],
+  "preferred_par": [
+    0.1,
+    0.85
+  ],
+  "min_water_depth_cm": 0.35,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.35,
+  "biofilm_graze_rate_per_day": 0.2,
+  "n_release_efficiency": 0.84,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

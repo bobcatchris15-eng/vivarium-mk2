@@ -1,217 +1,83 @@
 {
   "preset_id": "permanent_marsh",
   "name": "Lowland Marsh",
-  "seed": 481203,
+  "seed": 339104,
   "world_diameter_m": 8.0,
   "enclosure_shape": "hex",
-  "base_height_cm": 6.54,
-  "relief_cm": 0.19,
+  "base_height_cm": 5.1,
+  "relief_cm": 0.3,
   "slope_x": 0.0,
   "slope_z": 0.0,
-  "rock_exposure": 0.18,
-  "water_level_cm": 4.4,
-  "mist_frequency": 0.4,
-  "temperature_base_c": 20.0,
+  "rock_exposure": 0.08,
+  "water_level_cm": 5.0,
+  "mist_frequency": 0.55,
+  "temperature_base_c": 21.0,
   "features": [
     {
-      "type": "channel",
-      "x_cm": 3.0,
-      "z_cm": 24.75,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
+      "type": "hill",
+      "x_cm": 21.0,
+      "z_cm": 23.0,
+      "radius_cm": 5.2,
+      "amount_cm": 2.8,
       "bed_height_cm": null,
       "outline": "round",
       "sharp": false
     },
     {
-      "type": "channel",
-      "x_cm": 10.5,
-      "z_cm": 22.5,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 20.25,
-      "z_cm": 26.25,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 30.0,
+      "type": "hill",
+      "x_cm": 37.0,
       "z_cm": 24.0,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
+      "radius_cm": 5.0,
+      "amount_cm": 2.2,
       "bed_height_cm": null,
       "outline": "round",
       "sharp": false
     },
     {
-      "type": "channel",
-      "x_cm": 40.5,
-      "z_cm": 29.25,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 48.75,
-      "z_cm": 27.75,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 30.75,
-      "z_cm": 3.75,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 25.5,
-      "z_cm": 11.25,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 27.75,
-      "z_cm": 18.75,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 30.0,
-      "z_cm": 24.0,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 26.25,
-      "z_cm": 32.25,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 31.5,
-      "z_cm": 38.25,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 27.75,
-      "z_cm": 46.5,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 11.25,
-      "z_cm": 43.5,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 18.75,
+      "type": "hill",
+      "x_cm": 29.0,
       "z_cm": 39.0,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 26.25,
-      "z_cm": 32.25,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "channel",
-      "x_cm": 36.75,
-      "z_cm": 34.88,
-      "radius_cm": 6.0,
-      "amount_cm": 0.21,
-      "bed_height_cm": null,
-      "outline": "round",
-      "sharp": false
-    },
-    {
-      "type": "basin",
-      "x_cm": 9.75,
-      "z_cm": 23.62,
-      "radius_cm": 5.1,
-      "amount_cm": 0.08,
-      "bed_height_cm": 3.15,
-      "outline": "bean",
-      "sharp": false
-    },
-    {
-      "type": "basin",
-      "x_cm": 42.0,
-      "z_cm": 11.62,
       "radius_cm": 5.4,
-      "amount_cm": 0.08,
-      "bed_height_cm": 3.42,
-      "outline": "lobed",
+      "amount_cm": 2.6,
+      "bed_height_cm": null,
+      "outline": "round",
       "sharp": false
     },
     {
-      "type": "basin",
-      "x_cm": 44.25,
-      "z_cm": 43.88,
-      "radius_cm": 6.0,
-      "amount_cm": 0.08,
-      "bed_height_cm": 2.93,
-      "outline": "bean",
-      "sharp": false
+      "type": "stream_path",
+      "x_cm": 17.0,
+      "z_cm": 31.0,
+      "radius_cm": 2.4,
+      "amount_cm": 0.0,
+      "points": [
+        [
+          17.0,
+          31.0,
+          4.0,
+          3.0
+        ],
+        [
+          28.0,
+          29.0,
+          3.9,
+          3.2
+        ],
+        [
+          35.0,
+          33.0,
+          3.9,
+          3.2
+        ],
+        [
+          44.0,
+          30.0,
+          4.0,
+          3.0
+        ]
+      ],
+      "outline": "round",
+      "sharp": true
     }
-  ]
+  ],
+  "springs": []
 }

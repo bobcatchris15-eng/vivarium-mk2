@@ -1,0 +1,124 @@
+{
+  "species_id": "strata_pillar_prototaxite",
+  "display_name": "Strata-Pillar Prototaxite",
+  "archetype": "fungus",
+  "placement_group": "decomposer",
+  "guild": "understory_fungus",
+  "role": "Towering prehistoric cylindrical fungal monolith ringed by stratified ochre-umber growth terraces, weeping amber guttation beads beneath a dusty cratered spore-vent.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.03,
+      0.55
+    ],
+    "moisture_range": [
+      0.42,
+      0.96
+    ],
+    "hard_min_moisture": 0.24,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "humus",
+      "wood"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "modular_stalk",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.024,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 18.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 1
+  },
+  "organs": {
+    "archetype_id": "fungus_coral_club",
+    "archetype_mesh": "organs/fungus_coral_club.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 3.4,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.56,
+      0.42,
+      0.27
+    ],
+    "color2": [
+      0.86,
+      0.42,
+      0.06
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.62,
+    "roughness_wax": 0.44,
+    "clearcoat": 0.18,
+    "trichome": 0.18
+  },
+  "habit": "FruitingMycelium",
+  "tropisms": {
+    "phototropism": 0.0,
+    "crowd_avoidance": 0.6,
+    "hydrotropism": 0.4,
+    "nitrotropism": 0.35,
+    "gravitropism": 0.9,
+    "thigmotropism": 0.0,
+    "thigmo_detect_cm": 3.5,
+    "facultative_climber": false,
+    "prostrate_when_unsupported": false
+  },
+  "spatial": {
+    "self_avoidance": 0.8,
+    "neighbor_shyness": 0.75,
+    "avoid_layers": [
+      "Foliage",
+      "WoodyStem"
+    ],
+    "climb_layers": [],
+    "leaf_thickness_cm": 1.0,
+    "can_intertwine": false
+  },
+  "economy": {
+    "shade_strategy": "Saprotrophic",
+    "germination_cue": "LitterHotspot",
+    "light_compensation_point": 0.0,
+    "optimal_par": 0.29,
+    "vpd_sensitivity": 0.35,
+    "maintenance_exponent": 1.05,
+    "max_lifespan_days": 240.0,
+    "transplant_reserve_days": 6.0,
+    "root_radius_cm": 6.0,
+    "nitrogen_uptake_rate": 0.0,
+    "nitrogen_fixation_rate": 0.0,
+    "nitrogen_fix_cap": 0.55,
+    "min_germination_nitrogen": 0.0,
+    "max_germination_lad": 1.5,
+    "litter_fuel_affinity": 1.0
+  }
+}

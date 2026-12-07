@@ -1,0 +1,35 @@
+{
+  "species_id": "shale_pill_isopod",
+  "display_name": "Shale-Pill Pillbug",
+  "order": "Isopoda",
+  "niche_role": "Shreds slope humus litter & recycles calcified minerals into soil.",
+  "medium": "terrestrial",
+  "utility_class": "litter_shredder",
+  "locomotion": "crawl",
+  "habitat_preference": "dappled",
+  "archetype_mesh": "fauna/fauna_shredder.glb",
+  "mesh_id": "fauna_shredder",
+  "color": [
+    0.34,
+    0.37,
+    0.42
+  ],
+  "body_scale_cm": 1.55,
+  "speed_cm_per_sec": 0.5,
+  "preferred_moisture": [
+    0.35,
+    0.85
+  ],
+  "preferred_par": [
+    0.15,
+    0.65
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.48,
+  "biofilm_graze_rate_per_day": 0.0,
+  "n_release_efficiency": 0.8,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 1
+}

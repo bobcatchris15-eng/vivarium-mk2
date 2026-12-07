@@ -1,0 +1,35 @@
+{
+  "species_id": "mantis_dart_shrimp",
+  "display_name": "Mantis-Dart Micro-Mantis",
+  "order": "Stomatopoda",
+  "niche_role": "Iridescent aquatic micro-predator that regulates pool grazers and recycles nutrients.",
+  "medium": "aquatic",
+  "utility_class": "aquatic_predator",
+  "locomotion": "swim",
+  "habitat_preference": "pool",
+  "archetype_mesh": "fauna/fauna_predator.glb",
+  "mesh_id": "fauna_predator",
+  "color": [
+    0.18,
+    0.52,
+    0.48
+  ],
+  "body_scale_cm": 1.85,
+  "speed_cm_per_sec": 0.95,
+  "preferred_moisture": [
+    0.85,
+    1.0
+  ],
+  "preferred_par": [
+    0.05,
+    0.85
+  ],
+  "min_water_depth_cm": 0.5,
+  "hunger_rate_per_day": 0.28,
+  "litter_shred_rate_per_day": 0.0,
+  "biofilm_graze_rate_per_day": 0.0,
+  "n_release_efficiency": 0.88,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

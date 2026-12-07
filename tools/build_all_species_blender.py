@@ -1038,9 +1038,11 @@ class MeshBuilder:
         else:
             for p_i in range(n_petals):
                 pa = ph + (p_i / n_petals) * math.tau + rng.uniform(-0.08, 0.08)
-                plen = radius * rng.uniform(0.92, 1.08)
+                is_inner = (n_petals >= 8) and (p_i % 2 == 1)
+                plen = radius * (0.78 if is_inner else 1.0) * rng.uniform(0.92, 1.08)
                 phw = plen * petal_width_ratio
-                push_petal(pa, plen, phw, lift=cup_depth + rng.uniform(-0.05, 0.06), hood_curl=0.18, cup_amt=cup_depth * 0.45)
+                lift_v = cup_depth * (1.35 if is_inner else 1.0) + rng.uniform(-0.04, 0.06)
+                push_petal(pa, plen, phw, lift=lift_v, hood_curl=0.22 if not is_inner else 0.12, cup_amt=cup_depth * 0.55)
 
         # Tiny stamen heart cushion in the center
         self.add_sculpted_organ(
@@ -1260,9 +1262,9 @@ class MeshBuilder:
             row_pts: list[Vector] = []
             for c in range(cols):
                 ang = ((c + (0.5 if r % 2 == 1 else 0.0)) / cols) * math.tau
-                wave = 1.0 + 0.08 * math.sin(ang * 6.0 + rt * 5.0 + seed)
-                jit_r = rng.uniform(-0.003, 0.003) * rt
-                jit_z = rng.uniform(-0.004, 0.004) * rt
+                wave = 1.0 + 0.12 * math.sin(ang * 5.0 + rt * 5.5 + seed) + 0.05 * math.cos(ang * 3.0 - rt * 3.0)
+                jit_r = rng.uniform(-0.005, 0.005) * rt
+                jit_z = rng.uniform(-0.006, 0.006) * rt
                 row_pts.append(
                     Vector((
                         cap_bottom.x + math.cos(ang) * (rad * wave + jit_r),
@@ -1275,8 +1277,9 @@ class MeshBuilder:
         # Connect alternating diagonal & horizontal lace struts as continuous 3D organic tubes
         for r in range(rings):
             rt = r / rings
-            sr = strut_r * (1.15 - 0.35 * rt)
+            sr = strut_r * (1.22 - 0.42 * rt)
             for c in range(cols):
+                sr_var = sr * rng.uniform(0.75, 1.25)
                 p0 = grid[r][c]
                 p_down_l = grid[r + 1][c]
                 p_down_r = grid[r + 1][(c + 1) % cols] if r % 2 == 1 else grid[r + 1][(c - 1) % cols]
@@ -1289,7 +1292,7 @@ class MeshBuilder:
                         mid += out_xy.normalized() * 0.003
                     self.add_tube(
                         [p0, mid, p_dst],
-                        [sr * 1.15, sr * 0.85, sr * 1.15],
+                        [sr_var * 1.15, sr_var * 0.85, sr_var * 1.15],
                         sides=5,
                         uv2_x=2.0,
                         max_h=max_h,
@@ -1328,6 +1331,8 @@ class MeshBuilder:
         rad_y: float,
         thick: float,
         yaw: float = 0.0,
+        pitch: float = 0.0,
+        roll: float = 0.0,
         seed: int = 1,
         max_h: float = 0.45,
     ):
@@ -1340,9 +1345,14 @@ class MeshBuilder:
         segs = 34
         top_start = len(self.verts)
         cy, sy = math.cos(yaw), math.sin(yaw)
+        cp, sp = math.cos(pitch), math.sin(pitch)
+        cr, sr_ang = math.cos(roll), math.sin(roll)
 
-        def rot_xy(x: float, y: float) -> Vector:
-            return Vector((x * cy - y * sy, x * sy + y * cy, 0.0))
+        def rot_xyz(x: float, y: float, z: float) -> Vector:
+            # Apply roll around X, pitch around Y, yaw around Z
+            y1, z1 = y * cr - z * sr_ang, y * sr_ang + z * cr
+            x2, z2 = x * cp + z1 * sp, -x * sp + z1 * cp
+            return Vector((x2 * cy - y1 * sy, x2 * sy + y1 * cy, z2))
 
         def eval_rim_xy(st: float, rt: float) -> tuple[float, float]:
             ang = (st - 0.5) * math.pi * 1.12
@@ -1373,7 +1383,8 @@ class MeshBuilder:
             for s in range(segs + 1):
                 st = s / segs
                 lx, ly = eval_rim_xy(st, rt)
-                pos = bark_pt + rot_xy(lx, ly) + Vector((0.0, 0.0, zz))
+                undul = 1.0 + 0.14 * math.sin(st * math.pi * 4.0 + ph) * rt
+                pos = bark_pt + rot_xyz(lx, ly, zz * undul)
                 self._push_v(pos, (st, rt), (uv2x, _clamp01(pos.z / max_h)), (aov, 1.0 if uv2x < 1.0 else 0.75, wmask, organ_id))
 
         cols = segs + 1
@@ -1871,8 +1882,8 @@ def build_cleft_ear_herb(stage: int, variant: int = 0):
         h = rng.uniform(0.05, 0.12)
         pet_top = Vector((math.cos(ang) * l * 0.36, math.sin(ang) * l * 0.36, h))
         b.add_tube([Vector((0, 0, 0.006)), pet_top * 0.5 + Vector((0, 0, 0.022)), pet_top], [0.0045, 0.0032, 0.0022], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, collar_exit_q=0.14, anat_tag=0.30, wart_mask=0.40, seed=i + variant * 13)
-        ldir = Vector((math.cos(ang), math.sin(ang), rng.uniform(-0.08, 0.20))).normalized()
-        b.add_textured_card(pet_top + Vector((0, 0, 0.004)), ldir, Vector((0, 0, 1)), l, l * 0.55, long_segs=5, across_segs=4, camber=0.08, midrib_fold=0.10, droop=0.16, roll=rng.uniform(-0.18, 0.18), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
+        ldir = Vector((math.cos(ang), math.sin(ang), rng.uniform(-0.08, 0.24))).normalized()
+        b.add_textured_card(pet_top + Vector((0, 0, 0.004)), ldir, Vector((0, 0, 1)), l, l * 0.55, long_segs=5, across_segs=4, camber=rng.uniform(0.05, 0.14), midrib_fold=0.12, droop=rng.uniform(0.10, 0.24), roll=rng.uniform(-0.22, 0.22), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
     if stage == 2:
         for f in range(2 + variant % 2):
             fa = f * 2.1 + 0.5 + variant * 0.6
@@ -1900,17 +1911,18 @@ def build_wire_stitch_runner(stage: int, variant: int = 0):
             rads.append(max(0.0014, 0.0052 * (1.0 - 0.74 * t)))
         b.add_tube(pts, rads, sides=6, uv2_x=1.0, max_h=max_h, subdivide=2, collar_exit_q=0.08, nodes=[(0.30, 1.35, "scar"), (0.56, 1.32, "scar"), (0.80, 1.28, "bud")], anat_tag=0.55, wart_mask=0.65, seed=r + variant * 17)
 
-        for n in range(2, len(pts) - 1, 2):
+        for n in range(1, len(pts) - 1):
             node_p = pts[n]
-            # Ground-anchoring nodal rootlet diving into soil
-            b.add_tube([node_p, node_p + Vector((0.0, 0.0, -0.022))], [0.0030, 0.0010], sides=5, uv2_x=1.0, max_h=max_h, collar_exit_q=0.14, anat_tag=0.75, wart_mask=0.55, base_ao=0.30, seed=r * 19 + n)
+            # Ground-anchoring nodal rootlet diving into soil on even nodes
+            if n % 2 == 0:
+                b.add_tube([node_p, node_p + Vector((0.0, 0.0, -0.022))], [0.0030, 0.0010], sides=5, uv2_x=1.0, max_h=max_h, collar_exit_q=0.14, anat_tag=0.75, wart_mask=0.55, base_ao=0.30, seed=r * 19 + n)
             tan = (pts[n] - pts[n - 1]).normalized()
             side = Vector((-tan.y, tan.x, 0.0)).normalized()
             for sign in (-1.0, 1.0):
                 pet_end = node_p + side * (sign * 0.014) + Vector((0, 0, 0.008))
                 b.add_tube([node_p, pet_end], [0.0024, 0.0014], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=r * 31 + n + int(sign + 2))
-                ldir = (side * sign + tan * 0.25 + Vector((0, 0, 0.24))).normalized()
-                b.add_textured_card(pet_end, ldir, Vector((0, 0, 1)), 0.052, 0.026, long_segs=4, across_segs=3, camber=0.08, midrib_fold=0.10, droop=0.06, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 23 + n + int(sign + 2)))
+                ldir = (side * sign + tan * (0.25 + (n % 2) * 0.15) + Vector((0, 0, 0.24))).normalized()
+                b.add_textured_card(pet_end, ldir, Vector((0, 0, 1)), 0.056, 0.028, long_segs=4, across_segs=3, camber=0.08, midrib_fold=0.10, droop=0.06, roll=rng.uniform(-0.22, 0.22), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 23 + n + int(sign + 2)))
     _export_flora(b, "wire_stitch_runner", stage, variant)
 
 
@@ -1991,7 +2003,9 @@ def build_coin_pelt_floating_mat(stage: int, variant: int = 0):
         pz = (i % 3) * 0.0025  # Seated directly at water plane z = 0.0!
         sid = _sub_id(i * 17 + variant * 11)
 
-        # Slightly cupped floating coin pad with central peltate navel dimple
+        # Slightly cupped floating coin pad with central peltate navel dimple & subtle micro-tilt
+        tilt_x = rng.uniform(-0.08, 0.08)
+        tilt_y = rng.uniform(-0.08, 0.08)
         start_idx = len(b.verts)
         grid = 6
         for iy in range(grid + 1):
@@ -2002,7 +2016,7 @@ def build_coin_pelt_floating_mat(stage: int, variant: int = 0):
                 dy = (v - 0.5) * 2.0 * pad_r
                 dist_norm = min(1.0, math.sqrt((u - 0.5) ** 2 + (v - 0.5) ** 2) * 2.0)
                 navel = -0.0035 * math.exp(-((dist_norm * 4.5) ** 2))
-                cup = 0.007 * (dist_norm ** 2) + navel
+                cup = 0.011 * (dist_norm ** 2) + navel + dx * tilt_x + dy * tilt_y
                 ao_p = 0.55 + 0.45 * min(1.0, dist_norm * 1.4)
                 b._push_v(Vector((cx + dx, cy + dy, pz + cup)), (u, v), (0.0, 0.25), (ao_p, 0.0, 0.15, sid))
         cols = grid + 1
@@ -2247,7 +2261,10 @@ def build_bell_rung_cane_horsetail(stage: int, variant: int = 0):
         rads.append(0.014)
         for i in range(10):
             t = i / 9.0
-            pts.append(off + Vector((math.cos(ang) * 0.07 * (t * t), math.sin(ang) * 0.07 * (t * t), h * t)))
+            sway = math.sin(t * math.pi * 1.1 + c * 1.7) * 0.024
+            lean_x = math.cos(ang) * (0.08 * (t * t) + sway)
+            lean_y = math.sin(ang) * (0.08 * (t * t) + sway)
+            pts.append(off + Vector((lean_x, lean_y, h * t)))
             rads.append(max(0.0022, 0.015 * (1.0 - 0.80 * t)))
         # Silica-grooved fluted culm + toothed papery ochrea sheaths at nodes
         b.add_tube(
@@ -2403,12 +2420,12 @@ def build_lattice_veil_stinkhorn(stage: int, variant: int = 0):
     cap_c = pts[-1]
     # Honeycombed pitted olive-sepia gleba cap with apical ostiole collar
     b.add_sculpted_organ(cap_c + Vector((0, 0, 0.028)), 0.052, 0.052, 0.068, flute_freq=9, flute_amp=0.18, taper_top=0.45, taper_bot=-0.08, seed=9 + variant, uv2_x=0.0, anat_tag=1.0, wart_mask=0.85, max_h=max_h, stacks=10, slices=16)
-    # Continuous 3D tubular organic polygonal lace-net veil (ZERO missing-quad square holes!)
+    # Continuous 3D tubular organic polygonal lace-net veil tucked cleanly up under gleba cap rim
     b.add_reticulated_veil(
-        cap_c - Vector((0, 0, 0.008)),
-        top_r=0.032,
+        cap_c + Vector((0, 0, 0.004)),
+        top_r=0.026,
         bot_r=0.105 if stage == 1 else (0.155 + variant * 0.012),
-        height=h * 0.56,
+        height=h * 0.58,
         rings=6 if stage == 1 else 8,
         cols=14 if stage == 1 else 16,
         strut_r=0.0032,
@@ -2437,8 +2454,8 @@ def build_hump_leaf_bramble(stage: int, variant: int = 0):
             la = ang + (0.65 if idx % 2 == 0 else -0.65)
             pet = pts[idx] + Vector((math.cos(la) * 0.036, math.sin(la) * 0.036, 0.016))
             b.add_tube([pts[idx], pet], [0.005, 0.0028], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, collar_exit_q=0.14, anat_tag=0.30, seed=c * 29 + idx)
-            b.add_textured_card(pet, Vector((math.cos(la), math.sin(la), 0.08)).normalized(), Vector((0, 0, 1)), 0.22, 0.11, camber=0.22, droop=0.18, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 31 + idx))
-        b.add_textured_card(pts[-1], Vector((math.cos(ang), math.sin(ang), 0.16)).normalized(), Vector((0, 0, 1)), 0.16, 0.075, camber=0.18, droop=0.12, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 43))
+            b.add_textured_card(pet, Vector((math.cos(la), math.sin(la), rng.uniform(0.02, 0.20))).normalized(), Vector((0, 0, 1)), 0.22, 0.11, long_segs=5, across_segs=3, camber=0.22, midrib_fold=-0.14, droop=0.18, roll=rng.uniform(-0.38, 0.38), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 31 + idx))
+        b.add_textured_card(pts[-1], Vector((math.cos(ang), math.sin(ang), 0.16)).normalized(), Vector((0, 0, 1)), 0.16, 0.075, long_segs=5, across_segs=3, camber=0.18, midrib_fold=-0.14, droop=0.16, roll=rng.uniform(-0.32, 0.32), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 43))
         for d in range(3):
             da = ang + d * 2.1
             b.add_calyx_and_pod(pts[2], pts[2] + Vector((math.cos(da) * 0.024, math.sin(da) * 0.024, 0.032)), 0.013, 0.013, 0.015, pedicel_r=0.0028, sepals=5, seed=c * 11 + d + variant, max_h=max_h)
@@ -2560,7 +2577,7 @@ def build_rattle_sedge_tussock(stage: int, variant: int = 0):
         ang = (i / blades) * math.tau + rng.uniform(-0.14, 0.14)
         elev = rng.uniform(0.42, 1.05)
         d = Vector((math.cos(ang), math.sin(ang), elev)).normalized()
-        b.add_textured_card(Vector((0, 0, 0.016)), d, Vector((0, 0, 1)), 0.34 if stage == 1 else 0.54, 0.032, long_segs=7, across_segs=3, camber=0.14, midrib_fold=0.22, droop=0.26, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
+        b.add_textured_card(Vector((0, 0, 0.016)), d, Vector((0, 0, 1)), 0.34 if stage == 1 else 0.54, 0.032, long_segs=6, across_segs=3, camber=0.14, midrib_fold=0.22, droop=0.28, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
     spikes = 2 if stage == 1 else (4 + variant)
     for s in range(spikes):
         ang = (s / spikes) * math.tau + 0.4 + variant * 0.5
@@ -2569,7 +2586,7 @@ def build_rattle_sedge_tussock(stage: int, variant: int = 0):
         top = Vector((math.cos(ang) * 0.14, math.sin(ang) * 0.14, 0.40 if stage == 1 else 0.58))
         b.add_tube([p0, p1, top], [0.0085, 0.0055, 0.0032], sides=6, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, collar_exit_q=0.10, rib_freq=3, rib_amp=0.12, anat_tag=0.30, wart_mask=0.45, seed=s * 13 + variant)
         ax = (top - p1 + Vector((0, 0, 0.05))).normalized()
-        b.add_scaly_spikelet(top, ax, length=0.085, radius=0.017, scales=10, seed=s * 23 + variant, max_h=max_h)
+        b.add_scaly_spikelet(top, ax, length=0.125, radius=0.026, scales=12, seed=s * 23 + variant, max_h=max_h)
     _export_flora(b, "rattle_sedge_tussock", stage, variant)
 
 
@@ -2591,7 +2608,7 @@ def build_bellows_frond_cycad(stage: int, variant: int = 0):
         p_base = Vector((math.cos(ang) * 0.035, math.sin(ang) * 0.035, trunk_h - 0.005))
         p_pet = p_base + d * 0.085
         b.add_tube([p_base, p_pet], [0.010, 0.006], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, collar_exit_q=0.15, anat_tag=0.55, wart_mask=0.65, seed=i + variant * 7)
-        b.add_textured_card(p_pet - d * 0.02, d, Vector((0, 0, 1)), 0.34 if stage == 1 else 0.56, 0.11, long_segs=8, across_segs=4, camber=0.12, midrib_fold=0.25, droop=0.18, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 13))
+        b.add_textured_card(p_pet - d * 0.02, d, Vector((0, 0, 1)), 0.34 if stage == 1 else 0.56, 0.11, long_segs=8, across_segs=4, camber=0.12, midrib_fold=-0.20, droop=0.18, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 13))
     _export_flora(b, "bellows_frond_cycad", stage, variant)
 
 
@@ -2621,21 +2638,24 @@ def build_chalk_plate_shelf_cluster(stage: int, variant: int = 0):
     """Tiered semicircular woody bracket conks fused into a lateral bark-clasping pad (ZERO vertical skewer pole!)."""
     rng = random.Random(307 + stage * 43 + variant * 137)
     b = MeshBuilder(f"chalk_plate_shelf_cluster_s{stage}_v{variant}", botanical=True)
-    shelves = 5 if stage == 1 else (9 + variant)
+    shelves = 7 if stage == 1 else (12 + variant)
     max_h = 0.42
     h_top = 0.22 if stage == 1 else 0.34
     # Recessed lateral mycelial bark-clasping pad embedded cleanly inside host wood contour
     for p in range(4):
         pz = 0.03 + (p / 3.0) * (h_top - 0.05)
-        b.add_sculpted_organ(Vector((-0.018, rng.uniform(-0.022, 0.022), pz)), 0.016, 0.044, 0.038, flute_freq=4, flute_amp=0.18, seed=p + variant * 11, uv2_x=1.0, anat_tag=0.75, wart_mask=0.75, base_ao=0.35, max_h=max_h, stacks=6, slices=8)
+        b.add_sculpted_organ(Vector((-0.018, rng.uniform(-0.045, 0.045), pz)), 0.016, 0.054, 0.040, flute_freq=4, flute_amp=0.18, seed=p + variant * 11, uv2_x=1.0, anat_tag=0.75, wart_mask=0.75, base_ao=0.35, max_h=max_h, stacks=6, slices=8)
     for i in range(shelves):
         t = i / max(1, shelves - 1)
-        yaw = rng.uniform(-0.55, 0.55)
-        z = 0.025 + t * (h_top - 0.04)
-        rad = (0.075 if stage == 1 else 0.125) * rng.uniform(0.68, 1.16)
-        thick = rad * rng.uniform(0.18, 0.28)
-        bark_pt = Vector((-0.014, rng.uniform(-0.042, 0.042), z))
-        b.add_woody_bracket_conk(bark_pt, rad_x=rad, rad_y=rad * rng.uniform(0.88, 1.18), thick=thick, yaw=yaw, seed=i * 19 + variant * 13, max_h=max_h)
+        yaw = rng.uniform(-0.72, 0.72)
+        pitch = rng.uniform(-0.22, 0.22)
+        roll = rng.uniform(-0.24, 0.24)
+        z = 0.025 + t * (h_top - 0.04) + rng.uniform(-0.018, 0.018)
+        size_scale = rng.uniform(0.45, 1.35) if (i % 3 != 0) else rng.uniform(0.85, 1.35)
+        rad = (0.075 if stage == 1 else 0.125) * size_scale
+        thick = rad * rng.uniform(0.16, 0.32)
+        bark_pt = Vector((-0.014, rng.uniform(-0.075, 0.075), z))
+        b.add_woody_bracket_conk(bark_pt, rad_x=rad, rad_y=rad * rng.uniform(0.84, 1.24), thick=thick, yaw=yaw, pitch=pitch, roll=roll, seed=i * 19 + variant * 13, max_h=max_h)
     _export_flora(b, "chalk_plate_shelf_cluster", stage, variant)
 
 
@@ -2645,14 +2665,15 @@ def build_chalk_plate_shelf_cluster(stage: int, variant: int = 0):
 def build_bristle_mat_turf(stage: int, variant: int = 0):
     rng = random.Random(401 + stage * 31 + variant * 107)
     b = MeshBuilder(f"bristle_mat_turf_s{stage}_v{variant}", botanical=True)
-    tufts = 14 if stage == 1 else (26 + variant * 3)
+    tufts = 19 if stage == 1 else (36 + variant * 3)
     max_h = 0.22
     for i in range(tufts):
         ang = rng.uniform(0, math.tau)
-        r = rng.uniform(0.01, 0.12 if stage == 1 else 0.22)
+        is_inner = i < (tufts // 3)
+        r = rng.uniform(0.005, 0.06 if is_inner else (0.12 if stage == 1 else 0.22))
         base = Vector((math.cos(ang) * r, math.sin(ang) * r, 0.0))
-        d = Vector((math.cos(ang) * 0.42, math.sin(ang) * 0.42, 1.0)).normalized()
-        L = (0.10 if stage == 1 else 0.16) * rng.uniform(0.82, 1.16)
+        d = Vector((math.cos(ang) * rng.uniform(0.28, 0.52), math.sin(ang) * rng.uniform(0.28, 0.52), 1.0)).normalized()
+        L = (0.075 if is_inner else (0.10 if stage == 1 else 0.16)) * rng.uniform(0.82, 1.16)
         b.add_textured_card(base, d, Vector((0, 0, 1)), L, 0.018, long_segs=4, across_segs=2, camber=0.05, droop=0.10, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
         if i % 4 == 0:
             tip = base + d * (L * 0.85)
@@ -2668,8 +2689,9 @@ def build_litter_tongue_sedge(stage: int, variant: int = 0):
     b.add_root_crown(Vector((0, 0, 0)), r_collar=0.034, n_roots=4, spread=0.075, root_h=0.024, sink_z=-0.022, seed=402 + variant, max_h=max_h)
     for i in range(blades):
         ang = (i / blades) * math.tau + rng.uniform(-0.22, 0.22)
-        d = Vector((math.cos(ang), math.sin(ang), rng.uniform(0.45, 0.68))).normalized()
-        b.add_textured_card(Vector((0, 0, 0.014)), d, Vector((0, 0, 1)), (0.18 if stage == 1 else 0.30) * rng.uniform(0.85, 1.12), 0.042, long_segs=7, across_segs=3, camber=0.18, droop=0.30, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 11))
+        elev = rng.uniform(0.75, 1.65) if (i % 2 == 0) else rng.uniform(0.50, 0.92)
+        d = Vector((math.cos(ang), math.sin(ang), elev)).normalized()
+        b.add_textured_card(Vector((0, 0, 0.014)), d, Vector((0, 0, 1)), (0.18 if stage == 1 else 0.30) * rng.uniform(0.85, 1.12), 0.042, long_segs=7, across_segs=3, camber=0.14, droop=0.32, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 11))
     _export_flora(b, "litter_tongue_sedge", stage, variant)
 
 
@@ -2684,12 +2706,15 @@ def build_silt_cress_creeper(stage: int, variant: int = 0):
         L = (0.18 if stage == 1 else 0.34) * rng.uniform(0.86, 1.14)
         pts = [Vector((math.cos(ang + 0.26 * math.sin(t * 4.2 + variant)) * L * t, math.sin(ang + 0.26 * math.sin(t * 4.2 + variant)) * L * t, 0.012 + 0.010 * math.sin(t * math.pi))) for t in (0.0, 0.33, 0.66, 1.0)]
         b.add_tube(pts, [0.0058, 0.0046, 0.0032, 0.0014], sides=5, uv2_x=1.0, max_h=max_h, collar_exit_q=0.10, nodes=[(0.33, 1.32, "bud"), (0.66, 1.28, "bud")], anat_tag=0.30, wart_mask=0.45, seed=r * 13 + variant)
-        for idx in (1, 2):
-            pos = pts[idx]
-            la = ang + (0.8 if idx == 1 else -0.8)
-            pet = pos + Vector((math.cos(la) * 0.022, math.sin(la) * 0.022, 0.016))
-            b.add_tube([pos, pet], [0.0030, 0.0018], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=r * 19 + idx)
-            b.add_textured_card(pet, Vector((math.cos(la), math.sin(la), 0.35)).normalized(), Vector((0, 0, 1)), 0.08, 0.045, long_segs=4, across_segs=3, camber=0.06, droop=0.10, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 23 + idx))
+        for idx, t_node in enumerate((0.28, 0.52, 0.76)):
+            pos = pts[0].lerp(pts[-1], t_node)
+            pos.z = 0.012 + 0.010 * math.sin(t_node * math.pi)
+            for side in (-1, 1):
+                la = ang + side * rng.uniform(0.70, 1.05)
+                lsc = rng.uniform(0.75, 1.25)
+                pet = pos + Vector((math.cos(la) * 0.022, math.sin(la) * 0.022, 0.016))
+                b.add_tube([pos, pet], [0.0030, 0.0018], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=r * 19 + idx * 3 + side)
+                b.add_textured_card(pet, Vector((math.cos(la), math.sin(la), 0.32)).normalized(), Vector((0, 0, 1)), 0.08 * lsc, 0.045 * lsc, long_segs=4, across_segs=3, camber=0.06, droop=0.10, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 23 + idx * 5 + side))
         b.add_textured_card(pts[-1], Vector((math.cos(ang), math.sin(ang), 0.25)).normalized(), Vector((0, 0, 1)), 0.06, 0.032, long_segs=4, across_segs=2, camber=0.05, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 29))
     _export_flora(b, "silt_cress_creeper", stage, variant)
 
@@ -2702,9 +2727,9 @@ def build_dew_lens_puddle_violet(stage: int, variant: int = 0):
     b.add_root_crown(Vector((0, 0, 0)), r_collar=0.022, n_roots=4, spread=0.055, root_h=0.018, sink_z=-0.020, seed=404 + variant, max_h=max_h)
     for i in range(leaves):
         ang = (i / leaves) * math.tau + rng.uniform(-0.22, 0.22)
-        d = Vector((math.cos(ang), math.sin(ang), rng.uniform(0.36, 0.56))).normalized()
+        d = Vector((math.cos(ang), math.sin(ang), rng.uniform(0.32, 0.62))).normalized()
         len_l = (0.11 if stage == 1 else 0.17) * rng.uniform(0.84, 1.16)
-        b.add_textured_card(Vector((0, 0, 0.012)), d, Vector((0, 0, 1)), len_l, 0.055, long_segs=5, across_segs=4, camber=-0.08, midrib_fold=-0.16, droop=0.05, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
+        b.add_textured_card(Vector((0, 0, 0.012)), d, Vector((0, 0, 1)), len_l, 0.055, long_segs=5, across_segs=4, camber=-0.08, midrib_fold=-0.16, droop=0.18, roll=rng.uniform(-0.24, 0.24), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
         # Cupped basal dew-lens cradled inside a flared sepal cup on a curved axil pedicel
         if i % 2 == 0 or stage == 2:
             axil = Vector((math.cos(ang) * 0.022, math.sin(ang) * 0.022, 0.014))
@@ -2728,11 +2753,11 @@ def build_pebble_toe_succulent(stage: int, variant: int = 0):
         cleft_perp = Vector((-math.sin(ang), math.cos(ang), 0.0))
         for sign in (-1.0, 1.0):
             lobe_c = c + cleft_perp * (sign * 0.0085)
-            b.add_sculpted_organ(lobe_c, 0.015, 0.013, h_toe * 0.82, flute_freq=3, flute_amp=0.10, taper_top=-0.16, taper_bot=0.22, seed=i * 11 + int(sign + 2) + variant, uv2_x=0.0, anat_tag=0.55, wart_mask=0.68, base_ao=0.35, max_h=max_h, stacks=7, slices=10)
+            b.add_sculpted_organ(lobe_c, 0.015, 0.013, h_toe * 0.82, flute_freq=3, flute_amp=0.10, taper_top=-0.16, taper_bot=0.22, seed=i * 11 + int(sign + 2) + variant, uv2_x=0.0, anat_tag=0.55, wart_mask=0.68, base_ao=0.35, max_h=max_h, stacks=9, slices=14)
         # Open radiating mesemb daisy blossom emerging cleanly from the apical cleft
         if (i + variant) % 3 == 0:
-            bud_base = c + Vector((0, 0, h_toe * 0.45))
-            b.add_open_blossom(bud_base, bud_base + Vector((0, 0, 0.024)), radius=0.020, pedicel_r=0.0018, n_petals=12, petal_width_ratio=0.24, cup_depth=0.18, sepals=5, seed=i * 17 + variant, max_h=max_h)
+            bud_base = c + Vector((0, 0, h_toe * 0.28))
+            b.add_open_blossom(bud_base, bud_base + Vector((0, 0, 0.022)), radius=0.022, pedicel_r=0.0018, n_petals=14, petal_width_ratio=0.24, cup_depth=0.22, sepals=5, seed=i * 17 + variant, max_h=max_h)
     _export_flora(b, "pebble_toe_succulent", stage, variant)
 
 
@@ -2775,7 +2800,7 @@ def build_beard_skein_epiphyte(stage: int, variant: int = 0):
     """Braided mossy holdfast clasp (ZERO black saucer hat!) + irregular multi-length draping skeins."""
     rng = random.Random(502 + stage * 37 + variant * 131)
     b = MeshBuilder(f"beard_skein_epiphyte_s{stage}_v{variant}", botanical=True)
-    strands = 8 if stage == 1 else (15 + variant * 2)
+    strands = 12 if stage == 1 else (22 + variant * 2)
     max_h = 0.48
     # Braided fibrous woody-mossy holdfast tendrils clasping the bough overhead
     for h in range(4):
@@ -2785,13 +2810,21 @@ def build_beard_skein_epiphyte(stage: int, variant: int = 0):
         p2 = Vector((0.0, 0.0, -0.014))
         b.add_tube([p0, p1, p2], [0.005, 0.009, 0.012], sides=6, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.75, wart_mask=0.70, base_ao=0.35, seed=502 + h * 11 + variant)
     # Irregular multi-length draping skeins anchored seamlessly into the braided holdfast
+    # Emit crossed twisted ribbon pairs per skein so strands have 3D fullness from every angle
     for i in range(strands):
         ang = (i / strands) * math.tau + rng.uniform(-0.22, 0.22)
-        r = rng.uniform(0.005, 0.024)
+        r = rng.uniform(0.004, 0.026)
         top = Vector((math.cos(ang) * r, math.sin(ang) * r, 0.004))
-        d = Vector((math.cos(ang) * rng.uniform(0.06, 0.16), math.sin(ang) * rng.uniform(0.06, 0.16), -1.0)).normalized()
-        s_len = (0.24 if stage == 1 else 0.42) * rng.uniform(0.68, 1.24)
-        b.add_textured_card(top, d, Vector((1, 0, 0)), s_len, rng.uniform(0.022, 0.034), long_segs=7, across_segs=2, camber=0.08, droop=0.05, roll=rng.uniform(-0.4, 0.4), uv2_x=0.0, max_h=max_h, tip_taper=0.72, sub_id=_sub_id(i + variant * 13))
+        d = Vector((math.cos(ang) * rng.uniform(0.05, 0.16), math.sin(ang) * rng.uniform(0.05, 0.16), -1.0)).normalized()
+        s_len = (0.24 if stage == 1 else 0.44) * rng.uniform(0.65, 1.26)
+        w_card = rng.uniform(0.024, 0.036)
+        roll_base = rng.uniform(-0.4, 0.4)
+        b.add_textured_card(top, d, Vector((1, 0, 0)), s_len, w_card, long_segs=7, across_segs=2, camber=0.08, droop=0.05, roll=roll_base, uv2_x=0.0, max_h=max_h, tip_taper=0.72, sub_id=_sub_id(i + variant * 13))
+        b.add_textured_card(top + Vector((0.002, -0.002, 0.0)), d, Vector((0, 1, 0)), s_len * rng.uniform(0.88, 1.04), w_card * 0.90, long_segs=7, across_segs=2, camber=-0.07, droop=0.06, roll=roll_base + 1.13, uv2_x=0.0, max_h=max_h, tip_taper=0.74, sub_id=_sub_id(i * 3 + variant * 13))
+        if i % 2 == 0:
+            # Fine wispy lateral tendril
+            d_wisp = Vector((math.cos(ang + 0.35) * 0.24, math.sin(ang + 0.35) * 0.24, -1.0)).normalized()
+            b.add_textured_card(top, d_wisp, Vector((1, 1, 0)).normalized(), s_len * rng.uniform(0.45, 0.70), w_card * 0.65, long_segs=5, across_segs=2, camber=0.06, droop=0.08, roll=rng.uniform(-0.6, 0.6), uv2_x=0.0, max_h=max_h, tip_taper=0.80, sub_id=_sub_id(i * 5 + variant * 17))
     _export_flora(b, "beard_skein_epiphyte", stage, variant)
 
 
@@ -2829,7 +2862,8 @@ def build_tank_cradle_rosette(stage: int, variant: int = 0):
         elev = 1.72 if tier == 0 else (1.18 if tier == 1 else 0.78)
         d = Vector((math.cos(ang), math.sin(ang), elev)).normalized()
         l_len = (0.17 if stage == 1 else 0.28) * (0.78 if tier == 0 else (0.98 if tier == 1 else 1.08))
-        b.add_textured_card(Vector((math.cos(ang) * 0.018, math.sin(ang) * 0.018, 0.016)), d, Vector((0, 0, 1)), l_len, 0.054, long_segs=7, across_segs=3, camber=-0.12, midrib_fold=-0.24, droop=0.20, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 11))
+        droop_t = 0.14 if tier == 0 else (0.22 if tier == 1 else 0.30)
+        b.add_textured_card(Vector((math.cos(ang) * 0.018, math.sin(ang) * 0.018, 0.016)), d, Vector((0, 0, 1)), l_len, 0.054, long_segs=9, across_segs=4, camber=-0.16, midrib_fold=-0.28, droop=droop_t, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 11))
     _export_flora(b, "tank_cradle_rosette", stage, variant)
 
 
@@ -2839,9 +2873,11 @@ def build_glass_bead_mist_lichen(stage: int, variant: int = 0):
     b = MeshBuilder(f"glass_bead_mist_lichen_s{stage}_v{variant}", botanical=True)
     stems = 8 if stage == 1 else (15 + variant * 2)
     max_h = 0.15
-    # High-resolution smooth ruffled foliose lichen thallus pads (zero jagged 7-pointed ninja-star cutout!)
-    b.add_ruffled_cushion(Vector((0, 0, -0.003)), 0.068, 0.017, lobes=6, segs=36, seed=504 + variant, uv2_x=0.0, anat_tag=0.0, wart_mask=0.68, max_h=max_h)
-    b.add_ruffled_cushion(Vector((0.014, -0.010, -0.002)), 0.046, 0.015, lobes=5, segs=28, seed=531 + variant, uv2_x=0.0, anat_tag=0.0, wart_mask=0.65, max_h=max_h)
+    # High-resolution smooth ruffled foliose lichen thallus pads with curled margins
+    b.add_ruffled_cushion(Vector((0, 0, -0.003)), 0.072, 0.020, lobes=6, segs=36, seed=504 + variant, uv2_x=0.0, anat_tag=0.0, wart_mask=0.68, max_h=max_h)
+    b.add_ruffled_cushion(Vector((0.016, -0.012, 0.001)), 0.052, 0.018, lobes=5, segs=30, seed=531 + variant, uv2_x=0.0, anat_tag=0.0, wart_mask=0.65, max_h=max_h)
+    b.add_ruffled_cushion(Vector((-0.018, 0.014, 0.000)), 0.044, 0.016, lobes=5, segs=28, seed=547 + variant, uv2_x=0.0, anat_tag=0.0, wart_mask=0.62, max_h=max_h)
+    b.add_ruffled_cushion(Vector((0.004, 0.020, 0.002)), 0.036, 0.015, lobes=4, segs=24, seed=563 + variant, uv2_x=0.0, anat_tag=0.0, wart_mask=0.60, max_h=max_h)
     for i in range(stems):
         ang = (i / stems) * math.tau + rng.uniform(-0.22, 0.22)
         h = (0.065 if stage == 1 else 0.115) * rng.uniform(0.75, 1.18)
@@ -2919,15 +2955,21 @@ def build_siphon_bulb_air_vine(stage: int, variant: int = 0):
 def build_pebble_clasp_river_pod(stage: int, variant: int = 0):
     rng = random.Random(601 + stage * 37 + variant * 107)
     b = MeshBuilder(f"pebble_clasp_river_pod_s{stage}_v{variant}", botanical=True)
-    max_h = 0.24
+    max_h = 0.28
     # Clasping holdfast rootlets gripping river stones
-    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.042, n_roots=6, spread=0.095, root_h=0.028, sink_z=-0.022, seed=601 + variant, max_h=max_h)
-    fronds = 5 if stage == 1 else (9 + variant)
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.048, n_roots=6, spread=0.11, root_h=0.032, sink_z=-0.022, seed=601 + variant, max_h=max_h)
+    fronds = 7 if stage == 1 else (12 + variant)
     for i in range(fronds):
-        ang = (i / fronds) * math.tau * 0.45 - 0.65 + rng.uniform(-0.12, 0.12)
-        d = Vector((math.cos(ang), math.sin(ang), 0.28)).normalized()
-        b.add_textured_card(Vector((0, 0, 0.022)), d, Vector((0, 0, 1)), 0.16 if stage == 1 else 0.26, 0.042, long_segs=6, across_segs=3, camber=0.08, droop=0.05, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
-    b.add_calyx_and_pod(Vector((0, 0, 0.022)), Vector((0.022, 0.0, 0.068)), 0.018, 0.014, 0.026, pedicel_r=0.0040, sepals=5, flute_freq=6, flute_amp=0.16, wart_mask=0.58, seed=601 + variant * 13, max_h=max_h)
+        ang = (i / fronds) * math.tau + rng.uniform(-0.20, 0.20)
+        d = Vector((math.cos(ang), math.sin(ang), rng.uniform(0.24, 0.50))).normalized()
+        b.add_textured_card(Vector((0, 0, 0.022)), d, Vector((0, 0, 1)), (0.22 if stage == 1 else 0.34) * rng.uniform(0.86, 1.15), 0.052, long_segs=6, across_segs=3, camber=0.08, droop=0.05, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
+    pods = 2 if stage == 1 else 3
+    for p_i in range(pods):
+        pa = (p_i / pods) * math.tau + 0.4 + variant * 0.5
+        pr = 0.026 + p_i * 0.012
+        ph = 0.068 + p_i * 0.016
+        sc = 0.78 + p_i * 0.14
+        b.add_calyx_and_pod(Vector((0, 0, 0.022)), Vector((math.cos(pa) * pr, math.sin(pa) * pr, ph)), 0.020 * sc, 0.016 * sc, 0.030 * sc, pedicel_r=0.0042, sepals=5, flute_freq=6, flute_amp=0.16, wart_mask=0.58, seed=601 + p_i * 19 + variant * 13, max_h=max_h)
     _export_flora(b, "pebble_clasp_river_pod", stage, variant)
 
 
@@ -3030,11 +3072,12 @@ def build_silt_curtain_horn_alga(stage: int, variant: int = 0):
     b = MeshBuilder(f"silt_curtain_horn_alga_s{stage}_v{variant}", botanical=True)
     fronds = 7 if stage == 1 else (14 + variant * 2)
     max_h = 0.35
-    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.036, n_roots=5, spread=0.080, root_h=0.024, sink_z=-0.022, seed=605 + variant, max_h=max_h)
+    b.add_root_crown(Vector((0, 0, -0.004)), r_collar=0.024, n_roots=5, spread=0.068, root_h=0.016, sink_z=-0.022, seed=605 + variant, max_h=max_h)
     for i in range(fronds):
         ang = (i / fronds) * math.tau + rng.uniform(-0.22, 0.22)
-        d = Vector((math.cos(ang) * 0.45, math.sin(ang) * 0.45, 1.0)).normalized()
-        b.add_textured_card(Vector((0, 0, 0.012)), d, Vector((0, 0, 1)), (0.18 if stage == 1 else 0.30) * rng.uniform(0.85, 1.15), 0.035, long_segs=7, across_segs=3, camber=0.10, droop=0.05, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
+        spread = rng.uniform(0.35, 0.72)
+        d = Vector((math.cos(ang) * spread, math.sin(ang) * spread, 1.0)).normalized()
+        b.add_textured_card(Vector((0, 0, 0.010)), d, Vector((0, 0, 1)), (0.18 if stage == 1 else 0.30) * rng.uniform(0.85, 1.15), 0.036, long_segs=7, across_segs=3, camber=0.10, droop=0.12, roll=rng.uniform(-0.25, 0.25), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
     _export_flora(b, "silt_curtain_horn_alga", stage, variant)
 
 
@@ -3705,10 +3748,12 @@ def build_fenestrate_rib_aralia(stage: int, variant: int = 0):
             pet_reach = rng.uniform(0.16, 0.24)
             pet_end = orig + Vector((math.cos(fa) * pet_reach, math.sin(fa) * pet_reach, pet_rise))
             b.add_tube([orig, orig.lerp(pet_end, 0.5) + Vector((0, 0, 0.04)), pet_end], [0.0075, 0.0048, 0.0028], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=c * 37 + f_i)
-            for finger in (-2, -1, 0, 1, 2):
-                f_ang = fa + finger * 0.42
-                f_len = (0.20 if stage == 1 else 0.28) * (1.0 - abs(finger) * 0.14)
-                b.add_textured_card(pet_end, Vector((math.cos(f_ang), math.sin(f_ang), 0.14 - abs(finger) * 0.05)).normalized(), Vector((0, 0, 1)), f_len, f_len * 0.35, long_segs=5, across_segs=3, camber=0.10, droop=0.16, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 43 + f_i * 7 + finger))
+            for finger in (-3, -2, -1, 0, 1, 2, 3):
+                if abs(finger) == 3 and not is_crown:
+                    continue
+                f_ang = fa + finger * 0.38
+                f_len = (0.24 if stage == 1 else 0.35) * (1.0 - abs(finger) * 0.12)
+                b.add_textured_card(pet_end, Vector((math.cos(f_ang), math.sin(f_ang), 0.14 - abs(finger) * 0.04)).normalized(), Vector((0, 0, 1)), f_len, f_len * 0.36, long_segs=5, across_segs=3, camber=0.10, droop=0.16, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 43 + f_i * 7 + finger))
     _export_flora(b, "fenestrate_rib_aralia", stage, variant)
 
 
@@ -3926,9 +3971,9 @@ def build_mottled_parasol_mandrake(stage: int, variant: int = 0):
         off = Vector((math.cos(ang) * rad, math.sin(ang) * rad, 0.0))
         h = (0.20 if stage == 1 else 0.38) * (0.62 if (s % 3 == 2) else rng.uniform(0.84, 1.12))
         b.add_root_crown(off, r_collar=0.018, n_roots=3, spread=0.045, root_h=0.02, sink_z=-0.040, seed=6203 + s * 7 + variant, max_h=max_h)
-        mid = off + Vector((math.cos(ang + 0.4) * 0.018, math.sin(ang + 0.4) * 0.018, h * 0.52))
-        top = off + Vector((math.cos(ang) * 0.032, math.sin(ang) * 0.032, h))
-        b.add_tube([off + Vector((0, 0, -0.01)), mid, top], [0.009, 0.0065, 0.0045], sides=6, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=s * 13 + variant)
+        mid = off + Vector((math.cos(ang + 0.45) * 0.026, math.sin(ang + 0.45) * 0.026, h * 0.48))
+        top = off + Vector((math.cos(ang + 0.15) * 0.042, math.sin(ang + 0.15) * 0.042, h))
+        b.add_tube([off + Vector((0, 0, -0.01)), mid, top], [0.012, 0.0072, 0.0044], sides=6, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=s * 13 + variant)
         n_lobes = 6 if stage == 1 else 7
         for lobe in range(n_lobes):
             la = (lobe / n_lobes) * math.tau + s * 0.7 + rng.uniform(-0.1, 0.1)
@@ -4021,14 +4066,15 @@ def build_whorl_plume_mare_tail(stage: int, variant: int = 0):
         ]
         cr_pts, _ = _catmull_rom(pts, [0.009, 0.006, 0.0020], 2)
         b.add_tube(pts, [0.009, 0.006, 0.0020], sides=6, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, nodes=[(0.35, 1.25, "ochrea"), (0.65, 1.22, "ochrea")], anat_tag=0.30, seed=c * 13 + variant)
-        whorl_qs = (0.26, 0.43, 0.60, 0.76, 0.90) if stage == 2 else (0.35, 0.62, 0.86)
-        for q in whorl_qs:
+        whorl_qs = (0.20, 0.40, 0.60, 0.80, 0.95) if stage == 2 else (0.30, 0.60, 0.88)
+        for wi, q in enumerate(whorl_qs):
             np_pt, _ = _sample_cr(cr_pts, q)
             n_fr = 8
             for k in range(n_fr):
-                ka = (k / n_fr) * math.tau + q * 2.5 + rng.uniform(-0.12, 0.12)
+                ka = (k / n_fr) * math.tau + q * 2.5 + rng.uniform(-0.18, 0.18)
                 flen = (0.145 if stage == 2 else 0.10) * (1.15 - q * 0.48)
-                b.add_textured_card(np_pt, Vector((math.cos(ka), math.sin(ka), 0.12 + q * 0.25)).normalized(), Vector((0, 0, 1)), flen, 0.024, long_segs=4, across_segs=2, camber=0.04, droop=0.20, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 19 + k))
+                pitch_j = 0.10 + q * 0.25 + ((wi % 2) * 0.08 - 0.04) + rng.uniform(-0.08, 0.08)
+                b.add_textured_card(np_pt, Vector((math.cos(ka), math.sin(ka), pitch_j)).normalized(), Vector((0, 0, 1)), flen, 0.024, long_segs=4, across_segs=2, camber=0.04, droop=0.20, roll=rng.uniform(-0.28, 0.28), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(c * 19 + k))
         # Feathery apical tuft sheathing the very top (q = 1.0) so zero bald tips stick out
         top_pt, top_tan = _sample_cr(cr_pts, 1.0)
         _add_terminal_cluster(b, top_pt, top_tan, 6, 0.078, 0.020, rng, max_h, c * 83 + variant, pitch_bias=0.62, camber=0.04, droop=0.14, with_petiole=False, long_segs=3, across_segs=2)
@@ -4047,7 +4093,7 @@ def build_flint_dagger_rosette(stage: int, variant: int = 0):
         elev = 1.45 - frac * 1.15
         d = Vector((math.cos(ang), math.sin(ang), elev)).normalized()
         L = (0.19 if stage == 1 else 0.34) * (0.65 + 0.40 * frac) * rng.uniform(0.90, 1.10)
-        b.add_textured_card(Vector((math.cos(ang) * 0.014, math.sin(ang) * 0.014, 0.022)), d, Vector((0, 0, 1)), L, 0.052, long_segs=5, across_segs=3, camber=-0.06, midrib_fold=-0.18, droop=0.02, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
+        b.add_textured_card(Vector((math.cos(ang) * 0.014, math.sin(ang) * 0.014, 0.022)), d, Vector((0, 0, 1)), L, 0.054, long_segs=6, across_segs=4, camber=-0.10, midrib_fold=-0.26, droop=0.02, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 7))
     _export_flora(b, "flint_dagger_rosette", stage, variant)
 
 
@@ -4055,15 +4101,15 @@ def build_amber_antler_clavaria(stage: int, variant: int = 0):
     rng = random.Random(6208 + stage * 43 + variant * 131)
     b = MeshBuilder(f"amber_antler_clavaria_s{stage}_v{variant}", botanical=True)
     max_h = 0.36
-    b.add_ruffled_cushion(Vector((0, 0, -0.002)), 0.052, 0.022, lobes=6, segs=16, seed=6208 + variant, uv2_x=1.0, anat_tag=0.75, wart_mask=0.65, max_h=max_h)
+    b.add_ruffled_cushion(Vector((0, 0, -0.002)), 0.052, 0.022, lobes=6, segs=28, seed=6208 + variant, uv2_x=1.0, anat_tag=0.75, wart_mask=0.65, max_h=max_h)
     trunks = 6 if stage == 1 else (10 + variant % 2)
     for i in range(trunks):
         ang = i * 2.399963 + rng.uniform(-0.28, 0.28)
         r0 = rng.uniform(0.0, 0.036)
         h = (0.14 if stage == 1 else 0.26) * rng.uniform(0.68, 1.22)
-        p0 = Vector((math.cos(ang) * r0, math.sin(ang) * r0, 0.006))
+        p0 = Vector((math.cos(ang) * r0, math.sin(ang) * r0, 0.002))
         p1 = p0 + Vector((math.cos(ang + rng.uniform(-0.3, 0.3)) * 0.024, math.sin(ang + rng.uniform(-0.3, 0.3)) * 0.024, h * 0.42))
-        b.add_tube([p0, p1], [0.011 * rng.uniform(0.85, 1.15), 0.0072], sides=6, uv2_x=2.0, max_h=max_h, closed_tip_bud=False, anat_tag=1.0, wart_mask=0.35, seed=i * 11 + variant)
+        b.add_tube([p0, p1], [0.013 * rng.uniform(0.85, 1.15), 0.0072], sides=8, uv2_x=2.0, max_h=max_h, closed_tip_bud=False, anat_tag=1.0, wart_mask=0.35, seed=i * 11 + variant)
         for fork in (-1, 1):
             fa = ang + fork * rng.uniform(0.28, 0.72)
             fh = h * rng.uniform(0.32, 0.45)
@@ -4097,7 +4143,7 @@ def build_jade_shamrock_sorrel_mat(stage: int, variant: int = 0):
         b.add_tube([p0, mid, top], [0.0028, 0.0022, 0.0016], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=i * 11 + variant)
         for lf in range(3):
             la = ang + (lf / 3.0) * math.tau + rng.uniform(-0.22, 0.22)
-            b.add_textured_card(top, Vector((math.cos(la), math.sin(la), rng.uniform(0.06, 0.18))).normalized(), Vector((0, 0, 1)), 0.082, 0.056, long_segs=3, across_segs=2, camber=0.06, droop=0.08, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i * 7 + lf))
+            b.add_textured_card(top, Vector((math.cos(la), math.sin(la), rng.uniform(0.08, 0.26))).normalized(), Vector((0, 0, 1)), 0.082, 0.056, long_segs=3, across_segs=3, camber=0.06, midrib_fold=-0.16, droop=0.08, roll=rng.uniform(-0.18, 0.18), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i * 7 + lf))
         if stage == 2 and i % 5 == 2:
             ba = ang + 0.5
             anc = top + Vector((math.cos(ba) * 0.015, math.sin(ba) * 0.015, 0.025))
@@ -4161,20 +4207,20 @@ def build_peacock_scale_spikemoss(stage: int, variant: int = 0):
     b = MeshBuilder(f"peacock_scale_spikemoss_s{stage}_v{variant}", botanical=True)
     max_h = 0.16
     # Inner central rosette (eliminates bald doughnut hole!)
-    inner_n = 5 if stage == 1 else 9
+    inner_n = 7 if stage == 1 else 12
     for i in range(inner_n):
         ang = i * 2.399963 + variant * 0.4 + rng.uniform(-0.2, 0.2)
         L = (0.11 if stage == 1 else 0.16) * rng.uniform(0.85, 1.15)
-        base = Vector((math.cos(ang) * rng.uniform(0.0, 0.025), math.sin(ang) * rng.uniform(0.0, 0.025), 0.012))
-        b.add_textured_card(base, Vector((math.cos(ang), math.sin(ang), 0.34)).normalized(), Vector((0, 0, 1)), L, L * 0.46, long_segs=4, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 5))
+        base = Vector((math.cos(ang) * rng.uniform(0.0, 0.025), math.sin(ang) * rng.uniform(0.0, 0.025), 0.016))
+        b.add_textured_card(base, Vector((math.cos(ang), math.sin(ang), rng.uniform(0.55, 0.85))).normalized(), Vector((0, 0, 1)), L, L * 0.46, long_segs=4, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 5))
     fronds = 12 if stage == 1 else (24 + variant * 2)
     rad_max = 0.18 if stage == 1 else 0.30
     for i in range(fronds):
         ang = i * 2.399963 + rng.uniform(-0.22, 0.22) + 0.7
         r0 = math.sqrt((i + 0.3) / fronds) * rad_max * 0.55
         L = (0.14 if stage == 1 else 0.23) * rng.uniform(0.82, 1.15)
-        base = Vector((math.cos(ang) * r0, math.sin(ang) * r0, 0.008))
-        b.add_textured_card(base, Vector((math.cos(ang), math.sin(ang), 0.22)).normalized(), Vector((0, 0, 1)), L, L * 0.44, long_segs=4, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + 40 + variant * 11))
+        base = Vector((math.cos(ang) * r0, math.sin(ang) * r0, 0.010))
+        b.add_textured_card(base, Vector((math.cos(ang), math.sin(ang), rng.uniform(0.32, 0.52))).normalized(), Vector((0, 0, 1)), L, L * 0.44, long_segs=4, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + 40 + variant * 11))
     _export_flora(b, "peacock_scale_spikemoss", stage, variant)
 
 
@@ -4194,7 +4240,7 @@ def build_copper_rim_pennywort_mat(stage: int, variant: int = 0):
         top = Vector((cx + math.cos(ang) * lean, cy + math.sin(ang) * lean, h))
         b.add_tube([p0, top], [0.003, 0.002], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=i * 13 + variant)
         llen = rng.uniform(0.088, 0.128)
-        b.add_textured_card(top - Vector((math.cos(ang) * llen * 0.35, math.sin(ang) * llen * 0.35, 0.0)), Vector((math.cos(ang), math.sin(ang), rng.uniform(0.04, 0.16))).normalized(), Vector((0, 0, 1)), llen, llen * 0.54, long_segs=4, across_segs=3, camber=-0.06, droop=0.05, roll=rng.uniform(-0.15, 0.15), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 9))
+        b.add_textured_card(top - Vector((math.cos(ang) * llen * 0.35, math.sin(ang) * llen * 0.35, 0.0)), Vector((math.cos(ang), math.sin(ang), rng.uniform(0.04, 0.22))).normalized(), Vector((0, 0, 1)), llen, llen * 0.54, long_segs=4, across_segs=3, camber=-0.06, droop=0.05, roll=rng.uniform(-0.24, 0.24), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i + variant * 9))
     _export_flora(b, "copper_rim_pennywort_mat", stage, variant)
 
 
@@ -4220,11 +4266,11 @@ def build_frost_vein_deadnettle_patch(stage: int, variant: int = 0):
                 la = ang + side * rng.uniform(0.85, 1.35) + k * 0.75
                 b.add_textured_card(pt, Vector((math.cos(la), math.sin(la), 0.16)).normalized(), Vector((0, 0, 1)), 0.095, 0.054, long_segs=4, across_segs=3, camber=0.08, droop=0.14, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i * 11 + k * 3 + side))
         # Terminal 4-leaf rosette sheathing every stem tip + dusky-plum flower hood
-        _add_terminal_cluster(b, top, (top - mid).normalized(), 4, 0.090, 0.050, rng, max_h, i * 67 + variant, pitch_bias=0.18, camber=0.08, droop=0.14, with_petiole=False, long_segs=4, across_segs=3)
+        _add_terminal_cluster(b, top, (top - mid).normalized(), 4, 0.090, 0.050, rng, max_h, i * 67 + variant, pitch_bias=0.18, camber=0.10, droop=0.16, with_petiole=False, long_segs=4, across_segs=3)
         if stage == 2 and i % 3 == 0:
             for wh in range(2):
                 wa = ang + (wh - 0.5) * 1.6
-                b.add_open_blossom(top, top + Vector((math.cos(wa) * 0.016, math.sin(wa) * 0.016, 0.018)), radius=0.016, pedicel_r=0.0016, bilabiate=True, sepals=4, seed=i * 23 + wh * 7 + variant, max_h=max_h)
+                b.add_open_blossom(top - Vector((0, 0, 0.006)), top + Vector((math.cos(wa) * 0.014, math.sin(wa) * 0.014, 0.014)), radius=0.016, pedicel_r=0.0016, bilabiate=True, sepals=4, seed=i * 23 + wh * 7 + variant, max_h=max_h)
     _export_flora(b, "frost_vein_deadnettle_patch", stage, variant)
 
 
@@ -4249,7 +4295,8 @@ def build_black_wire_maidenhair_patch(stage: int, variant: int = 0):
             pt, _ = _sample_cr(arch_cr, u_pin)
             for side in (-1, 1):
                 la = ang + side * rng.uniform(0.55, 0.95)
-                b.add_textured_card(pt, Vector((math.cos(la), math.sin(la), 0.12)).normalized(), Vector((0, 0, 1)), 0.095, 0.052, long_segs=3, across_segs=3, camber=0.06, droop=0.14, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i * 13 + int(u_pin * 100) + side))
+                pitch_v = rng.uniform(-0.18, 0.34)
+                b.add_textured_card(pt, Vector((math.cos(la), math.sin(la), pitch_v)).normalized(), Vector((0, 0, 1)), 0.095, 0.052, long_segs=3, across_segs=3, camber=0.06, droop=0.14, roll=rng.uniform(-0.32, 0.32), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(i * 13 + int(u_pin * 100) + side))
         _add_terminal_cluster(b, p3, (p3 - p2).normalized(), 3, 0.095, 0.052, rng, max_h, i * 43 + variant, pitch_bias=0.10, spread_rad=2.2, camber=0.06, droop=0.14, with_petiole=False, long_segs=3, across_segs=3)
     _export_flora(b, "black_wire_maidenhair_patch", stage, variant)
 
@@ -4289,30 +4336,33 @@ def build_velvet_lobelia_trail_mat(stage: int, variant: int = 0):
         L = (0.20 if stage == 1 else 0.36) * rng.uniform(0.70, 1.24)
         sw = 1 if r % 2 == 0 else -1
         pts = [
-            Vector((math.cos(ang + sw * 0.28 * math.sin(t * 4.5 + r)) * L * t, math.sin(ang + sw * 0.28 * math.sin(t * 4.5 + r)) * L * t, 0.010 + 0.010 * math.sin(t * math.pi)))
+            Vector((math.cos(ang + sw * 0.28 * math.sin(t * 4.5 + r)) * L * t, math.sin(ang + sw * 0.28 * math.sin(t * 4.5 + r)) * L * t, 0.016 + 0.014 * math.sin(t * math.pi)))
             for t in (0.0, 0.25, 0.50, 0.75, 1.0)
         ]
         cr_pts, _ = _catmull_rom(pts, [0.005, 0.0042, 0.0032, 0.0022, 0.0012], 2)
         b.add_tube(pts, [0.005, 0.0042, 0.0032, 0.0022, 0.0012], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=r * 13 + variant)
-        n_nodes = 4 if stage == 1 else 7
+        n_nodes = 6 if stage == 1 else 10
         for k in range(1, n_nodes):
             pos, tan = _sample_cr(cr_pts, k / n_nodes)
             tang_ang = math.atan2(tan.y, tan.x)
             for side in (-1, 1):
                 la = tang_ang + side * rng.uniform(0.70, 1.15)
-                b.add_textured_card(pos, Vector((math.cos(la), math.sin(la), 0.16)).normalized(), Vector((0, 0, 1)), 0.082, 0.046, long_segs=3, across_segs=2, camber=0.06, droop=0.08, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 19 + k * 3 + side))
-            if stage == 2 and k % 3 == 1:
-                b.add_open_blossom(pos, pos + Vector((0, 0, 0.024)), radius=0.015, pedicel_r=0.0015, bilabiate=True, sepals=4, seed=r * 23 + k, max_h=max_h)
+                b.add_textured_card(pos, Vector((math.cos(la), math.sin(la), 0.32)).normalized(), Vector((0, 0, 1)), 0.102, 0.058, long_segs=3, across_segs=2, camber=0.10, droop=0.12, roll=rng.uniform(-0.22, 0.22), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 19 + k * 3 + side))
+            if stage == 2 and k % 2 == 1:
+                side_b = 0.7 if (k % 4 == 1) else -0.7
+                b_top = pos + Vector((math.cos(tang_ang + side_b) * 0.014, math.sin(tang_ang + side_b) * 0.014, 0.052))
+                b.add_open_blossom(pos, b_top, radius=0.024, pedicel_r=0.0022, bilabiate=True, sepals=4, seed=r * 23 + k, max_h=max_h)
         tip_p, tip_t = _sample_cr(cr_pts, 1.0)
-        _add_terminal_cluster(b, tip_p, tip_t, 4, 0.078, 0.044, rng, max_h, r * 73 + variant, pitch_bias=0.16, spread_rad=3.2, camber=0.06, droop=0.08, with_petiole=False, long_segs=3, across_segs=2)
+        _add_terminal_cluster(b, tip_p, tip_t, 4, 0.078, 0.044, rng, max_h, r * 73 + variant, pitch_bias=0.28, spread_rad=3.2, camber=0.10, droop=0.12, with_petiole=False, long_segs=3, across_segs=2)
 
         if stage == 2:
             for sub in range(2):
                 so, stan = _sample_cr(cr_pts, 0.34 + sub * 0.28)
                 sa = math.atan2(stan.y, stan.x) + (1 if (sub + r) % 2 == 0 else -1) * rng.uniform(0.60, 1.10)
                 sl = L * rng.uniform(0.32, 0.45)
-                sp2 = so + Vector((math.cos(sa) * sl, math.sin(sa) * sl, 0.008))
-                b.add_tube([so, so.lerp(sp2, 0.5) + Vector((0, 0, 0.006)), sp2], [0.0032, 0.0022, 0.0012], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=r * 41 + sub)
+                sp2 = so + Vector((math.cos(sa) * sl, math.sin(sa) * sl, 0.012))
+                b.add_tube([so, so.lerp(sp2, 0.5) + Vector((0, 0, 0.008)), sp2], [0.0032, 0.0022, 0.0012], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.30, seed=r * 41 + sub)
+                b.add_open_blossom(sp2, sp2 + Vector((math.cos(sa) * 0.010, math.sin(sa) * 0.010, 0.046)), radius=0.022, pedicel_r=0.0020, bilabiate=True, sepals=4, seed=r * 59 + sub, max_h=max_h)
                 for sk in (0.45, 0.80):
                     spos = so.lerp(sp2, sk)
                     for side in (-1, 1):
@@ -4336,10 +4386,11 @@ def build_silver_awn_meadow_sward(stage: int, variant: int = 0):
         for k in range(blades_per_tussock):
             ang = rng.uniform(0, math.tau)
             off = tc + Vector((math.cos(ang) * rng.uniform(0.0, 0.032), math.sin(ang) * rng.uniform(0.0, 0.032), 0.0))
-            spread = rng.uniform(0.25, 0.72)
+            spread = rng.uniform(0.22, 0.72)
             d = Vector((math.cos(ang) * spread, math.sin(ang) * spread, 1.0)).normalized()
-            L = (0.13 if stage == 1 else 0.22) * rng.uniform(0.75, 1.22)
-            b.add_textured_card(off, d, Vector((0, 0, 1)), L, 0.026, long_segs=4, across_segs=2, camber=0.08, droop=0.20, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(t * 29 + k + variant * 7))
+            strat = 1.08 if t == 0 else rng.uniform(0.76, 1.14)
+            L = (0.13 if stage == 1 else 0.22) * strat * rng.uniform(0.80, 1.20)
+            b.add_textured_card(off, d, Vector((0, 0, 1)), L, 0.032, long_segs=6, across_segs=2, camber=0.08, droop=0.26, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(t * 29 + k + variant * 7))
             if k % 8 == 0:
                 b.add_scaly_spikelet(off + d * (L * 0.88), d, length=0.042, radius=0.008, scales=6, seed=t * 41 + k + variant, max_h=max_h)
     _export_flora(b, "silver_awn_meadow_sward", stage, variant)
@@ -4388,7 +4439,7 @@ def build_fen_pearl_cranberry_weave(stage: int, variant: int = 0):
     b.add_root_crown(Vector((0, 0, 0)), r_collar=0.016, n_roots=4, spread=0.04, root_h=0.014, sink_z=-0.024, seed=6311 + variant, max_h=max_h)
     _add_terminal_cluster(b, Vector((0, 0, 0.016)), Vector((0, 0, 1)), 6, 0.064, 0.036, rng, max_h, 63110 + variant, pitch_bias=0.18, camber=0.06, droop=0.06, with_petiole=False, long_segs=3, across_segs=2)
 
-    runners = 4 if stage == 1 else (6 + variant % 2)
+    runners = 6 if stage == 1 else (9 + variant % 2)
     for r in range(runners):
         ang = (r / runners) * math.tau + rng.uniform(-0.38, 0.38)
         L = (0.20 if stage == 1 else 0.35) * rng.uniform(0.70, 1.24)
@@ -4399,15 +4450,17 @@ def build_fen_pearl_cranberry_weave(stage: int, variant: int = 0):
         ]
         cr_pts, _ = _catmull_rom(pts, [0.0042, 0.0036, 0.0028, 0.0020, 0.0012], 2)
         b.add_tube(pts, [0.0042, 0.0036, 0.0028, 0.0020, 0.0012], sides=4, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.55, seed=r * 13 + variant)
-        n_nodes = 4 if stage == 1 else 7
+        n_nodes = 6 if stage == 1 else 10
         for k in range(1, n_nodes):
             pos, tan = _sample_cr(cr_pts, k / n_nodes)
             tang_ang = math.atan2(tan.y, tan.x)
             for side in (-1, 1):
                 la = tang_ang + side * rng.uniform(0.72, 1.15)
-                b.add_textured_card(pos, Vector((math.cos(la), math.sin(la), 0.18)).normalized(), Vector((0, 0, 1)), 0.064, 0.036, long_segs=3, across_segs=2, camber=0.06, droop=0.06, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 19 + k * 3 + side))
+                b.add_textured_card(pos, Vector((math.cos(la), math.sin(la), 0.18)).normalized(), Vector((0, 0, 1)), 0.072, 0.040, long_segs=3, across_segs=2, camber=0.06, droop=0.06, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(r * 19 + k * 3 + side))
             if stage == 2 and k % 3 == 1:
-                b.add_sculpted_organ(pos + Vector((0, 0, 0.012)), 0.010, 0.010, 0.011, flute_freq=3, flute_amp=0.06, seed=r * 31 + k, uv2_x=2.0, anat_tag=1.0, wart_mask=0.15, max_h=max_h, stacks=5, slices=8)
+                for cl in range(2):
+                    ca = tang_ang + (cl - 0.5) * 1.4
+                    b.add_sculpted_organ(pos + Vector((math.cos(ca) * 0.008, math.sin(ca) * 0.008, 0.012)), 0.011, 0.011, 0.012, flute_freq=3, flute_amp=0.06, seed=r * 31 + k * 7 + cl, uv2_x=2.0, anat_tag=1.0, wart_mask=0.15, max_h=max_h, stacks=5, slices=8)
         tip_p, tip_t = _sample_cr(cr_pts, 1.0)
         _add_terminal_cluster(b, tip_p, tip_t, 4, 0.062, 0.034, rng, max_h, r * 73 + variant, pitch_bias=0.18, spread_rad=3.2, camber=0.06, droop=0.06, with_petiole=False, long_segs=3, across_segs=2)
 
@@ -4845,8 +4898,8 @@ def build_goblet_snare_rush(stage: int, variant: int = 0):
     max_h = 0.80
     b.add_root_crown(Vector((0, 0, 0)), r_collar=0.038 if stage == 2 else 0.024, n_roots=5, spread=0.11, root_h=0.04, sink_z=-0.075, seed=6404 + variant, max_h=max_h)
 
-    # Basal twisted striped strap blades
-    blades = 5 if stage == 1 else (8 + variant)
+    # Basal twisted striped strap blades + dense young non-pitchered basal shoots
+    blades = 8 if stage == 1 else (12 + variant)
     for bl in range(blades):
         ang = (bl / blades) * math.tau + rng.uniform(-0.25, 0.25)
         blen = rng.uniform(0.24, 0.38) * (0.76 if stage == 1 else 1.0)
@@ -4894,12 +4947,12 @@ def build_velvet_spur_knucklewort(stage: int, variant: int = 0):
     max_h = 0.38
     b.add_root_crown(Vector((0, 0, 0)), r_collar=0.026 if stage == 2 else 0.018, n_roots=4, spread=0.08, root_h=0.025, sink_z=-0.065, seed=6405 + variant, max_h=max_h)
 
-    leaves = 7 if stage == 1 else (11 + variant)
+    leaves = 9 if stage == 1 else (14 + variant)
     for l_i in range(leaves):
         ang = l_i * 2.399963 + variant * 0.4 + rng.uniform(-0.18, 0.18)
-        llen = rng.uniform(0.11, 0.165) * (0.76 if stage == 1 else 1.0)
-        pitch = 0.14 if l_i < leaves // 2 else 0.34
-        b.add_textured_card(Vector((0, 0, 0.012)), Vector((math.cos(ang), math.sin(ang), pitch)).normalized(), Vector((0, 0, 1)), llen, llen * 0.45, long_segs=5, across_segs=4, camber=0.08, midrib_fold=0.10, droop=0.12, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(6405 + l_i * 13 + variant))
+        llen = rng.uniform(0.15, 0.22) * (0.76 if stage == 1 else 1.0)
+        pitch = 0.16 if l_i < leaves // 2 else 0.40
+        b.add_textured_card(Vector((0, 0, 0.012)), Vector((math.cos(ang), math.sin(ang), pitch)).normalized(), Vector((0, 0, 1)), llen, llen * 0.46, long_segs=6, across_segs=4, camber=0.12, midrib_fold=0.14, droop=0.16, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(6405 + l_i * 13 + variant))
 
     # Crooked elbowed bone-pale stalks arching over the rosette
     stalks = 3 if stage == 1 else (5 + variant % 2)
@@ -4927,6 +4980,916 @@ def build_velvet_spur_knucklewort(stage: int, variant: int = 0):
             b.add_sculpted_organ(bp, 0.0085, 0.0085, 0.0095, flute_freq=4, flute_amp=0.04, seed=s_i * 61 + kb, uv2_x=2.0, anat_tag=1.0, wart_mask=0.02, max_h=max_h)
 
     _export_flora(b, "velvet_spur_knucklewort", stage, variant)
+
+
+def _add_prototaxite_column(
+    b: MeshBuilder,
+    base_pos: Vector,
+    height: float,
+    base_r: float,
+    top_r: float,
+    lean: Vector,
+    n_terraces: int,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+    sides: int = 20,
+    rings: int = 28,
+    sink_z: float = -0.035,
+    stepped_kink: bool = False,
+    with_guttation: bool = True,
+    with_buttresses: bool = True,
+):
+    """Build a tapered cylindrical Prototaxites monolith with basal flutes, stepped growth-arrest terraces, cratered spore-vent, dusty spore-crust collars, and amber guttation beads."""
+    organ_id = _sub_id(seed)
+    flute_n = rng.randint(6, 8)
+    flute_phase = rng.uniform(0.0, math.tau)
+    terrace_phase = rng.uniform(0.0, math.tau)
+
+    def center_at(t: float) -> Vector:
+        # Subtle organic S-sway + optional mid-height growth-arrest kink
+        sway = math.sin(t * math.pi * 1.35 + terrace_phase) * 0.018 * height
+        kink = 0.0
+        if stepped_kink and t > 0.48:
+            kink = math.sin(min(1.0, (t - 0.48) / 0.14) * math.pi * 0.5) * 0.042
+        z = sink_z + t * (height - sink_z)
+        return Vector((
+            base_pos.x + lean.x * (t ** 1.15) + sway + kink,
+            base_pos.y + lean.y * (t ** 1.15) - sway * 0.6,
+            base_pos.z + z,
+        ))
+
+    def radius_at(t: float, ang: float) -> tuple[float, float]:
+        # Tapered cylinder with flared basal apron and stepped growth-arrest ledges
+        r = base_r * (1.0 - t) + top_r * t
+        if t < 0.14:
+            flare = ((0.14 - t) / 0.14) ** 1.7
+            r += base_r * 0.42 * flare
+        # Stepped annular growth-arrest terraces
+        terrace_wave = math.sin(t * n_terraces * math.tau + terrace_phase)
+        terrace_sharp = math.tanh(terrace_wave * 2.2) * 0.5 + 0.5
+        ledge_amp = 0.095 if stepped_kink else 0.068
+        r *= 1.0 + (terrace_sharp - 0.5) * ledge_amp * math.sin(min(1.0, t * 5.0) * math.pi * 0.5)
+        if stepped_kink and 0.44 < t < 0.54:
+            # Pronounced mid-height shelf overhang
+            shelf = math.sin(((t - 0.44) / 0.10) * math.pi)
+            r *= 1.0 + 0.16 * shelf
+        # Longitudinal fibrous fluting (strongest at basal apron, subtle along shaft)
+        flute_w = 0.16 * max(0.18, 1.0 - t * 1.1)
+        flute = math.cos(ang * flute_n + flute_phase + t * 1.4)
+        r *= 1.0 + flute * flute_w
+        # Gentle crown dome taper near the very top
+        if t > 0.94:
+            dome_q = (t - 0.94) / 0.06
+            r *= 1.0 - 0.14 * (dome_q ** 1.8)
+        ao = 0.52 + 0.46 * terrace_sharp - 0.16 * max(0.0, -flute) * max(0.0, 1.0 - t * 2.5)
+        return max(0.008, r), _clamp01(ao)
+
+    ring_starts: list[int] = []
+    terrace_ring_centers: list[tuple[Vector, float, float]] = []
+    for ri in range(rings + 1):
+        t = ri / rings
+        c = center_at(t)
+        ring_starts.append(len(b.verts))
+        avg_r = 0.0
+        for s in range(sides):
+            u = s / sides
+            ang = u * math.tau
+            r, ao_v = radius_at(t, ang)
+            avg_r += r
+            pos = c + Vector((math.cos(ang) * r, math.sin(ang) * r, 0.0))
+            tip_t = _clamp01(pos.z / max(0.12, max_h))
+            b._push_v(pos, (u, t * 2.5), (0.0, tip_t), (ao_v, 0.65, 0.45, organ_id))
+        avg_r /= sides
+        if 0.22 < t < 0.90 and (ri % max(3, rings // max(3, n_terraces // 2)) == 0):
+            terrace_ring_centers.append((c, avg_r, t))
+
+    # Cylindrical shaft quads (with clean UV seam wrap)
+    for ri in range(rings):
+        ra = ring_starts[ri]
+        rb = ring_starts[ri + 1]
+        for s in range(sides):
+            sn = (s + 1) % sides
+            b.faces.append((ra + s, ra + sn, rb + sn, rb + s))
+            if sn == 0:
+                b.uv_seams[len(b.faces) - 1] = (1.0, (1, 2))
+
+    # Recessed apical spore-vent crater at crown
+    top_c = center_at(1.0)
+    lip_r = top_r * 0.72
+    crater_r = top_r * 0.42
+    crater_depth = min(0.026, top_r * 0.52)
+
+    lip_ring = len(b.verts)
+    for s in range(sides):
+        u = s / sides
+        ang = u * math.tau
+        pos = top_c + Vector((math.cos(ang) * lip_r, math.sin(ang) * lip_r, 0.010))
+        b._push_v(pos, (u, 2.58), (0.0, _clamp01(pos.z / max(0.12, max_h))), (0.85, 0.65, 0.40, organ_id))
+
+    inner_ring = len(b.verts)
+    for s in range(sides):
+        u = s / sides
+        ang = u * math.tau
+        pos = top_c + Vector((math.cos(ang) * crater_r, math.sin(ang) * crater_r, -crater_depth))
+        b._push_v(pos, (u, 2.68), (0.0, _clamp01(pos.z / max(0.12, max_h))), (0.38, 0.65, 0.35, organ_id))
+
+    crater_center = b._push_v(
+        top_c + Vector((0.0, 0.0, -crater_depth * 1.15)),
+        (0.5, 2.75),
+        (0.0, _clamp01((top_c.z - crater_depth) / max(0.12, max_h))),
+        (0.24, 0.65, 0.30, organ_id),
+    )
+
+    r_top = ring_starts[-1]
+    for s in range(sides):
+        sn = (s + 1) % sides
+        b.faces.append((r_top + s, r_top + sn, lip_ring + sn, lip_ring + s))
+        if sn == 0:
+            b.uv_seams[len(b.faces) - 1] = (1.0, (1, 2))
+        b.faces.append((lip_ring + s, lip_ring + sn, inner_ring + sn, inner_ring + s))
+        if sn == 0:
+            b.uv_seams[len(b.faces) - 1] = (1.0, (1, 2))
+        b.faces.append((inner_ring + s, inner_ring + sn, crater_center))
+        if sn == 0:
+            b.uv_seams[len(b.faces) - 1] = (1.0, (1,))
+
+    # Basal corded mycelial buttress holdfasts (uv2_x = 0.0 so they blend seamlessly into the fungal monolith!)
+    if with_buttresses:
+        n_but = flute_n
+        for bi in range(n_but):
+            ang = (bi / n_but) * math.tau + flute_phase + rng.uniform(-0.14, 0.14)
+            dir2 = Vector((math.cos(ang), math.sin(ang), 0.0))
+            h_attach = height * rng.uniform(0.08, 0.13)
+            r_attach = base_r * 1.02
+            spread = base_r * rng.uniform(1.55, 2.05)
+            p0 = base_pos + dir2 * (r_attach * 0.80) + Vector((0.0, 0.0, h_attach))
+            p1 = base_pos + dir2 * (r_attach * 1.18) + Vector((0.0, 0.0, h_attach * 0.40))
+            p2 = base_pos + dir2 * spread + Vector((0.0, 0.0, sink_z * 0.9))
+            b.add_tube(
+                [p0, p1, p2],
+                [base_r * 0.24, base_r * 0.17, base_r * 0.08],
+                sides=6,
+                uv2_x=0.0,
+                max_h=max_h,
+                closed_tip_bud=False,
+                anat_tag=0.60,
+                wart_mask=0.55,
+                base_ao=0.36,
+                seed=seed * 29 + bi,
+            )
+
+    # Subtle weathered spore-crust collar ONLY at the recessed apical crater lip (no macaroni rings on shaft!)
+    crust_pts: list[Vector] = []
+    crust_rads: list[float] = []
+    for s in range(13):
+        ang = (s / 12.0) * math.tau
+        crust_pts.append(top_c + Vector((math.cos(ang) * lip_r * 1.02, math.sin(ang) * lip_r * 1.02, 0.010)))
+        crust_rads.append(max(0.003, top_r * (0.11 + 0.04 * math.sin(ang * 5.0))))
+    b.add_tube(
+        crust_pts,
+        crust_rads,
+        sides=5,
+        uv2_x=3.0,
+        max_h=max_h,
+        closed_tip_bud=False,
+        anat_tag=1.0,
+        wart_mask=0.45,
+        base_ao=0.58,
+        seed=seed * 41,
+    )
+
+    # Small dark caramelized honey-amber exudate drops tucked into recessed terrace crevices (uv2_x = 2.0)
+    if with_guttation:
+        for gi, (gc, gr, _t) in enumerate(terrace_ring_centers):
+            n_drops = rng.randint(1, 3)
+            base_ang = rng.uniform(0.0, math.tau)
+            for di in range(n_drops):
+                da = base_ang + (di - n_drops * 0.5) * rng.uniform(0.30, 0.48)
+                drop_r = rng.uniform(0.0042, 0.0072)
+                drop_pos = gc + Vector((math.cos(da) * (gr + drop_r * 0.35), math.sin(da) * (gr + drop_r * 0.35), -drop_r * 0.55))
+                b.add_sculpted_organ(
+                    drop_pos,
+                    drop_r,
+                    drop_r,
+                    drop_r * rng.uniform(1.25, 1.55),
+                    flute_freq=4,
+                    flute_amp=0.03,
+                    taper_top=0.35,
+                    taper_bot=-0.10,
+                    noise_amp=0.04,
+                    seed=seed * 71 + gi * 13 + di,
+                    uv2_x=2.0,
+                    anat_tag=1.0,
+                    wart_mask=0.02,
+                    base_ao=0.50,
+                    max_h=max_h,
+                    stacks=8,
+                    slices=10,
+                )
+
+
+def build_strata_pillar_prototaxite(stage: int, variant: int = 0):
+    """Prehistoric Prototaxites-inspired cylindrical fungal monoliths with stepped terraces, cratered spore-vents, and honey-amber guttation."""
+    rng = random.Random(6406 + stage * 67 + variant * 157)
+    b = MeshBuilder(f"strata_pillar_prototaxite_s{stage}_v{variant}", botanical=True)
+    max_h = 1.66
+    b.add_volva_cup(
+        Vector((0.0, 0.0, 0.0)),
+        r_cup=0.115 if stage == 2 else 0.075,
+        cup_h=0.065 if stage == 2 else 0.045,
+        lobes=7,
+        sink_z=-0.035,
+        seed=6406 + variant,
+        max_h=max_h,
+    )
+
+    if stage == 1:
+        _add_prototaxite_column(
+            b,
+            base_pos=Vector((0.0, 0.0, 0.0)),
+            height=0.62,
+            base_r=0.068,
+            top_r=0.038,
+            lean=Vector((0.025, -0.015, 0.0)),
+            n_terraces=5,
+            rng=rng,
+            max_h=max_h,
+            seed=6406 + variant,
+            sides=18,
+            rings=20,
+            with_guttation=False,
+            with_buttresses=True,
+        )
+        # Stubby emerging basal dome-nub
+        _add_prototaxite_column(
+            b,
+            base_pos=Vector((0.075, 0.035, 0.0)),
+            height=0.14,
+            base_r=0.034,
+            top_r=0.022,
+            lean=Vector((0.018, 0.010, 0.0)),
+            n_terraces=2,
+            rng=rng,
+            max_h=max_h,
+            seed=6406 + variant + 9,
+            sides=12,
+            rings=10,
+            with_guttation=False,
+            with_buttresses=False,
+        )
+    elif variant == 0:
+        # Stately gently-leaning solo monolith + fused daughter pillar + 2 basal nubs
+        _add_prototaxite_column(
+            b,
+            base_pos=Vector((0.0, 0.0, 0.0)),
+            height=1.52,
+            base_r=0.105,
+            top_r=0.052,
+            lean=Vector((0.055, 0.028, 0.0)),
+            n_terraces=9,
+            rng=rng,
+            max_h=max_h,
+            seed=64060,
+            sides=22,
+            rings=30,
+        )
+        _add_prototaxite_column(
+            b,
+            base_pos=Vector((-0.095, 0.042, 0.0)),
+            height=0.48,
+            base_r=0.056,
+            top_r=0.030,
+            lean=Vector((-0.045, 0.022, 0.0)),
+            n_terraces=4,
+            rng=rng,
+            max_h=max_h,
+            seed=64061,
+            sides=16,
+            rings=16,
+            with_buttresses=False,
+        )
+        for ni, (nx, ny, nh) in enumerate([(0.088, -0.055, 0.16), (-0.040, -0.092, 0.12)]):
+            _add_prototaxite_column(
+                b,
+                base_pos=Vector((nx, ny, 0.0)),
+                height=nh,
+                base_r=0.034,
+                top_r=0.022,
+                lean=Vector((nx * 0.18, ny * 0.18, 0.0)),
+                n_terraces=2,
+                rng=rng,
+                max_h=max_h,
+                seed=64062 + ni,
+                sides=12,
+                rings=10,
+                with_guttation=False,
+                with_buttresses=False,
+            )
+    elif variant == 1:
+        # Dramatic twin-column monolith pair rising from shared plinth
+        _add_prototaxite_column(
+            b,
+            base_pos=Vector((-0.035, -0.020, 0.0)),
+            height=1.58,
+            base_r=0.108,
+            top_r=0.050,
+            lean=Vector((-0.048, -0.022, 0.0)),
+            n_terraces=10,
+            rng=rng,
+            max_h=max_h,
+            seed=64070,
+            sides=22,
+            rings=32,
+        )
+        _add_prototaxite_column(
+            b,
+            base_pos=Vector((0.085, 0.045, 0.0)),
+            height=1.05,
+            base_r=0.082,
+            top_r=0.042,
+            lean=Vector((0.085, 0.042, 0.0)),
+            n_terraces=7,
+            rng=rng,
+            max_h=max_h,
+            seed=64071,
+            sides=18,
+            rings=24,
+            with_buttresses=True,
+        )
+    else:
+        # Weathered elder monolith with mid-height stepped growth-arrest kink + 3 basal satellite buds
+        _add_prototaxite_column(
+            b,
+            base_pos=Vector((0.0, 0.0, 0.0)),
+            height=1.44,
+            base_r=0.114,
+            top_r=0.058,
+            lean=Vector((0.042, -0.035, 0.0)),
+            n_terraces=11,
+            rng=rng,
+            max_h=max_h,
+            seed=64080,
+            sides=22,
+            rings=32,
+            stepped_kink=True,
+        )
+        for ni, (nx, ny, nh) in enumerate([(0.095, 0.045, 0.22), (-0.088, 0.055, 0.17), (0.015, -0.102, 0.13)]):
+            _add_prototaxite_column(
+                b,
+                base_pos=Vector((nx, ny, 0.0)),
+                height=nh,
+                base_r=0.038,
+                top_r=0.024,
+                lean=Vector((nx * 0.22, ny * 0.22, 0.0)),
+                n_terraces=3,
+                rng=rng,
+                max_h=max_h,
+                seed=64081 + ni,
+                sides=14,
+                rings=12,
+                with_guttation=False,
+                with_buttresses=False,
+            )
+
+    _export_flora(b, "strata_pillar_prototaxite", stage, variant)
+
+
+# ======================================================================
+# PREHISTORIC / PRIMORDIAL WAVE (7 Species)
+# ======================================================================
+# PREHISTORIC / PRIMORDIAL WAVE (7 Species)
+# ======================================================================
+def _add_cooksonia_fork_tuft(
+    b: MeshBuilder,
+    base_pos: Vector,
+    main_dir: Vector,
+    height: float,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+):
+    """Delicate wiry 2-3 level dichotomous Y-forking Cooksonia stem tipped with small kidney/spindle sporangia."""
+    def branch(p0: Vector, dir_v: Vector, length: float, r0: float, r1: float, depth: int, s_id: int):
+        mid = p0 + dir_v * (length * 0.52) + Vector((rng.uniform(-0.006, 0.006), rng.uniform(-0.006, 0.006), 0.003))
+        p1 = p0 + dir_v * length
+        b.add_tube(
+            [p0, mid, p1],
+            [r0, (r0 + r1) * 0.5, r1],
+            sides=6,
+            uv2_x=1.0,
+            max_h=max_h,
+            closed_tip_bud=False,
+            anat_tag=0.35,
+            wart_mask=0.14,
+            seed=s_id,
+        )
+        if depth <= 0:
+            # Small anatomically faithful kidney/spindle sporangium (muted antique bronze-ochre, uv2_x = 2.0)
+            b.add_sculpted_organ(
+                p1 + dir_v * 0.0035,
+                0.0042,
+                0.0032,
+                0.0048,
+                flute_freq=4,
+                flute_amp=0.06,
+                taper_top=0.28,
+                taper_bot=0.18,
+                seed=s_id + 13,
+                uv2_x=2.0,
+                anat_tag=1.0,
+                wart_mask=0.12,
+                max_h=max_h,
+                stacks=6,
+                slices=8,
+                axis=dir_v,
+            )
+            return
+
+        ref = Vector((0.0, 0.0, 1.0)) if abs(dir_v.z) < 0.88 else Vector((1.0, 0.0, 0.0))
+        u_ax = ref.cross(dir_v).normalized()
+        v_ax = dir_v.cross(u_ax).normalized()
+        ang_off = rng.uniform(0.0, math.tau)
+        ax_split = (u_ax * math.cos(ang_off) + v_ax * math.sin(ang_off)).normalized()
+        spread = rng.uniform(0.30, 0.46)
+        for sign in (-1.0, 1.0):
+            nd = (dir_v * 0.88 + ax_split * (sign * spread) + Vector((0.0, 0.0, 0.14))).normalized()
+            branch(p1, nd, length * rng.uniform(0.70, 0.86), r1, max(0.0011, r1 * 0.78), depth - 1, s_id * 17 + (1 if sign > 0 else 2))
+
+    branch(base_pos, main_dir.normalized(), height * 0.44, 0.0028, 0.0021, 2, seed)
+
+
+def build_fork_cup_cooksonia(stage: int, variant: int = 0):
+    rng = random.Random(6501 + stage * 43 + variant * 113)
+    b = MeshBuilder(f"fork_cup_cooksonia_s{stage}_v{variant}", botanical=True)
+    max_h = 0.25
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.024, n_roots=6, spread=0.085, root_h=0.014, sink_z=-0.020, seed=6501 + variant, max_h=max_h)
+    tufts = 7 if stage == 1 else (14 + variant * 2)
+    for ti in range(tufts):
+        ang = (ti / tufts) * math.tau + rng.uniform(-0.28, 0.28)
+        rad = rng.uniform(0.008, 0.048)
+        bp = Vector((math.cos(ang) * rad, math.sin(ang) * rad, 0.003))
+        d = Vector((math.cos(ang) * rng.uniform(0.16, 0.36), math.sin(ang) * rng.uniform(0.16, 0.36), 0.92)).normalized()
+        h = (0.11 if stage == 1 else 0.18) * rng.uniform(0.55, 1.15)
+        _add_cooksonia_fork_tuft(b, bp, d, h, rng, max_h, 6501 + ti * 31 + variant)
+    _export_flora(b, "fork_cup_cooksonia", stage, variant)
+
+
+def _add_asteroxylon_arm(
+    b: MeshBuilder,
+    base_pos: Vector,
+    out_dir: Vector,
+    length: float,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+):
+    """Bushy, organically twisting clubmoss stem clad in layered spiky enation-fringe cutout cards + tiny tucked sporangia."""
+    d_flat = Vector((out_dir.x, out_dir.y, 0.0))
+    if d_flat.length < 1e-4:
+        d_flat = Vector((1.0, 0.0, 0.0))
+    d_flat.normalize()
+    side_v = Vector((-d_flat.y, d_flat.x, 0.0))
+    sway = rng.uniform(-0.08, 0.08)
+    pts = [
+        base_pos,
+        base_pos + d_flat * (length * 0.22) + side_v * (length * sway * 0.4) + Vector((0.0, 0.0, length * 0.32)),
+        base_pos + d_flat * (length * 0.52) + side_v * (length * sway) + Vector((0.0, 0.0, length * 0.62)),
+        base_pos + d_flat * (length * 0.80) + side_v * (length * sway * 0.6) + Vector((0.0, 0.0, length * 0.78)),
+        base_pos + d_flat * (length * 0.96) + Vector((0.0, 0.0, length * 0.72)),
+    ]
+    b.add_tube(pts, [0.011, 0.010, 0.0085, 0.007, 0.0045], sides=7, uv2_x=1.0, max_h=max_h, closed_tip_bud=True, anat_tag=0.40, wart_mask=0.50, seed=seed)
+
+    # Layered overlapping spiky enation-fringe cutout cards (uv2_x = 0.0) wrapping around the stem
+    n_cards = 8
+    for ci in range(n_cards):
+        t = 0.08 + 0.82 * (ci / max(1, n_cards - 1))
+        idx = min(len(pts) - 2, int(t * (len(pts) - 1)))
+        frac = t * (len(pts) - 1) - idx
+        c = pts[idx].lerp(pts[idx + 1], frac)
+        tang = (pts[idx + 1] - pts[idx]).normalized()
+        ref = Vector((0.0, 0.0, 1.0)) if abs(tang.z) < 0.88 else Vector((1.0, 0.0, 0.0))
+        u_ax = ref.cross(tang).normalized()
+        v_ax = tang.cross(u_ax).normalized()
+        ang = ci * 2.399963 + seed * 0.3
+        rad_d = (u_ax * math.cos(ang) + v_ax * math.sin(ang)).normalized()
+        c_dir = (tang * 0.78 + rad_d * 0.55).normalized()
+        c_len = length * 0.24 * (1.0 - 0.25 * t)
+        b.add_textured_card(c, c_dir, rad_d, c_len, c_len * 0.52, long_segs=4, across_segs=3, camber=0.14, midrib_fold=-0.12, droop=0.06, roll=rng.uniform(-0.35, 0.35), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(seed + ci))
+
+        if 0.42 < t < 0.88 and ci % 2 == 0:
+            sp_pos = c + rad_d * 0.009 + tang * 0.004
+            b.add_sculpted_organ(sp_pos, 0.0042, 0.0032, 0.0038, flute_freq=4, flute_amp=0.04, seed=seed * 19 + ci, uv2_x=2.0, anat_tag=1.0, wart_mask=0.05, max_h=max_h, stacks=6, slices=8)
+
+
+def build_scale_fang_asteroxylon(stage: int, variant: int = 0):
+    rng = random.Random(6502 + stage * 47 + variant * 127)
+    b = MeshBuilder(f"scale_fang_asteroxylon_s{stage}_v{variant}", botanical=True)
+    max_h = 0.54
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.036, n_roots=6, spread=0.11, root_h=0.028, sink_z=-0.025, seed=6502 + variant, max_h=max_h)
+    arms = 5 if stage == 1 else (9 + variant)
+    for ai in range(arms):
+        ang = (ai / arms) * math.tau + rng.uniform(-0.28, 0.28)
+        ln = (0.24 if stage == 1 else 0.42) * rng.uniform(0.60, 1.15)
+        rad = rng.uniform(0.008, 0.028)
+        _add_asteroxylon_arm(b, Vector((math.cos(ang) * rad, math.sin(ang) * rad, 0.005)), Vector((math.cos(ang), math.sin(ang), 0.0)), ln, rng, max_h, 6502 + ai * 29 + variant)
+    _export_flora(b, "scale_fang_asteroxylon", stage, variant)
+
+
+def _add_wattieza_trunk(
+    b: MeshBuilder,
+    base_pos: Vector,
+    height: float,
+    base_r: float,
+    top_r: float,
+    lean: Vector,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+):
+    """Gnarled, deeply fluted bulbous-based fibrous Wattieza caudex trunk (uv2_x = 1.0, stem_bog_peat_bark) with flaring buttress-roots."""
+    pts = [
+        base_pos + Vector((0.0, 0.0, -0.025)),
+        base_pos + lean * 0.20 + Vector((0.0, 0.0, height * 0.16)),
+        base_pos + lean * 0.50 + Vector((0.008, -0.006, height * 0.45)),
+        base_pos + lean * 0.82 + Vector((-0.006, 0.008, height * 0.75)),
+        base_pos + lean + Vector((0.0, 0.0, height)),
+    ]
+    rads = [base_r * 1.32, base_r * 1.16, base_r * 0.72, top_r * 1.18, top_r]
+    b.add_tube(
+        pts,
+        rads,
+        sides=12,
+        uv2_x=1.0,
+        max_h=max_h,
+        closed_tip_bud=False,
+        collar_exit_q=0.14,
+        nodes=[(0.32, 1.08, "scar"), (0.64, 1.07, "scar")],
+        rib_freq=9,
+        rib_amp=0.14,
+        surface_warts=5,
+        anat_tag=0.60,
+        wart_mask=0.80,
+        base_ao=0.35,
+        seed=seed,
+    )
+    # 10 flaring fibrous buttress-roots hugging the bulbous lower 26% of the trunk
+    n_but = 10
+    for bi in range(n_but):
+        ang = (bi / n_but) * math.tau + rng.uniform(-0.14, 0.14)
+        d2 = Vector((math.cos(ang), math.sin(ang), 0.0))
+        p0 = base_pos + d2 * (base_r * 0.85) + Vector((0, 0, height * rng.uniform(0.14, 0.24)))
+        p1 = base_pos + d2 * (base_r * 1.35) + Vector((0, 0, height * 0.07))
+        p2 = base_pos + d2 * (base_r * rng.uniform(1.85, 2.35)) + Vector((0, 0, -0.028))
+        b.add_tube([p0, p1, p2], [base_r * 0.16, base_r * 0.12, base_r * 0.05], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.55, wart_mask=0.70, base_ao=0.35, seed=seed * 19 + bi)
+
+
+def _add_wattieza_whisk(
+    b: MeshBuilder,
+    anchor: Vector,
+    out_dir: Vector,
+    length: float,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+):
+    """Arched woody Wattieza rachis bearing 2-3 layered feathery dichotomous whisk-spray cutout cards (uv2_x = 0.0)."""
+    d_flat = Vector((out_dir.x, out_dir.y, 0.0)).normalized()
+    p0 = anchor
+    p1 = anchor + d_flat * (length * 0.34) + Vector((0, 0, length * 0.32))
+    p2 = anchor + d_flat * (length * 0.64) + Vector((0, 0, length * 0.34))
+    b.add_tube([p0, p1, p2], [0.0075, 0.0052, 0.0032], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.45, wart_mask=0.45, seed=seed)
+    # Layered feathery whisk-spray cutout cards radiating from the rachis
+    for wi in range(2):
+        w_base = p1 if wi == 0 else p2
+        w_dir = (d_flat * (0.72 + 0.14 * wi) + Vector((0, 0, 0.42 - 0.28 * wi))).normalized()
+        w_len = length * (0.62 if wi == 0 else 0.72)
+        b.add_textured_card(w_base, w_dir, Vector((0, 0, 1)), w_len, w_len * 0.62, long_segs=6, across_segs=3, camber=0.14, midrib_fold=-0.10, droop=0.28, roll=rng.uniform(-0.22, 0.22), uv2_x=0.0, max_h=max_h, sub_id=_sub_id(seed + wi))
+
+
+def build_whisk_crown_wattieza(stage: int, variant: int = 0):
+    rng = random.Random(6503 + stage * 53 + variant * 131)
+    b = MeshBuilder(f"whisk_crown_wattieza_s{stage}_v{variant}", botanical=True)
+    max_h = 1.56
+    h = 0.56 if stage == 1 else (1.12 + variant * 0.06)
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.075 if stage == 2 else 0.048, n_roots=7, spread=0.18, root_h=0.060, sink_z=-0.030, seed=6503 + variant, max_h=max_h)
+    lean = Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), 0.0))
+    _add_wattieza_trunk(b, Vector((0, 0, 0)), h, 0.078 if stage == 2 else 0.050, 0.034 if stage == 2 else 0.024, lean, rng, max_h, 6503 + variant)
+    crown_c = Vector((lean.x, lean.y, h - 0.02))
+    whisks = 8 if stage == 1 else (14 + variant)
+    for wi in range(whisks):
+        ang = (wi / whisks) * math.tau + rng.uniform(-0.18, 0.18)
+        wlen = (0.26 if stage == 1 else 0.44) * rng.uniform(0.84, 1.16)
+        _add_wattieza_whisk(b, crown_c, Vector((math.cos(ang), math.sin(ang), 0.0)), wlen, rng, max_h, 6503 + wi * 37 + variant)
+    _export_flora(b, "whisk_crown_wattieza", stage, variant)
+
+
+def _add_sigillaria_trunk(
+    b: MeshBuilder,
+    base_pos: Vector,
+    height: float,
+    base_r: float,
+    top_r: float,
+    lean: Vector,
+    max_h: float,
+    seed: int,
+):
+    """Tall Carboniferous Sigillaria pole armored in vertical columns (orthostichies) of 3D diamond leaf-cushions (uv2_x = 1.0)."""
+    pts = [
+        base_pos + Vector((0, 0, -0.025)),
+        base_pos + lean * 0.35 + Vector((0, 0, height * 0.35)),
+        base_pos + lean * 0.72 + Vector((0, 0, height * 0.70)),
+        base_pos + lean + Vector((0, 0, height)),
+    ]
+    b.add_tube(pts, [base_r * 1.15, base_r * 0.92, (base_r + top_r) * 0.50, top_r * 0.92], sides=14, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, rib_freq=12, rib_amp=0.06, anat_tag=0.60, wart_mask=0.75, base_ao=0.30, seed=seed)
+    # Vertical columns (orthostichies) of 3D diamond leaf-cushion plates along the pole
+    rows = 20 if height > 0.9 else 12
+    cols = 12
+    for r in range(rows):
+        rt = (r + 0.5) / rows
+        z = height * (0.04 + 0.92 * rt)
+        c_xy = base_pos + lean * (rt ** 1.05)
+        rad = base_r * (1.0 - rt) + top_r * rt
+        for c in range(cols):
+            ang = (c / cols) * math.tau
+            out = Vector((math.cos(ang), math.sin(ang), 0.0))
+            tang = Vector((-math.sin(ang), math.cos(ang), 0.0))
+            sw = (math.tau * rad / cols) * 0.48
+            sh = (height / rows) * 0.62
+            sc = c_xy + out * (rad * 0.96) + Vector((0, 0, z))
+            tip = sc + out * (rad * 0.16)
+            top = sc + Vector((0, 0, sh))
+            bot = sc - Vector((0, 0, sh * 0.85))
+            lft = sc - tang * sw
+            rgt = sc + tang * sw
+            sid = _sub_id(seed * 43 + r * 17 + c)
+            vt = b._push_v(tip, (0.5, 0.5), (1.0, _clamp01(tip.z / max_h)), (0.92, 0.70, 0.80, sid))
+            vp = b._push_v(top, (0.5, 1.0), (1.0, _clamp01(top.z / max_h)), (0.28, 0.55, 0.65, sid))
+            vb = b._push_v(bot, (0.5, 0.0), (1.0, _clamp01(bot.z / max_h)), (0.30, 0.55, 0.65, sid))
+            vl = b._push_v(lft, (0.0, 0.5), (1.0, _clamp01(lft.z / max_h)), (0.28, 0.55, 0.65, sid))
+            vr = b._push_v(rgt, (1.0, 0.5), (1.0, _clamp01(rgt.z / max_h)), (0.28, 0.55, 0.65, sid))
+            b.faces.append((vt, vp, vr))
+            b.faces.append((vt, vr, vb))
+            b.faces.append((vt, vb, vl))
+            b.faces.append((vt, vl, vp))
+
+
+def _add_sigillaria_needle_tuft(
+    b: MeshBuilder,
+    anchor: Vector,
+    out_dir: Vector,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+):
+    """Dense mop-top cluster of 4 tapered grass-needle alpha-cutout blades (uv2_x = 0.0)."""
+    d_flat = Vector((out_dir.x, out_dir.y, 0.0)).normalized()
+    for ni in range(4):
+        pitch = rng.uniform(0.14, 0.88)
+        yaw_j = rng.uniform(-0.30, 0.30)
+        ca, sa = math.cos(yaw_j), math.sin(yaw_j)
+        dx = d_flat.x * ca - d_flat.y * sa
+        dy = d_flat.x * sa + d_flat.y * ca
+        nd = Vector((dx, dy, pitch)).normalized()
+        nlen = rng.uniform(0.20, 0.30)
+        b.add_textured_card(anchor, nd, Vector((0, 0, 1)), nlen, 0.032, long_segs=6, across_segs=2, camber=0.14, midrib_fold=-0.16, droop=0.28, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(seed + ni))
+
+
+def _add_sigillaria_cone(
+    b: MeshBuilder,
+    anchor: Vector,
+    out_dir: Vector,
+    max_h: float,
+    seed: int,
+):
+    """Pendulous 3D scaly Sigillaria spore cone hanging from an arched woody pedicel."""
+    d_flat = Vector((out_dir.x, out_dir.y, 0.0)).normalized()
+    ped = anchor + d_flat * 0.048 + Vector((0, 0, -0.022))
+    b.add_tube([anchor, ped], [0.0045, 0.0038], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, anat_tag=0.45, seed=seed)
+    b.add_scaly_spikelet(ped, Vector((0, 0, -1)), length=0.11, radius=0.017, scales=22, seed=seed + 5, max_h=max_h)
+
+
+def build_diamond_pole_sigillaria(stage: int, variant: int = 0):
+    rng = random.Random(6504 + stage * 59 + variant * 137)
+    b = MeshBuilder(f"diamond_pole_sigillaria_s{stage}_v{variant}", botanical=True)
+    max_h = 1.64
+    h = 0.62 if stage == 1 else (1.32 + variant * 0.06)
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.072 if stage == 2 else 0.046, n_roots=6, spread=0.18, root_h=0.055, sink_z=-0.030, seed=6504 + variant, max_h=max_h)
+    lean = Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), 0.0))
+    _add_sigillaria_trunk(b, Vector((0, 0, 0)), h, 0.074 if stage == 2 else 0.046, 0.046 if stage == 2 else 0.032, lean, max_h, 6504 + variant)
+    crown_c = Vector((lean.x, lean.y, h))
+    tufts = 8 if stage == 1 else 13
+    for ti in range(tufts):
+        ang = (ti / tufts) * math.tau + rng.uniform(-0.14, 0.14)
+        z_off = -0.02 - (ti % 3) * 0.045
+        _add_sigillaria_needle_tuft(b, crown_c + Vector((math.cos(ang) * 0.034, math.sin(ang) * 0.034, z_off)), Vector((math.cos(ang), math.sin(ang), 0.0)), rng, max_h, 6504 + ti * 23 + variant)
+    if stage == 2:
+        cones = 5 + (variant % 2)
+        for ci in range(cones):
+            ang = (ci / cones) * math.tau + 0.35
+            _add_sigillaria_cone(b, crown_c + Vector((math.cos(ang) * 0.042, math.sin(ang) * 0.042, -0.11)), Vector((math.cos(ang), math.sin(ang), 0.0)), max_h, 6504 + ci * 41 + variant)
+    _export_flora(b, "diamond_pole_sigillaria", stage, variant)
+
+
+def _add_pleuromeia_column(
+    b: MeshBuilder,
+    base_pos: Vector,
+    height: float,
+    base_r: float,
+    top_r: float,
+    max_h: float,
+    seed: int,
+):
+    """Unbranched leaf-scar-armored Pleuromeia column on a 4-lobed bulbous basal corm (uv2_x = 1.0)."""
+    b.add_armored_caudex(base_pos + Vector((0, 0, 0.02)), base_r=base_r, top_r=top_r, height=height - 0.02, rows=12 if height > 0.35 else 7, cols=10, seed=seed, max_h=max_h)
+    # 4 sculpted bulbous basal corm lobes
+    for ci in range(4):
+        ang = (ci / 4.0) * math.tau + 0.4
+        c_pos = base_pos + Vector((math.cos(ang) * (base_r * 0.72), math.sin(ang) * (base_r * 0.72), 0.022))
+        b.add_sculpted_organ(c_pos, base_r * 0.58, base_r * 0.52, 0.042, flute_freq=4, flute_amp=0.10, seed=seed + ci * 13, uv2_x=1.0, anat_tag=0.60, wart_mask=0.75, base_ao=0.35, max_h=max_h, stacks=7, slices=10)
+
+
+def _add_pleuromeia_collar(
+    b: MeshBuilder,
+    anchor: Vector,
+    rng: random.Random,
+    max_h: float,
+    seed: int,
+):
+    """Dense spiraled collar of 24 razor-tapered arching strap blades (uv2_x = 0.0 alpha cutout)."""
+    n_blades = 24
+    for bi in range(n_blades):
+        ang = bi * 2.399963 + rng.uniform(-0.10, 0.10)
+        rt = bi / max(1, n_blades - 1)
+        pitch = 0.16 + 0.52 * rt
+        z_off = -0.09 * (1.0 - rt)
+        d = Vector((math.cos(ang), math.sin(ang), pitch)).normalized()
+        llen = rng.uniform(0.17, 0.25)
+        b.add_textured_card(anchor + Vector((math.cos(ang) * 0.026, math.sin(ang) * 0.026, z_off)), d, Vector((0, 0, 1)), llen, 0.042, long_segs=6, across_segs=2, camber=0.10, midrib_fold=-0.14, droop=0.18, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(seed + bi))
+
+
+def _add_pleuromeia_strobilus(
+    b: MeshBuilder,
+    anchor: Vector,
+    max_h: float,
+    seed: int,
+):
+    """Dense 3D imbricated terminal strobilus cone at the apex of Pleuromeia."""
+    b.add_scaly_spikelet(anchor, Vector((0, 0, 1)), length=0.15, radius=0.038, scales=34, seed=seed, max_h=max_h)
+    for si in range(6):
+        ang = (si / 6.0) * math.tau
+        z_off = 0.045 + (si % 2) * 0.045
+        b.add_sculpted_organ(anchor + Vector((math.cos(ang) * 0.030, math.sin(ang) * 0.030, z_off)), 0.0055, 0.0055, 0.0075, flute_freq=4, flute_amp=0.04, seed=seed + si * 7, uv2_x=2.0, anat_tag=1.0, wart_mask=0.04, max_h=max_h, stacks=6, slices=8)
+
+
+def build_corm_club_pleuromeia(stage: int, variant: int = 0):
+    rng = random.Random(6505 + stage * 61 + variant * 139)
+    b = MeshBuilder(f"corm_club_pleuromeia_s{stage}_v{variant}", botanical=True)
+    max_h = 0.72
+    h = 0.28 if stage == 1 else (0.48 + variant * 0.04)
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=0.062 if stage == 2 else 0.042, n_roots=4, spread=0.13, root_h=0.042, sink_z=-0.025, seed=6505 + variant, max_h=max_h)
+    _add_pleuromeia_column(b, Vector((0, 0, 0)), h, 0.056 if stage == 2 else 0.038, 0.036 if stage == 2 else 0.026, max_h, 6505 + variant)
+    _add_pleuromeia_collar(b, Vector((0, 0, h - 0.01)), rng, max_h, 6505 + variant)
+    _add_pleuromeia_strobilus(b, Vector((0, 0, h)), max_h, 6505 + variant)
+    _export_flora(b, "corm_club_pleuromeia", stage, variant)
+
+
+def _add_cycadeoidea_barrel(
+    b: MeshBuilder,
+    base_pos: Vector,
+    height: float,
+    radius: float,
+    max_h: float,
+    seed: int,
+):
+    """Squat armored barrel-profiled Cycadeoidea caudex with 3D overlapping diamond plates (uv2_x = 1.0)."""
+    b.add_armored_caudex(base_pos + Vector((0, 0, 0.02)), base_r=radius * 0.96, top_r=radius * 0.82, height=height - 0.02, rows=10 if height > 0.25 else 6, cols=14, seed=seed, max_h=max_h)
+
+
+def _add_cycadeoidea_frond(
+    b: MeshBuilder,
+    anchor: Vector,
+    out_dir: Vector,
+    length: float,
+    max_h: float,
+    seed: int,
+):
+    """Arching woody petiole (uv2_x = 1.0) + graceful curved pinnate cycad frond cutout (uv2_x = 0.0)."""
+    d_flat = Vector((out_dir.x, out_dir.y, 0.0)).normalized()
+    d = (d_flat * 0.78 + Vector((0, 0, 0.56))).normalized()
+    p_pet = anchor + d * 0.065
+    b.add_tube([anchor, p_pet], [0.009, 0.0055], sides=5, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, collar_exit_q=0.15, anat_tag=0.55, wart_mask=0.65, seed=seed)
+    b.add_textured_card(p_pet - d * 0.015, d, Vector((0, 0, 1)), length, length * 0.24, long_segs=8, across_segs=4, camber=0.14, midrib_fold=-0.18, droop=0.20, uv2_x=0.0, max_h=max_h, sub_id=_sub_id(seed))
+
+
+def _add_cycadeoidea_flower_cone(
+    b: MeshBuilder,
+    anchor: Vector,
+    out_dir: Vector,
+    max_h: float,
+    seed: int,
+):
+    """Recessed 3D imbricated artichoke-like ovulate flower cone nestled between mid-barrel armor scales."""
+    d = out_dir.normalized()
+    b.add_scaly_spikelet(anchor - d * 0.012, d, length=0.056, radius=0.026, scales=18, seed=seed, max_h=max_h)
+    b.add_sculpted_organ(anchor + d * 0.028, 0.0085, 0.0085, 0.010, flute_freq=6, flute_amp=0.06, seed=seed + 19, uv2_x=2.0, anat_tag=1.0, wart_mask=0.06, max_h=max_h, stacks=7, slices=9, axis=d)
+
+
+def build_barrel_cone_cycadeoidea(stage: int, variant: int = 0):
+    rng = random.Random(6506 + stage * 67 + variant * 149)
+    b = MeshBuilder(f"barrel_cone_cycadeoidea_s{stage}_v{variant}", botanical=True)
+    max_h = 0.64
+    bh = 0.18 if stage == 1 else (0.30 + variant * 0.02)
+    br = 0.082 if stage == 1 else (0.118 + variant * 0.006)
+    b.add_root_crown(Vector((0, 0, 0)), r_collar=br * 0.85, n_roots=6, spread=br * 1.6, root_h=0.042, sink_z=-0.025, seed=6506 + variant, max_h=max_h)
+    _add_cycadeoidea_barrel(b, Vector((0, 0, 0)), bh, br, max_h, 6506 + variant)
+    fronds = 7 if stage == 1 else 12
+    for fi in range(fronds):
+        ang = (fi / fronds) * math.tau + rng.uniform(-0.14, 0.14)
+        pitch_out = Vector((math.cos(ang), math.sin(ang), 0.25 if fi % 2 == 0 else -0.05))
+        _add_cycadeoidea_frond(b, Vector((math.cos(ang) * (br * 0.42), math.sin(ang) * (br * 0.42), bh - 0.01)), pitch_out, 0.26 if stage == 1 else 0.44, max_h, 6506 + fi * 19 + variant)
+    if stage == 2:
+        n_cones = 5 + (variant % 2)
+        for ci in range(n_cones):
+            ang = (ci / n_cones) * math.tau + 0.4 + variant * 0.3
+            cz = bh * rng.uniform(0.38, 0.70)
+            _add_cycadeoidea_flower_cone(b, Vector((math.cos(ang) * (br * 0.94), math.sin(ang) * (br * 0.94), cz)), Vector((math.cos(ang), math.sin(ang), 0.18)), max_h, 6506 + ci * 31 + variant)
+    _export_flora(b, "barrel_cone_cycadeoidea", stage, variant)
+
+
+def _add_charnia_frond(
+    b: MeshBuilder,
+    base_pos: Vector,
+    height: float,
+    width: float,
+    yaw: float,
+    max_h: float,
+    seed: int,
+):
+    """Graceful twisting undulating Ediacaran Charnia frond using ruffled quilted alpha-cutout card (uv2_x = 0.0)."""
+    ca, sa = math.cos(yaw), math.sin(yaw)
+    dir_v = Vector((ca * 0.22, sa * 0.22, 0.97)).normalized()
+    up_v = Vector((-sa, ca, 0.0))
+    b.add_textured_card(
+        base_pos + Vector((0, 0, 0.010)),
+        dir_v,
+        up_v,
+        height,
+        width * 2.0,
+        long_segs=10,
+        across_segs=4,
+        camber=0.16,
+        midrib_fold=0.08,
+        droop=0.14,
+        roll=0.28 * (1.0 if seed % 2 == 0 else -1.0),
+        uv2_x=0.0,
+        max_h=max_h,
+        sub_id=_sub_id(seed),
+    )
+
+
+def _add_dickinsonia_disc(
+    b: MeshBuilder,
+    base_pos: Vector,
+    rx: float,
+    ry: float,
+    max_h: float,
+    seed: int,
+):
+    """Subtle low earthy-ochre/slate Ediacaran Dickinsonia quilted cushion-disc resting on silt (uv2_x = 3.0)."""
+    b.add_sculpted_organ(
+        base_pos + Vector((0, 0, 0.008)),
+        rx,
+        ry,
+        0.011,
+        flute_freq=22,
+        flute_amp=0.10,
+        taper_top=0.05,
+        taper_bot=-0.05,
+        noise_amp=0.05,
+        seed=seed,
+        uv2_x=3.0,
+        anat_tag=0.65,
+        wart_mask=0.15,
+        base_ao=0.52,
+        max_h=max_h,
+        stacks=8,
+        slices=20,
+    )
+
+
+def build_quilt_frond_charnia(stage: int, variant: int = 0):
+    rng = random.Random(6507 + stage * 71 + variant * 157)
+    b = MeshBuilder(f"quilt_frond_charnia_s{stage}_v{variant}", botanical=True)
+    max_h = 0.48
+    b.add_volva_cup(Vector((0, 0, 0)), r_cup=0.044 if stage == 2 else 0.032, cup_h=0.020, lobes=8, sink_z=-0.018, seed=6507 + variant, max_h=max_h)
+    _add_charnia_frond(b, Vector((0, 0, 0)), 0.24 if stage == 1 else (0.40 + variant * 0.03), 0.065 if stage == 1 else 0.095, variant * 0.6, max_h, 6507)
+    if stage == 2:
+        _add_charnia_frond(b, Vector((0.024, -0.016, 0)), 0.28, 0.068, variant * 0.6 + 1.4, max_h, 6508)
+        _add_charnia_frond(b, Vector((-0.020, 0.018, 0)), 0.20, 0.052, variant * 0.6 + 2.8, max_h, 6511)
+        _add_dickinsonia_disc(b, Vector((-0.078, 0.048, 0)), 0.052, 0.040, max_h, 6509)
+        _add_dickinsonia_disc(b, Vector((0.068, 0.064, 0)), 0.040, 0.032, max_h, 6510)
+    _export_flora(b, "quilt_frond_charnia", stage, variant)
 
 
 FLORA_BUILDERS = [
@@ -4999,12 +5962,21 @@ FLORA_BUILDERS = [
     build_ruby_bead_stonecrop_mat,
     build_fen_pearl_cranberry_weave,
     build_emerald_velvet_bolster_moss,
-    # Fantastical / Unconventional Oddities (5) -> Total = 71 active flora
+    # Fantastical / Unconventional Oddities (6)
     build_gnarl_loom_drupebrush,
     build_jaw_spindle_candelabra,
     build_hook_comb_velvet_fern,
     build_goblet_snare_rush,
     build_velvet_spur_knucklewort,
+    build_strata_pillar_prototaxite,
+    # Prehistoric / Primordial Wave (7) -> Total = 79 active flora
+    build_fork_cup_cooksonia,
+    build_scale_fang_asteroxylon,
+    build_whisk_crown_wattieza,
+    build_diamond_pole_sigillaria,
+    build_corm_club_pleuromeia,
+    build_barrel_cone_cycadeoidea,
+    build_quilt_frond_charnia,
 ]
 
 

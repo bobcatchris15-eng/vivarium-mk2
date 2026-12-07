@@ -135,52 +135,43 @@ public sealed class SurfaceColonyField
         float cellX = 60f / Nx;
         float cellZ = 60f / Nz;
 
-        // Deterministic stride-2 sampling across the 64x64 grid keeps instance count clean & smooth
-        for (int z = 1; z < Nz - 1; z += 2)
+        // Terrain shader paints smooth organic moss/lichen coverage across the entire island.
+        // Only emit sparse, blue-noise-jittered flat micro-cushions at dense mature fronts (> 0.74),
+        // never on a Cartesian grid.
+        for (int z = 2; z < Nz - 2; z += 2)
         {
-            for (int x = 1; x < Nx - 1; x += 2)
+            for (int x = 2; x < Nx - 2; x += 2)
             {
                 int i = z * Nx + x;
                 if (!grid.InHexMask[i]) continue;
-                float xCm = (x + 0.5f) * cellX;
-                float zCm = (z + 0.5f) * cellZ;
-                float yCm = grid.TerrainHeightCm[i] + hydro.MineralDamCm[i];
-                float yaw = ((x * 73 + z * 139) % 360) * (MathF.PI / 180f);
+                uint h = (uint)(x * 73856093 ^ z * 19349663 ^ 0x9E3779B9);
+                h ^= h >> 16;
+                h *= 0x85EBCA6B;
+                h ^= h >> 13;
+                if ((h & 0xFF) > 48) continue; // ~19% sparse blue-noise sampling
+
+                float jx = (((h >> 8) & 0xFF) / 255f - 0.5f) * cellX * 1.85f;
+                float jz = (((h >> 16) & 0xFF) / 255f - 0.5f) * cellZ * 1.85f;
+                float xCm = System.Math.Clamp((x + 0.5f) * cellX + jx, 1.5f, 58.5f);
+                float zCm = System.Math.Clamp((z + 0.5f) * cellZ + jz, 1.5f, 58.5f);
+                float yCm = grid.SampleTerrainHeightCm(xCm, zCm) + hydro.MineralDamCm[i];
+                float yaw = ((h >> 24) / 255f) * MathF.Tau;
+                Vec3 surfNormal = grid.SampleTerrainNormal(xCm, zCm);
 
                 float mc = MossCoverage[i];
-                if (mc > 0.05f)
+                if (mc > 0.74f)
                 {
-                    float tuftMat = SmoothStep(0.05f, 0.70f, mc);
                     MossTufts.Add(new ColonyOrganSnap
                     {
                         CellIndex = i,
                         PositionCm = new Vec3(xCm, yCm, zCm),
-                        Normal = Vec3.Up,
+                        Normal = surfNormal,
                         YawRad = yaw,
-                        ScaleCm = mossDef.Organs.OrganScaleCm * (0.7f + 0.45f * mc),
-                        Maturity = tuftMat,
+                        ScaleCm = mossDef.Organs.OrganScaleCm * (0.45f + 0.25f * mc),
+                        Maturity = SmoothStep(0.74f, 0.98f, mc),
                         Turgor = hydro.CapillaryMoisture[i],
-                        Chlorophyll = System.Math.Clamp(0.4f + 0.6f * mc, 0f, 1f),
-                        Senescence = SmoothStep(0.75f, 1.0f, mc) * 0.45f // calcified white tips
-                    });
-                }
-
-                float lc = LichenCoverage[i];
-                if (lc > 0.06f)
-                {
-                    float blisterMat = SmoothStep(0.06f, 0.75f, lc);
-                    float turgor = hydro.CapillaryMoisture[i];
-                    LichenBlisters.Add(new ColonyOrganSnap
-                    {
-                        CellIndex = i,
-                        PositionCm = new Vec3(xCm, yCm + 0.05f, zCm),
-                        Normal = Vec3.Up,
-                        YawRad = yaw + 0.8f,
-                        ScaleCm = lichenDef.Organs.OrganScaleCm * (0.65f + 0.5f * lc),
-                        Maturity = blisterMat,
-                        Turgor = turgor,
-                        Chlorophyll = 0.65f,
-                        Senescence = turgor < 0.45f ? 0.6f : 0.1f
+                        Chlorophyll = System.Math.Clamp(0.55f + 0.45f * mc, 0f, 1f),
+                        Senescence = SmoothStep(0.85f, 1.0f, mc) * 0.30f
                     });
                 }
             }

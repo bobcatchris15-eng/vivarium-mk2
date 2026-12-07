@@ -74,6 +74,7 @@ public sealed class UtilityFaunaSystem
             State = spec.UtilityClass switch
             {
                 "aquatic_grazer_detritivore" => FaunaTaskState.Swimming,
+                "aquatic_predator" => FaunaTaskState.Hunting,
                 "flying_grazer_scavenger" => FaunaTaskState.Flying,
                 "predator" => FaunaTaskState.Hunting,
                 "soil_bioturbator" => FaunaTaskState.Burrowing,
@@ -91,20 +92,14 @@ public sealed class UtilityFaunaSystem
 
         foreach (var spec in registry.FaunaList)
         {
-            if (spec.UtilityClass == "aquatic_grazer_detritivore" && !hasWaterPool)
+            if (spec.Medium == "aquatic" && !hasWaterPool)
                 continue;
 
-            int count = spec.UtilityClass switch
+            int count = spec.SpeciesId switch
             {
-                "predator" => 1,
-                "flying_grazer_scavenger" => 2,
-                "aquatic_grazer_detritivore" => 2,
+                "shale_pill_isopod" or "glass_fan_shrimp" or "creek_keel_scud" => 2,
                 _ => 1
             };
-
-            // Keep starter species slightly more numerous if from original set
-            if (spec.SpeciesId is "pebble_back_shredder" or "glass_edge_aerator" or "lichen_fringe_grazer")
-                count = 2;
 
             for (int c = 0; c < count && Agents.Count < 42; c++)
             {
@@ -116,9 +111,9 @@ public sealed class UtilityFaunaSystem
 
     private static bool TryPickSpawnPos(FaunaSpeciesDef spec, MicroclimateGrid grid, ShallowHydrologySolver hydro, DeterministicRng rng, out Vec3 pos)
     {
-        if (spec.UtilityClass == "aquatic_grazer_detritivore")
+        if (spec.Medium == "aquatic")
         {
-            for (int attempt = 0; attempt < 50; attempt++)
+            for (int attempt = 0; attempt < 60; attempt++)
             {
                 int x = rng.RangeInt(4, MicroclimateGrid.Nx - 4);
                 int z = rng.RangeInt(4, MicroclimateGrid.Nz - 4);
@@ -128,12 +123,44 @@ public sealed class UtilityFaunaSystem
                     float xCm = (x + 0.5f) * grid.CellXCm;
                     float zCm = (z + 0.5f) * grid.CellZCm;
                     float bedY = grid.TerrainHeightCm[idx];
-                    pos = new Vec3(xCm, bedY + hydro.WaterDepthCm[idx] * 0.5f, zCm);
+                    pos = new Vec3(xCm, spec.MeshId == "fauna_aquatic_crawler" ? bedY + 0.15f : bedY + hydro.WaterDepthCm[idx] * 0.5f, zCm);
                     return true;
                 }
             }
             pos = Vec3.Zero;
             return false;
+        }
+        if (spec.HabitatPreference == "riparian")
+        {
+            for (int attempt = 0; attempt < 35; attempt++)
+            {
+                Vec2 cl = grid.Hex.ClampInsideSim(rng.Range(8f, 52f), rng.Range(8f, 52f), 2.5f);
+                int cx = System.Math.Clamp((int)(cl.X / grid.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int cz = System.Math.Clamp((int)(cl.Y / grid.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                int idx = cz * MicroclimateGrid.Nx + cx;
+                if (hydro.WaterDepthCm[idx] < 0.3f && hydro.CapillaryMoisture[idx] > 0.45f)
+                {
+                    pos = new Vec3(cl.X, grid.SampleTerrainHeightCm(cl.X, cl.Y) + 0.05f, cl.Y);
+                    return true;
+                }
+            }
+        }
+        if (spec.HabitatPreference is "sunlit" or "shade")
+        {
+            bool wantSun = spec.HabitatPreference == "sunlit";
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                Vec2 cl = grid.Hex.ClampInsideSim(rng.Range(8f, 52f), rng.Range(8f, 52f), 2.5f);
+                int cx = System.Math.Clamp((int)(cl.X / grid.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int cz = System.Math.Clamp((int)(cl.Y / grid.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                int idx = cz * MicroclimateGrid.Nx + cx;
+                float par = grid.ParLight[MicroclimateGrid.VoxelIndex(cx, 2, cz)];
+                if (hydro.WaterDepthCm[idx] < 0.3f && ((wantSun && par > 0.42f) || (!wantSun && par < 0.38f)))
+                {
+                    pos = new Vec3(cl.X, grid.SampleTerrainHeightCm(cl.X, cl.Y) + 0.05f, cl.Y);
+                    return true;
+                }
+            }
         }
         if (spec.MeshId == "fauna_burrower" || spec.UtilityClass == "soil_bioturbator")
         {
@@ -153,7 +180,7 @@ public sealed class UtilityFaunaSystem
             var pt = grid.PilotTree;
             float ang = rng.Range(0f, MathF.PI * 2f);
             float rM = pt.Def.TrunkRadiusM * 0.78f;
-            var simPt = VivariumMk2.SimCore.World.HexDomain.WorldXZToSim(pt.AnchorM.X + MathF.Cos(ang) * rM, pt.AnchorM.Y + MathF.Sin(ang) * rM);
+            var simPt = grid.Hex.WorldXZToSimScaled(pt.AnchorM.X + MathF.Cos(ang) * rM, pt.AnchorM.Y + MathF.Sin(ang) * rM);
             var cl = grid.Hex.ClampInsideSim(simPt.X, simPt.Y, 2.0f);
             float groundY = grid.SampleTerrainHeightCm(cl.X, cl.Y);
             pos = new Vec3(cl.X, groundY + rng.Range(1.5f, 9.0f), cl.Y);
@@ -184,7 +211,11 @@ public sealed class UtilityFaunaSystem
             a.Hunger = System.Math.Clamp(a.Hunger + a.Species.HungerRatePerDay * dtDays, 0f, 1f);
             a.StateTimerDays += dtDays;
 
-            if (a.Species.UtilityClass == "aquatic_grazer_detritivore")
+            if (a.Species.UtilityClass == "aquatic_predator")
+            {
+                StepAquaticPredator(a, dtDays, dtRealSec, grid, hydro, substrate, rng);
+            }
+            else if (a.Species.Medium == "aquatic" || a.Species.UtilityClass == "aquatic_grazer_detritivore")
             {
                 StepAquatic(a, dtDays, dtRealSec, grid, hydro, substrate, rng);
             }
@@ -198,7 +229,11 @@ public sealed class UtilityFaunaSystem
             }
             else if (a.Species.MeshId == "fauna_burrower" || a.Species.UtilityClass == "soil_bioturbator")
             {
-                StepBioturbator(a, dtDays, dtRealSec, grid, substrate, rng);
+                StepBioturbator(a, dtDays, dtRealSec, grid, hydro, substrate, rng);
+            }
+            else if (a.Species.UtilityClass == "spore_disperser")
+            {
+                StepSporeDisperser(a, dtDays, dtRealSec, grid, hydro, substrate, vascularPlants, colonies, propagules, rng);
             }
             else if (a.Species.PruneRatePerDay > 0.01f || a.Species.UtilityClass == "canopy_pruner_courier")
             {
@@ -252,6 +287,13 @@ public sealed class UtilityFaunaSystem
                     break;
                 }
             }
+        }
+
+        // Benthic aeration (e.g. Tri-Shield Tadpole-Shrimp churning pool silt)
+        if (a.Species.AerationBoost > 0f)
+        {
+            int fIdx = SubstrateField.PosToFloorIndex(a.PositionCm);
+            substrate.Aeration[fIdx] = System.Math.Clamp(substrate.Aeration[fIdx] + a.Species.AerationBoost * dtDays, 0f, 1.0f);
         }
 
         // Graze submerged detritus -> dissolved N
@@ -329,7 +371,7 @@ public sealed class UtilityFaunaSystem
             for (int i = 0; i < Agents.Count; i++)
             {
                 var other = Agents[i];
-                if (!other.Alive || other.Id == a.Id || other.Species.UtilityClass == "predator" || other.Species.UtilityClass == "aquatic_grazer_detritivore")
+                if (!other.Alive || other.Id == a.Id || other.Species.UtilityClass is "predator" or "aquatic_predator" || other.Species.Medium == "aquatic")
                     continue;
                 float dSq = (other.PositionCm - a.PositionCm).LengthSquared();
                 if (dSq < bestDistSq) { bestDistSq = dSq; preyIdx = i; }
@@ -400,13 +442,31 @@ public sealed class UtilityFaunaSystem
         {
             float tx = rng.Range(8f, 52f);
             float tz = rng.Range(8f, 52f);
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                float candX = rng.Range(8f, 52f);
+                float candZ = rng.Range(8f, 52f);
+                int cx = System.Math.Clamp((int)(candX / grid.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int cz = System.Math.Clamp((int)(candZ / grid.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                int idx = cz * MicroclimateGrid.Nx + cx;
+                float moist = hydro.CapillaryMoisture[idx];
+                float par = grid.ParLight[MicroclimateGrid.VoxelIndex(cx, 2, cz)];
+                if (hydro.WaterDepthCm[idx] < 0.35f
+                    && moist >= a.Species.PreferredMoisture[0] - 0.1f && moist <= a.Species.PreferredMoisture[1] + 0.1f
+                    && par >= a.Species.PreferredPar[0] - 0.1f && par <= a.Species.PreferredPar[1] + 0.1f)
+                {
+                    tx = candX;
+                    tz = candZ;
+                    break;
+                }
+            }
             a.TargetPosCm = new Vec3(tx, grid.SampleTerrainHeightCm(tx, tz) + 0.05f, tz);
             a.StateTimerDays = 0f;
         }
         MoveOnFloor(a, dtRealSec, grid);
     }
 
-    private void StepBioturbator(FaunaAgent a, float dtDays, float dtRealSec, MicroclimateGrid grid, SubstrateField substrate, DeterministicRng rng)
+    private void StepBioturbator(FaunaAgent a, float dtDays, float dtRealSec, MicroclimateGrid grid, ShallowHydrologySolver hydro, SubstrateField substrate, DeterministicRng rng)
     {
         int idx = SubstrateField.PosToFloorIndex(a.PositionCm);
         substrate.Aeration[idx] = System.Math.Clamp(substrate.Aeration[idx] + a.Species.AerationBoost * dtDays, 0f, 1.0f);
@@ -419,12 +479,165 @@ public sealed class UtilityFaunaSystem
 
         if ((a.TargetPosCm - a.PositionCm).LengthSquared() < 2.2f || a.StateTimerDays > 2.5f)
         {
-            Vec2 clamped = grid.Hex.ClampInsideSim(a.PositionCm.X + rng.Range(-8f, 8f), a.PositionCm.Z + rng.Range(-8f, 8f), 2.2f);
-            float floorY = grid.SampleTerrainHeightCm(clamped.X, clamped.Y);
-            a.TargetPosCm = new Vec3(clamped.X, MathF.Max(1.5f, floorY - 0.1f), clamped.Y);
+            bool wantRiparian = a.Species.HabitatPreference == "riparian";
+            Vec3 bestTarget = a.PositionCm;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vec2 clamped = grid.Hex.ClampInsideSim(a.PositionCm.X + rng.Range(-8f, 8f), a.PositionCm.Z + rng.Range(-8f, 8f), 2.2f);
+                int cx = System.Math.Clamp((int)(clamped.X / grid.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int cz = System.Math.Clamp((int)(clamped.Y / grid.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                int cIdx = cz * MicroclimateGrid.Nx + cx;
+                if (hydro.WaterDepthCm[cIdx] < 0.6f && (!wantRiparian || hydro.CapillaryMoisture[cIdx] > 0.4f || attempt == 7))
+                {
+                    float floorY = grid.SampleTerrainHeightCm(clamped.X, clamped.Y);
+                    bestTarget = new Vec3(clamped.X, MathF.Max(1.5f, floorY - 0.1f), clamped.Y);
+                    break;
+                }
+            }
+            a.TargetPosCm = bestTarget;
             a.StateTimerDays = 0f;
         }
         Move3D(a, dtRealSec, 0.5f, grid);
+    }
+
+    private void StepAquaticPredator(FaunaAgent a, float dtDays, float dtRealSec, MicroclimateGrid grid, ShallowHydrologySolver hydro, SubstrateField substrate, DeterministicRng rng)
+    {
+        int cx = System.Math.Clamp((int)(a.PositionCm.X / grid.CellXCm), 0, MicroclimateGrid.Nx - 1);
+        int cz = System.Math.Clamp((int)(a.PositionCm.Z / grid.CellZCm), 0, MicroclimateGrid.Nz - 1);
+        int cIdx = cz * MicroclimateGrid.Nx + cx;
+
+        if (hydro.WaterDepthCm[cIdx] < 0.6f)
+        {
+            if (TryPickSpawnPos(a.Species, grid, hydro, rng, out Vec3 newPos))
+            {
+                a.PositionCm = newPos;
+                a.TargetPosCm = newPos;
+            }
+            else
+            {
+                a.Alive = false;
+            }
+            return;
+        }
+
+        if (a.Hunger > 0.50f)
+        {
+            int preyIdx = -1;
+            float bestDistSq = 160f;
+            int aquaticPreyCount = 0;
+            for (int i = 0; i < Agents.Count; i++)
+            {
+                var other = Agents[i];
+                if (!other.Alive || other.Id == a.Id || other.Species.Medium != "aquatic" || other.Species.UtilityClass == "aquatic_predator")
+                    continue;
+                aquaticPreyCount++;
+                float dSq = (other.PositionCm - a.PositionCm).LengthSquared();
+                if (dSq < bestDistSq) { bestDistSq = dSq; preyIdx = i; }
+            }
+
+            if (preyIdx >= 0 && aquaticPreyCount > 2)
+            {
+                var prey = Agents[preyIdx];
+                a.TargetPosCm = prey.PositionCm;
+                if (bestDistSq < 2.2f)
+                {
+                    substrate.DepositFaecalPellet(a.PositionCm, 0.09f, 0.07f, 0.02f);
+                    a.Hunger = 0.05f;
+                    TotalPredationEvents++;
+                }
+            }
+        }
+
+        if ((a.TargetPosCm - a.PositionCm).LengthSquared() < 2.5f || a.StateTimerDays > 1.6f)
+        {
+            for (int attempt = 0; attempt < 15; attempt++)
+            {
+                int nx = System.Math.Clamp(cx + rng.RangeInt(-9, 10), 2, MicroclimateGrid.Nx - 3);
+                int nz = System.Math.Clamp(cz + rng.RangeInt(-9, 10), 2, MicroclimateGrid.Nz - 3);
+                int nIdx = nz * MicroclimateGrid.Nx + nx;
+                if (hydro.WaterDepthCm[nIdx] > 1.2f)
+                {
+                    float tx = (nx + 0.5f) * grid.CellXCm;
+                    float tz = (nz + 0.5f) * grid.CellZCm;
+                    float bedY = grid.TerrainHeightCm[nIdx];
+                    float ty = bedY + rng.Range(0.35f, MathF.Max(0.45f, hydro.WaterDepthCm[nIdx] * 0.78f));
+                    a.TargetPosCm = new Vec3(tx, ty, tz);
+                    a.StateTimerDays = 0f;
+                    break;
+                }
+            }
+        }
+
+        Vec3 diff = a.TargetPosCm - a.PositionCm;
+        float len = diff.Length();
+        if (len > 0.05f)
+        {
+            Vec3 dir = diff * (1f / len);
+            float step = MathF.Min(len, a.Species.SpeedCmPerSec * dtRealSec);
+            Vec3 next = a.PositionCm + dir * step;
+            int nx = System.Math.Clamp((int)(next.X / grid.CellXCm), 0, MicroclimateGrid.Nx - 1);
+            int nz = System.Math.Clamp((int)(next.Z / grid.CellZCm), 0, MicroclimateGrid.Nz - 1);
+            int nIdx = nz * MicroclimateGrid.Nx + nx;
+            if (hydro.WaterDepthCm[nIdx] > 0.8f)
+            {
+                float bedY = grid.TerrainHeightCm[nIdx];
+                float surfY = bedY + hydro.WaterDepthCm[nIdx] - 0.15f;
+                a.PositionCm = new Vec3(next.X, System.Math.Clamp(next.Y, bedY + 0.15f, MathF.Max(bedY + 0.2f, surfY)), next.Z);
+                a.YawRad = MathF.Atan2(dir.X, dir.Z);
+            }
+            else
+            {
+                a.TargetPosCm = a.PositionCm;
+            }
+        }
+    }
+
+    private void StepSporeDisperser(
+        FaunaAgent a, float dtDays, float dtRealSec, MicroclimateGrid grid, ShallowHydrologySolver hydro,
+        SubstrateField substrate, List<FspmPlant> vascularPlants, SurfaceColonyField colonies, PropaguleBank propagules, DeterministicRng rng)
+    {
+        if (a.Species.AerationBoost > 0f)
+        {
+            int idx = SubstrateField.PosToFloorIndex(a.PositionCm);
+            substrate.Aeration[idx] = System.Math.Clamp(substrate.Aeration[idx] + a.Species.AerationBoost * dtDays, 0f, 1.0f);
+        }
+
+        if (a.CarriedSpores > 0 && a.State == FaunaTaskState.TransportingSpores)
+        {
+            if ((a.TargetPosCm - a.PositionCm).LengthSquared() < 4.5f)
+            {
+                int fIdx = SubstrateField.PosToFloorIndex(a.TargetPosCm);
+                if (hydro.WaterDepthCm[fIdx] < 0.15f)
+                {
+                    colonies.MossCoverage[fIdx] = MathF.Max(colonies.MossCoverage[fIdx], 0.18f);
+                    if (a.CarriedSpeciesId != null)
+                        propagules.Deposit(a.CarriedSpeciesId, a.TargetPosCm, Genome.RandomInitial(rng));
+                    TotalSporesDelivered++;
+                }
+                a.CarriedSpores = 0;
+                a.State = FaunaTaskState.Foraging;
+                a.StateTimerDays = 0f;
+            }
+            else MoveOnFloor(a, dtRealSec, grid);
+            return;
+        }
+
+        if (a.CarriedSpores == 0 && vascularPlants.Count > 0 && rng.NextFloat() < 0.35f * dtDays)
+        {
+            var plant = vascularPlants[rng.RangeInt(0, vascularPlants.Count)];
+            a.CarriedSpores = System.Math.Min(a.Species.SporeCarryCapacity, 2);
+            a.CarriedSpeciesId = plant.Species.SpeciesId;
+            if (a.CarriedSpores > 0)
+            {
+                a.State = FaunaTaskState.TransportingSpores;
+                Vec2 cl = grid.Hex.ClampInsideSim(rng.Range(8f, 52f), rng.Range(8f, 52f), 2.2f);
+                a.TargetPosCm = new Vec3(cl.X, grid.SampleTerrainHeightCm(cl.X, cl.Y) + 0.05f, cl.Y);
+                a.StateTimerDays = 0f;
+                return;
+            }
+        }
+
+        StepShredder(a, dtDays, dtRealSec, grid, hydro, substrate, rng);
     }
 
     private void StepPrunerCourier(
@@ -487,7 +700,7 @@ public sealed class UtilityFaunaSystem
                 var pt = grid.PilotTree;
                 float ang = rng.Range(0f, MathF.PI * 2f);
                 float rM = pt.Def.TrunkRadiusM * 0.78f;
-                var simPt = VivariumMk2.SimCore.World.HexDomain.WorldXZToSim(pt.AnchorM.X + MathF.Cos(ang) * rM, pt.AnchorM.Y + MathF.Sin(ang) * rM);
+                var simPt = grid.Hex.WorldXZToSimScaled(pt.AnchorM.X + MathF.Cos(ang) * rM, pt.AnchorM.Y + MathF.Sin(ang) * rM);
                 Vec2 cl = grid.Hex.ClampInsideSim(simPt.X, simPt.Y, 2.0f);
                 a.TargetPosCm = new Vec3(cl.X, grid.SampleTerrainHeightCm(cl.X, cl.Y) + rng.Range(1.2f, 9.5f), cl.Y);
             }

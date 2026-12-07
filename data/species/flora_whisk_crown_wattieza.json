@@ -1,0 +1,122 @@
+{
+  "species_id": "whisk_crown_wattieza",
+  "display_name": "Whisk-Crown Wattieza",
+  "archetype": "plant",
+  "placement_group": "woody",
+  "guild": "understory_shrub",
+  "role": "Towering Devonian bottle-palm monolith with bulbous fluted fibrous trunk and a fountain crown of leafless forked whisk-branchlets.",
+  "niche_envelope": {
+    "par_light_range": [
+      0.12,
+      0.8
+    ],
+    "moisture_range": [
+      0.34,
+      0.88
+    ],
+    "hard_min_moisture": 0.18,
+    "max_water_depth_cm": 0.0,
+    "min_suitability": 0.14,
+    "temp_c_range": [
+      8.0,
+      32.0
+    ],
+    "substrate_affinity": [
+      "soil",
+      "humus"
+    ],
+    "refuse_substrates": [
+      "water"
+    ]
+  },
+  "morphogenesis": {
+    "growth_mode": "fspm_vascular",
+    "max_rate_mm_per_day": 4.2,
+    "pipe_exponent": 2.15,
+    "lignification_days": 8.0,
+    "phototropism_weight": 0.55,
+    "thigmotropism_weight": 0.15,
+    "mineral_crust_rate": 0.0,
+    "apical_dominance": 0.65,
+    "branch_probability": 0.35,
+    "internode_length_cm": 1.6,
+    "light_compensation_point": 0.096,
+    "crowding_limit": 2.6,
+    "spread_interval_days": 16.0,
+    "spread_radius_cm": 8.5,
+    "propagules_per_spread": 1
+  },
+  "organs": {
+    "archetype_id": "canopy_broadleaf_simple",
+    "archetype_mesh": "organs/canopy_broadleaf_simple.glb",
+    "morph_stages": [
+      "bud",
+      "unfurl",
+      "mature",
+      "senescent"
+    ],
+    "lifespan_days": 180.0,
+    "organ_scale_cm": 3.4,
+    "litter_n_ratio": 0.06,
+    "litter_ca_ratio": 0.04
+  },
+  "optical": {
+    "color": [
+      0.42,
+      0.34,
+      0.2
+    ],
+    "color2": [
+      0.76,
+      0.56,
+      0.18
+    ],
+    "color_variance": 0.06,
+    "cab": 46.0,
+    "car": 8.5,
+    "thickness_lamina_mm": 0.18,
+    "roughness_front": 0.68,
+    "roughness_wax": 0.5,
+    "clearcoat": 0.14,
+    "trichome": 0.18
+  },
+  "habit": "BranchingVascular",
+  "tropisms": {
+    "phototropism": 0.62,
+    "crowd_avoidance": 0.45,
+    "hydrotropism": 0.4,
+    "nitrotropism": 0.35,
+    "gravitropism": 0.25,
+    "thigmotropism": 0.0,
+    "thigmo_detect_cm": 3.5,
+    "facultative_climber": false,
+    "prostrate_when_unsupported": false
+  },
+  "spatial": {
+    "self_avoidance": 0.55,
+    "neighbor_shyness": 0.65,
+    "avoid_layers": [
+      "Foliage"
+    ],
+    "climb_layers": [],
+    "leaf_thickness_cm": 0.35,
+    "can_intertwine": true
+  },
+  "economy": {
+    "shade_strategy": "Tolerate",
+    "germination_cue": "Steady",
+    "light_compensation_point": 0.054,
+    "optimal_par": 0.46,
+    "vpd_sensitivity": 0.45,
+    "maintenance_exponent": 1.18,
+    "max_lifespan_days": 210.0,
+    "transplant_reserve_days": 18.0,
+    "root_radius_cm": 5.0,
+    "nitrogen_uptake_rate": 0.016,
+    "nitrogen_fixation_rate": 0.0,
+    "nitrogen_fix_cap": 0.55,
+    "min_germination_nitrogen": 0.12,
+    "max_germination_lad": 0.6,
+    "litter_fuel_affinity": 0.0
+  }
+}

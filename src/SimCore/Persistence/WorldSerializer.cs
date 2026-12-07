@@ -17,6 +17,38 @@ public sealed class SavedInternode
     public float RadiusCm { get; set; }
     public float Lignification { get; set; }
     public bool Alive { get; set; }
+    public bool IsClimbing { get; set; }
+}
+
+public sealed class SavedBud
+{
+    public int Id { get; set; }
+    public int ParentInternodeId { get; set; }
+    public float[] Dir { get; set; } = [];
+    public float Dormancy { get; set; }
+    public float ShadeTimerDays { get; set; }
+    public bool IsApical { get; set; }
+    public bool Active { get; set; }
+}
+
+public sealed class SavedOrgan
+{
+    public int Id { get; set; }
+    public int InternodeId { get; set; }
+    public byte Kind { get; set; }
+    public string ArchetypeId { get; set; } = string.Empty;
+    public float[] LocalOffsetDir { get; set; } = [];
+    public float YawRad { get; set; }
+    public float PitchRad { get; set; }
+    public float ScaleCm { get; set; }
+    public float RadialOffsetCm { get; set; }
+    public float AgeDays { get; set; }
+    public float LifespanDays { get; set; }
+    public float Maturity { get; set; }
+    public float Turgor { get; set; }
+    public float Chlorophyll { get; set; }
+    public float Senescence { get; set; }
+    public bool Attached { get; set; }
 }
 
 public sealed class SavedPlant
@@ -24,8 +56,17 @@ public sealed class SavedPlant
     public int PlantId { get; set; }
     public string SpeciesId { get; set; } = string.Empty;
     public float[] RootPos { get; set; } = [];
+    public float[] AttachNormal { get; set; } = [];
+    public bool IsElevated { get; set; }
+    public float CarbonPool { get; set; }
+    public float ReservePool { get; set; }
+    public float PlantAgeDays { get; set; }
+    public bool Alive { get; set; }
+    public bool FinalBurst { get; set; }
     public Genome Genome { get; set; }
     public List<SavedInternode> Internodes { get; set; } = new();
+    public List<SavedBud> Buds { get; set; } = new();
+    public List<SavedOrgan> Organs { get; set; } = new();
 }
 
 public sealed class SavedFauna
@@ -48,8 +89,9 @@ public sealed class SavedSpring
 
 public sealed class WorldSaveData
 {
-    public int FormatVersion { get; set; } = 3;
+    public int FormatVersion { get; set; } = 4;
     public string PresetId { get; set; } = "default";
+    public float IslandDiameterM { get; set; } = 8.0f;
     public long TickNumber { get; set; }
     public double SimulatedDays { get; set; }
     public float? WaterTableCm { get; set; }
@@ -78,6 +120,7 @@ public static class WorldSerializer
         var data = new WorldSaveData
         {
             PresetId = sim.ActivePreset.PresetId,
+            IslandDiameterM = sim.IslandDiameterM,
             TickNumber = sim.TickNumber,
             SimulatedDays = sim.SimulatedDays,
             WaterTableCm = sim.Hydrology.WaterTableCm,
@@ -112,6 +155,13 @@ public static class WorldSerializer
                 PlantId = p.PlantId,
                 SpeciesId = p.Species.SpeciesId,
                 RootPos = [p.RootPosCm.X, p.RootPosCm.Y, p.RootPosCm.Z],
+                AttachNormal = [p.AttachNormal.X, p.AttachNormal.Y, p.AttachNormal.Z],
+                IsElevated = p.IsEpiphyticOrElevated,
+                CarbonPool = p.CarbonPool,
+                ReservePool = p.ReservePool,
+                PlantAgeDays = p.PlantAgeDays,
+                Alive = p.Alive,
+                FinalBurst = p.FinalPropaguleBurstEmitted,
                 Genome = p.Genome
             };
             foreach (var n in p.Internodes)
@@ -122,7 +172,29 @@ public static class WorldSerializer
                     BasePos = [n.BasePosCm.X, n.BasePosCm.Y, n.BasePosCm.Z],
                     Dir = [n.Direction.X, n.Direction.Y, n.Direction.Z],
                     LengthCm = n.LengthCm, TargetLengthCm = n.TargetLengthCm,
-                    RadiusCm = n.RadiusCm, Lignification = n.Lignification, Alive = n.Alive
+                    RadiusCm = n.RadiusCm, Lignification = n.Lignification, Alive = n.Alive, IsClimbing = n.IsClimbing
+                });
+            }
+            foreach (var b in p.Buds)
+            {
+                sp.Buds.Add(new SavedBud
+                {
+                    Id = b.Id, ParentInternodeId = b.ParentInternodeId,
+                    Dir = [b.Direction.X, b.Direction.Y, b.Direction.Z],
+                    Dormancy = b.Dormancy, ShadeTimerDays = b.ShadeTimerDays,
+                    IsApical = b.IsApical, Active = b.Active
+                });
+            }
+            foreach (var o in p.Organs)
+            {
+                sp.Organs.Add(new SavedOrgan
+                {
+                    Id = o.Id, InternodeId = o.InternodeId, Kind = (byte)o.Kind, ArchetypeId = o.ArchetypeId,
+                    LocalOffsetDir = [o.LocalOffsetDir.X, o.LocalOffsetDir.Y, o.LocalOffsetDir.Z],
+                    YawRad = o.YawRad, PitchRad = o.PitchRad, ScaleCm = o.ScaleCm, RadialOffsetCm = o.RadialOffsetCm,
+                    AgeDays = o.AgeDays, LifespanDays = o.LifespanDays,
+                    Maturity = o.Maturity, Turgor = o.Turgor, Chlorophyll = o.Chlorophyll,
+                    Senescence = o.Senescence, Attached = o.Attached
                 });
             }
             data.Plants.Add(sp);
@@ -147,19 +219,19 @@ public static class WorldSerializer
     {
         var data = JsonSerializer.Deserialize<WorldSaveData>(File.ReadAllText(path))
             ?? throw new InvalidDataException($"Invalid save file: {path}");
+        if (data.FormatVersion != 4)
+            throw new InvalidDataException($"Unsupported save format {data.FormatVersion}; this build requires v4 organ-graph saves.");
 
-        sim.LoadPreset(data.PresetId);
+        float diameterM = data.IslandDiameterM >= 4.0f && data.IslandDiameterM <= 16.0f ? data.IslandDiameterM : 8.0f;
+        sim.LoadPreset(data.PresetId, islandDiameterM: diameterM);
         sim.RestoreClock(data.TickNumber, data.SimulatedDays);
 
         if (data.WaterTableCm.HasValue)
             sim.Hydrology.WaterTableCm = data.WaterTableCm.Value;
 
-        if (data.FormatVersion >= 3)
-        {
-            sim.Hydrology.ClearSprings();
-            foreach (var sp in data.Springs)
-                sim.Hydrology.AddSpring(sp.XCm, sp.ZCm, sp.FlowRateCmPerSec, sp.RadiusCm);
-        }
+        sim.Hydrology.ClearSprings();
+        foreach (var sp in data.Springs)
+            sim.Hydrology.AddSpring(sp.XCm, sp.ZCm, sp.FlowRateCmPerSec, sp.RadiusCm);
 
         if (data.TerrainHeightCm.Length == sim.Microclimate.TerrainHeightCm.Length)
         {
@@ -192,22 +264,46 @@ public static class WorldSerializer
             {
                 if (!sim.Species.Flora.TryGetValue(sp.SpeciesId, out var def)) continue;
                 var root = new Vec3(sp.RootPos[0], sp.RootPos[1], sp.RootPos[2]);
-                var plant = new FspmPlant(sp.PlantId, def, root, Vec3.Up, sp.Genome);
-                if (sp.Internodes.Count > 0)
+                var attach = sp.AttachNormal.Length >= 3 ? new Vec3(sp.AttachNormal[0], sp.AttachNormal[1], sp.AttachNormal[2]) : Vec3.Up;
+                var plant = new FspmPlant(sp.PlantId, def, root, attach, sp.Genome, sim.Species.Manifest.GetOrDefault(sp.SpeciesId));
+                var internodes = new List<Internode>(sp.Internodes.Count);
+                foreach (var sn in sp.Internodes)
                 {
-                    plant.Internodes.Clear();
-                    foreach (var sn in sp.Internodes)
+                    internodes.Add(new Internode
                     {
-                        plant.Internodes.Add(new Internode
-                        {
-                            Id = sn.Id, ParentId = sn.ParentId,
-                            BasePosCm = new Vec3(sn.BasePos[0], sn.BasePos[1], sn.BasePos[2]),
-                            Direction = new Vec3(sn.Dir[0], sn.Dir[1], sn.Dir[2]),
-                            LengthCm = sn.LengthCm, TargetLengthCm = sn.TargetLengthCm,
-                            RadiusCm = sn.RadiusCm, Lignification = sn.Lignification, Alive = sn.Alive
-                        });
-                    }
+                        Id = sn.Id, ParentId = sn.ParentId,
+                        BasePosCm = new Vec3(sn.BasePos[0], sn.BasePos[1], sn.BasePos[2]),
+                        Direction = new Vec3(sn.Dir[0], sn.Dir[1], sn.Dir[2]).Normalized(),
+                        LengthCm = sn.LengthCm, TargetLengthCm = sn.TargetLengthCm,
+                        RadiusCm = sn.RadiusCm, Lignification = sn.Lignification, Alive = sn.Alive, IsClimbing = sn.IsClimbing
+                    });
                 }
+                var buds = new List<Bud>(sp.Buds.Count);
+                foreach (var sb in sp.Buds)
+                {
+                    buds.Add(new Bud
+                    {
+                        Id = sb.Id, ParentInternodeId = sb.ParentInternodeId,
+                        Direction = new Vec3(sb.Dir[0], sb.Dir[1], sb.Dir[2]).Normalized(),
+                        Dormancy = sb.Dormancy, ShadeTimerDays = sb.ShadeTimerDays,
+                        IsApical = sb.IsApical, Active = sb.Active
+                    });
+                }
+                var organs = new List<OrganInstance>(sp.Organs.Count);
+                foreach (var so in sp.Organs)
+                {
+                    organs.Add(new OrganInstance
+                    {
+                        Id = so.Id, InternodeId = so.InternodeId, Kind = (OrganKind)so.Kind, ArchetypeId = so.ArchetypeId,
+                        LocalOffsetDir = new Vec3(so.LocalOffsetDir[0], so.LocalOffsetDir[1], so.LocalOffsetDir[2]).Normalized(),
+                        YawRad = so.YawRad, PitchRad = so.PitchRad, ScaleCm = so.ScaleCm, RadialOffsetCm = so.RadialOffsetCm,
+                        AgeDays = so.AgeDays, LifespanDays = so.LifespanDays,
+                        Maturity = so.Maturity, Turgor = so.Turgor, Chlorophyll = so.Chlorophyll,
+                        Senescence = so.Senescence, Attached = so.Attached
+                    });
+                }
+                plant.RestoreOrganGraphState(root, attach, sp.IsElevated, sp.CarbonPool, sp.ReservePool,
+                    sp.PlantAgeDays, sp.Alive, sp.FinalBurst, internodes, buds, organs);
                 sim.VascularPlants.Add(plant);
             }
         }
@@ -218,11 +314,23 @@ public static class WorldSerializer
             var rng = new DeterministicRng((ulong)(data.TickNumber + 1));
             foreach (var sf in data.Fauna)
             {
-                if (!sim.Species.Fauna.TryGetValue(sf.SpeciesId, out var fDef)) continue;
+                string resolvedId = LegacyFaunaIdMap.TryGetValue(sf.SpeciesId, out string? mapped) ? mapped : sf.SpeciesId;
+                if (!sim.Species.Fauna.TryGetValue(resolvedId, out var fDef)) continue;
                 sim.Fauna.SpawnAgent(fDef, new Vec3(sf.Pos[0], sf.Pos[1], sf.Pos[2]), rng, sf.Genome);
             }
         }
 
         sim.TerrainDirty = true;
     }
+
+    private static readonly Dictionary<string, string> LegacyFaunaIdMap = new(StringComparer.Ordinal)
+    {
+        ["pebble_back_shredder"] = "shale_pill_isopod",
+        ["glass_edge_aerator"] = "chimney_clay_craylet",
+        ["lichen_fringe_grazer"] = "lichen_mantle_crab",
+        ["spore_mite_courier"] = "peat_hopper_scud",
+        ["cup_skimmer_amphipod"] = "creek_keel_scud",
+        ["caddis_masonry_shredder"] = "glass_fan_shrimp",
+        ["snorkel_silt_grazer"] = "tri_shield_tadpole"
+    };
 }

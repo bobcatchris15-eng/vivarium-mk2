@@ -1,0 +1,35 @@
+{
+  "species_id": "lantern_fiddler_crab",
+  "display_name": "Lantern-Claw Fiddler",
+  "order": "Decapoda",
+  "niche_role": "Riparian shore crab that aerates wet creek-bank mud and grazes bank silt.",
+  "medium": "terrestrial",
+  "utility_class": "soil_bioturbator",
+  "locomotion": "burrow",
+  "habitat_preference": "riparian",
+  "archetype_mesh": "fauna/fauna_burrower.glb",
+  "mesh_id": "fauna_burrower",
+  "color": [
+    0.24,
+    0.28,
+    0.36
+  ],
+  "body_scale_cm": 1.65,
+  "speed_cm_per_sec": 0.54,
+  "preferred_moisture": [
+    0.65,
+    1.0
+  ],
+  "preferred_par": [
+    0.2,
+    0.9
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.28,
+  "biofilm_graze_rate_per_day": 0.22,
+  "n_release_efficiency": 0.78,
+  "aeration_boost": 0.34,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

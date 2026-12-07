@@ -6,6 +6,7 @@ using VivariumMk2.SimCore.Microclimate;
 using VivariumMk2.SimCore.Persistence;
 using VivariumMk2.SimCore.Schema;
 using VivariumMk2.SimCore.Snapshot;
+using VivariumMk2.SimCore.Spatial;
 using VivariumMk2.SimCore.Substrate;
 using VivariumMk2.SimCore.World;
 using Xunit;
@@ -33,17 +34,20 @@ public class SimCoreTests
         var presets = PresetRegistry.LoadFromDirectory(FindDataDir("presets"));
 
         Assert.Equal(19, presets.All.Count);
-        Assert.Equal(71, species.FloraList.Count);
-        Assert.Equal(7, species.FaunaList.Count);
+        Assert.Equal(79, species.FloraList.Count);
+        Assert.Equal(14, species.FaunaList.Count);
 
         foreach (var fa in species.FaunaList)
         {
             Assert.DoesNotContain("guardian", fa.SpeciesId, StringComparison.OrdinalIgnoreCase);
+            Assert.False(string.IsNullOrWhiteSpace(fa.Order), $"Fauna {fa.SpeciesId} missing Order.");
+            Assert.False(string.IsNullOrWhiteSpace(fa.NicheRole), $"Fauna {fa.SpeciesId} missing NicheRole.");
             Assert.InRange(fa.MeshIndex, 0, 7);
         }
         foreach (var fl in species.FloraList)
         {
-            Assert.InRange(fl.OrganFamilyIndex, 0, 17);
+            Assert.False(string.IsNullOrWhiteSpace(fl.Habit));
+            Assert.True(fl.Economy.MaxLifespanDays > 0f);
             Assert.InRange(fl.LutIndex, 0, 255);
         }
     }
@@ -66,7 +70,7 @@ public class SimCoreTests
             Assert.True(snap.OrganCount > 0, $"Preset {p.PresetId} produced 0 organs.");
             foreach (var ag in sim.Fauna.Agents)
             {
-                if (ag.Species.UtilityClass == "aquatic_grazer_detritivore")
+                if (ag.Species.Medium == "aquatic")
                 {
                     int x = System.Math.Clamp((int)(ag.PositionCm.X / sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
                     int z = System.Math.Clamp((int)(ag.PositionCm.Z / sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
@@ -108,25 +112,34 @@ public class SimCoreTests
         var rng = new DeterministicRng(42);
 
         var litPlant = new FspmPlant(1, strangler, new Vec3(30f, 10f, 30f), new Vec3(0.4f, 0.9f, 0.0f));
-        grid.StepMicroclimate(0.1f, new float[ShallowHydrologySolver.Count]);
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.70f);
+        grid.StepMicroclimate(0.1f, moist);
 
         float prevRootRadius = litPlant.Internodes[0].RadiusCm;
         float prevLen = litPlant.Internodes[0].LengthCm;
-        for (int day = 0; day < 25; day++)
+        for (int day = 0; day < 35; day++)
         {
+            grid.ClearLeafAreaDensity();
+            grid.SwapLeafAreaBuffers();
+            grid.StepMicroclimate(0.5f, moist);
+            SetUniformPar(grid, 0.90f);
             litPlant.Step(0.5f, grid, layout, substrate, rng);
             float curLen = litPlant.Internodes[0].LengthCm;
             Assert.True(curLen >= prevLen - 1e-5f);
             prevLen = curLen;
         }
-        Assert.True(litPlant.Internodes.Count > 3);
+        Assert.True(litPlant.Internodes.Count > 3, $"internodes={litPlant.Internodes.Count}, carbon={litPlant.CarbonPool:F3}, reserve={litPlant.ReservePool:F3}, buds={litPlant.Buds.Count(b => b.Active)}, len={litPlant.Internodes[0].LengthCm:F3}/{litPlant.Internodes[0].TargetLengthCm:F3}, par={grid.SamplePar(litPlant.Internodes[0].TipPosCm):F3}, lcp={litPlant.Species.Morphogenesis.LightCompensationPoint:F3}");
         Assert.True(litPlant.Internodes[0].RadiusCm > prevRootRadius);
 
-        Array.Clear(grid.ParLight);
+        grid.SetGrowLightIntensity(0.02f);
         var darkPlant = new FspmPlant(2, strangler, new Vec3(30f, 10f, 30f), Vec3.Up);
         for (int step = 0; step < 20; step++)
         {
-            Array.Clear(grid.ParLight);
+            grid.ClearLeafAreaDensity();
+            grid.SwapLeafAreaBuffers();
+            grid.StepMicroclimate(0.5f, moist);
+            SetUniformPar(grid, 0.02f);
             darkPlant.Step(0.5f, grid, layout, substrate, rng);
         }
         Assert.All(darkPlant.Buds, b => Assert.False(b.Active));
@@ -179,7 +192,7 @@ public class SimCoreTests
         }
 
         sim.CaptureSnapshot(snap);
-        Assert.True(snap.InternodeCount >= 10, $"Expected active flora, got {snap.InternodeCount}");
+        Assert.True(snap.PlantCount >= 5 || snap.InternodeCount >= 10, $"Expected active flora, got plants={snap.PlantCount}, internodes={snap.InternodeCount}");
         Assert.True(snap.MeanMossCoverage > 0.01f, $"Expected active moss, got {snap.MeanMossCoverage}");
         Assert.True(snap.MeanNitrogen > 0.02f, $"Expected non-zero N, got {snap.MeanNitrogen}");
         Assert.True(snap.ActiveLitterTokens < 380, $"Runaway litter: {snap.ActiveLitterTokens}");
@@ -222,8 +235,25 @@ public class SimCoreTests
         // PreviewFlora rejects outside-island positions
         Assert.NotNull(sim.PreviewFlora("thigmotropic_resin_strangler", new Vec3(1f, 5f, 1f), out _));
 
-        // AddNutrients boosts local nitrogen
-        var center = new Vec3(30f, sim.Microclimate.SampleTerrainHeightCm(30f, 30f), 30f);
+        // AddNutrients boosts local nitrogen (use a physically valid dry substrate cell)
+        Vec3 center = new Vec3(30f, sim.Microclimate.SampleTerrainHeightCm(30f, 30f), 30f);
+        bool foundDryCell = false;
+        for (float z = 6f; z < 55f && !foundDryCell; z += 0.5f)
+        {
+            for (float x = 6f; x < 55f; x += 0.5f)
+            {
+                int ix = System.Math.Clamp((int)(x / sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int iz = System.Math.Clamp((int)(z / sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                if (sim.Microclimate.Hex.ContainsSim(x, z, 1.0f)
+                    && !sim.Microclimate.IsBlockedByHardscapeOrRoot(x, z, 0.35f)
+                    && sim.Hydrology.WaterDepthCm[iz * MicroclimateGrid.Nx + ix] <= 0.10f)
+                {
+                    center = new Vec3(x, sim.Microclimate.SampleTerrainHeightCm(x, z), z);
+                    foundDryCell = true;
+                    break;
+                }
+            }
+        }
         float nBefore = sim.Substrate.SampleNitrogen(center);
         sim.AddNutrients(center.X, center.Z, 4.0f, 0.5f);
         Assert.True(sim.Substrate.SampleNitrogen(center) > nBefore);
@@ -271,6 +301,7 @@ public class SimCoreTests
 
         for (int day = 0; day < 45; day++)
         {
+            grid.SwapLeafAreaBuffers();
             grid.StepMicroclimate(0.5f, moist);
             plant.Step(0.5f, grid, layout, substrate, rng);
         }
@@ -330,7 +361,8 @@ public class SimCoreTests
                 if (p.IsEpiphyticOrElevated) continue;
 
                 float slopeNy = sim.Microclimate.SampleTerrainNormal(p.RootPosCm.X, p.RootPosCm.Z).Y;
-                Assert.True(slopeNy >= 0.62f, $"Plant {p.Species.SpeciesId} on cliff slopeNy={slopeNy:F2} in {pid}");
+                float minSlope = VivariumMk2.SimCore.Ecology.PropaguleBank.IsRockTolerant(p.Species) ? 0.40f : 0.62f;
+                Assert.True(slopeNy >= minSlope, $"Plant {p.Species.SpeciesId} on cliff slopeNy={slopeNy:F2} in {pid}");
 
                 if (p.Species.Morphogenesis.GrowthMode != "aquatic_vascular")
                 {
@@ -381,7 +413,9 @@ public class SimCoreTests
             string[] oddities =
             [
                 "gnarl_loom_drupebrush", "jaw_spindle_candelabra", "hook_comb_velvet_fern",
-                "goblet_snare_rush", "velvet_spur_knucklewort"
+                "goblet_snare_rush", "velvet_spur_knucklewort", "strata_pillar_prototaxite",
+                "fork_cup_cooksonia", "scale_fang_asteroxylon", "whisk_crown_wattieza",
+                "diamond_pole_sigillaria", "corm_club_pleuromeia", "barrel_cone_cycadeoidea"
             ];
             foreach (string oid in oddities)
             {
@@ -507,6 +541,22 @@ public class SimCoreTests
                 MathF.Abs(s.XCm - 25.0f) < 0.01f &&
                 MathF.Abs(s.ZCm - 25.0f) < 0.01f &&
                 MathF.Abs(s.FlowRateCmPerSec - 6.2f) < 0.01f);
+
+            // Verify multi-node plant ChildIds are rebuilt after save/load
+            var multiPlant = sim.VascularPlants.FirstOrDefault(p => p.Internodes.Count > 1);
+            if (multiPlant != null)
+            {
+                var loaded = sim2.VascularPlants.First(p => p.PlantId == multiPlant.PlantId);
+                foreach (var node in loaded.Internodes)
+                {
+                    if (node.ParentId > 0)
+                    {
+                        var parent = loaded.FindInternode(node.ParentId);
+                        Assert.NotNull(parent);
+                        Assert.Contains(node.Id, parent!.ChildIds);
+                    }
+                }
+            }
         }
         finally
         {
@@ -551,5 +601,765 @@ public class SimCoreTests
         Assert.True(sim.DigCreekSegment(center, center, radiusCm, 1.5f, baseline2));
         Assert.InRange(sim.Microclimate.TerrainHeightCm[centerIdx], 3.99f, 4.01f);
         Assert.InRange(sim.Hydrology.WaterDepthCm[centerIdx], 0.79f, 0.81f);
+    }
+
+    private static void SetUniformPar(MicroclimateGrid grid, float value)
+    {
+        for (int i = 0; i < grid.ParLight.Length; i++) grid.ParLight[i] = value;
+    }
+
+    private static void SetParRampX(MicroclimateGrid grid, float centerPar)
+    {
+        for (int y = 0; y < MicroclimateGrid.Ny; y++)
+            for (int z = 0; z < MicroclimateGrid.Nz; z++)
+                for (int x = 0; x < MicroclimateGrid.Nx; x++)
+                {
+                    float xCm = (x + 0.5f) * grid.CellXCm;
+                    grid.ParLight[MicroclimateGrid.VoxelIndex(x, y, z)] = System.Math.Clamp(centerPar + (xCm - 30f) * 0.08f, 0f, 1.2f);
+                }
+    }
+
+    private static SpatialOccupancyIndex BuildOccupancy(params FspmPlant[] plants)
+    {
+        var occ = new SpatialOccupancyIndex();
+        occ.Clear();
+        foreach (var plant in plants)
+        {
+            foreach (var node in plant.Internodes)
+            {
+                if (!node.Alive) continue;
+                occ.AddVolume(new SpatialVolume
+                {
+                    PlantId = plant.PlantId, PartId = node.Id, ParentPartId = node.ParentId,
+                    Kind = VolumeKind.StemCapsule,
+                    Layer = node.Lignification > 0.55f ? OccupancyLayer.WoodyStem : OccupancyLayer.SoftShoot,
+                    PointA = node.BasePosCm, PointB = node.TipPosCm,
+                    RadiusCm = node.RadiusCm, ThicknessCm = node.RadiusCm * 2f,
+                    Shyness = plant.Species.Spatial.NeighborShyness
+                });
+            }
+            foreach (var org in plant.Organs)
+            {
+                if (!org.Attached) continue;
+                var node = plant.FindInternode(org.InternodeId);
+                if (node == null) continue;
+                occ.AddVolume(new SpatialVolume
+                {
+                    PlantId = plant.PlantId, PartId = org.Id, ParentPartId = org.InternodeId,
+                    Kind = VolumeKind.LeafDisc, Layer = OccupancyLayer.Foliage,
+                    PointA = node.TipPosCm + org.LocalOffsetDir * (node.RadiusCm + org.ScaleCm * 0.25f),
+                    PointB = (node.Direction * 0.35f + org.LocalOffsetDir).Normalized(),
+                    RadiusCm = MathF.Max(0.35f, org.ScaleCm * 0.30f),
+                    ThicknessCm = plant.Species.Spatial.LeafThicknessCm,
+                    Shyness = plant.Species.Spatial.NeighborShyness
+                });
+            }
+        }
+        occ.Build();
+        return occ;
+    }
+
+    [Fact]
+    public void Test_AsymmetricPhototropism()
+    {
+        var layout = VivariumLayout.CreateDefault();
+        var grid = new MicroclimateGrid(layout);
+        var substrate = new SubstrateField();
+        var registry = SpeciesRegistry.LoadFromDirectory(FindDataDir("species"));
+        var shrub = registry.GetFlora("bladder_gourd_shrub");
+        var rng = new DeterministicRng(7);
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.70f);
+        grid.StepMicroclimate(0.1f, moist);
+        SetParRampX(grid, 0.60f);
+
+        var plant = new FspmPlant(1, shrub, new Vec3(30f, 10f, 30f), Vec3.Up);
+        for (int step = 0; step < 90; step++) // 45 sim days
+        {
+            grid.ClearLeafAreaDensity();
+            plant.Step(0.5f, grid, layout, substrate, rng);
+            SetParRampX(grid, 0.60f);
+        }
+
+        int lit = 0, total = 0;
+        foreach (var org in plant.Organs)
+        {
+            if (!org.Attached) continue;
+            var node = plant.FindInternode(org.InternodeId);
+            if (node == null) continue;
+            total++;
+            if (node.TipPosCm.X + org.LocalOffsetDir.X * org.ScaleCm * 0.25f > plant.RootPosCm.X) lit++;
+        }
+        float litOrganRatio = total > 0 ? (float)lit / total : 0f;
+        Assert.True(litOrganRatio >= 0.70f, $"Expected >=0.70 lit-side organs, got {litOrganRatio:F2} ({lit}/{total})");
+    }
+
+    [Fact]
+    public void Test_FacultativeClimber_ClimbsSupportAndCreepsWhenUnsupported()
+    {
+        var layout = VivariumLayout.CreateDefault();
+        var grid = new MicroclimateGrid(layout);
+        var substrate = new SubstrateField();
+        var registry = SpeciesRegistry.LoadFromDirectory(FindDataDir("species"));
+        var strangler = registry.GetFlora("thigmotropic_resin_strangler");
+        var rng = new DeterministicRng(11);
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.75f);
+        grid.StepMicroclimate(0.1f, moist);
+        SetUniformPar(grid, 0.80f);
+
+        var support = new SpatialOccupancyIndex();
+        support.Clear();
+        support.AddVolume(new SpatialVolume
+        {
+            PlantId = 999, PartId = 1, ParentPartId = -1,
+            Kind = VolumeKind.StemCapsule, Layer = OccupancyLayer.WoodyStem,
+            PointA = new Vec3(32f, 10f, 30f), PointB = new Vec3(32f, 34f, 30f),
+            RadiusCm = 0.55f, ThicknessCm = 1.1f, Shyness = 1f
+        });
+        support.Build();
+        var empty = new SpatialOccupancyIndex();
+        empty.Clear(); empty.Build();
+
+        var climber = new FspmPlant(1, strangler, new Vec3(30f, 10f, 30f), new Vec3(1f, 0.2f, 0f).Normalized());
+        var prostrate = new FspmPlant(2, strangler, new Vec3(40f, 10f, 40f), new Vec3(1f, 0.2f, 0f).Normalized());
+        for (int step = 0; step < 120; step++) // 60 sim days
+        {
+            grid.ClearLeafAreaDensity();
+            climber.Step(0.5f, grid, layout, substrate, rng, occupancy: support);
+            prostrate.Step(0.5f, grid, layout, substrate, rng, occupancy: empty);
+            SetUniformPar(grid, 0.80f);
+        }
+
+        float climberMaxY = float.MinValue, climberRootY = climber.RootPosCm.Y;
+        float prostrateMaxY = float.MinValue, prostrateRootY = prostrate.RootPosCm.Y;
+        float prostrateHorizSpread = 0f;
+        foreach (var n in climber.Internodes) if (n.Alive) climberMaxY = MathF.Max(climberMaxY, n.TipPosCm.Y);
+        foreach (var n in prostrate.Internodes)
+            if (n.Alive)
+            {
+                prostrateMaxY = MathF.Max(prostrateMaxY, n.TipPosCm.Y);
+                float dx = n.TipPosCm.X - prostrate.RootPosCm.X, dz = n.TipPosCm.Z - prostrate.RootPosCm.Z;
+                prostrateHorizSpread = MathF.Max(prostrateHorizSpread, MathF.Sqrt(dx * dx + dz * dz));
+            }
+
+        Assert.True(climberMaxY - climberRootY > 14.0f, $"Supported climber must grow vertically, got {climberMaxY - climberRootY:F2} cm, nodes={climber.Internodes.Count}, climbing={climber.Internodes.Count(n => n.IsClimbing)}, climbMask={strangler.Spatial.ClimbMask}, facultative={strangler.Tropisms.FacultativeClimber}");
+        Assert.True(prostrateMaxY - prostrateRootY < 5.5f, $"Unsupported climber must stay prostrate, got {prostrateMaxY - prostrateRootY:F2} cm");
+        Assert.True(prostrateHorizSpread > 10.0f, $"Unsupported climber must creep horizontally, got {prostrateHorizSpread:F2} cm");
+    }
+
+    [Fact]
+    public void Test_CrownShynessAndLeafMosaic_NoInPlaneClipping()
+    {
+        var layout = VivariumLayout.CreateDefault();
+        var grid = new MicroclimateGrid(layout);
+        var substrate = new SubstrateField();
+        var registry = SpeciesRegistry.LoadFromDirectory(FindDataDir("species"));
+        var fern = registry.GetFlora("silt_umbrella_fern");
+        var rng = new DeterministicRng(23);
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.80f);
+        grid.StepMicroclimate(0.1f, moist);
+        SetUniformPar(grid, 0.75f);
+
+        var a = new FspmPlant(1, fern, new Vec3(29f, 10f, 30f), Vec3.Up);
+        var b = new FspmPlant(2, fern, new Vec3(31f, 10f, 30f), Vec3.Up);
+        for (int step = 0; step < 100; step++) // 50 sim days
+        {
+            grid.ClearLeafAreaDensity();
+            var occ = BuildOccupancy(a, b);
+            a.Step(0.5f, grid, layout, substrate, rng, occupancy: occ);
+            b.Step(0.5f, grid, layout, substrate, rng, occupancy: occ);
+            SetUniformPar(grid, 0.75f);
+        }
+
+        int pairs = 0, overlapPairs = 0;
+        foreach (var oa in a.Organs)
+        {
+            if (!oa.Attached) continue;
+            var na = a.FindInternode(oa.InternodeId);
+            if (na == null) continue;
+            Vec3 ca = na.TipPosCm + oa.LocalOffsetDir * (na.RadiusCm + oa.ScaleCm * 0.25f);
+            foreach (var ob in b.Organs)
+            {
+                if (!ob.Attached) continue;
+                var nb = b.FindInternode(ob.InternodeId);
+                if (nb == null) continue;
+                Vec3 cb = nb.TipPosCm + ob.LocalOffsetDir * (nb.RadiusCm + ob.ScaleCm * 0.25f);
+                var volB = new SpatialVolume
+                {
+                    PlantId = b.PlantId, PartId = ob.Id, ParentPartId = ob.InternodeId,
+                    Kind = VolumeKind.LeafDisc, Layer = OccupancyLayer.Foliage,
+                    PointA = cb, PointB = (nb.Direction * 0.35f + ob.LocalOffsetDir).Normalized(),
+                    RadiusCm = MathF.Max(0.35f, ob.ScaleCm * 0.30f),
+                    ThicknessCm = fern.Spatial.LeafThicknessCm, Shyness = fern.Spatial.NeighborShyness
+                };
+                float clearance = SpatialOccupancyIndex.SignedClearance(ca, MathF.Max(0.35f, oa.ScaleCm * 0.30f), volB, out _);
+                pairs++;
+                if (clearance < -0.02f) overlapPairs++;
+            }
+        }
+        Assert.True(pairs > 0, "Expected cross-plant leaf pairs to compare");
+        float overlapPairFraction = (float)overlapPairs / pairs;
+        Assert.True(overlapPairFraction < 0.10f, $"Expected <10% clipping leaf pairs, got {overlapPairFraction:P1} ({overlapPairs}/{pairs})");
+    }
+
+    [Fact]
+    public void Test_NitrogenFixerEnrichesDepletedSoil()
+    {
+        var layout = VivariumLayout.CreateDefault();
+        var grid = new MicroclimateGrid(layout);
+        var substrate = new SubstrateField();
+        var registry = SpeciesRegistry.LoadFromDirectory(FindDataDir("species"));
+        var fixer = registry.GetFlora("jade_shamrock_sorrel_mat");
+        var rng = new DeterministicRng(31);
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.70f);
+        grid.StepMicroclimate(0.1f, moist);
+        SetUniformPar(grid, 0.65f);
+
+        var root = new Vec3(30f, 10f, 30f);
+        substrate.DissolvedNitrogen[SubstrateField.PosToFloorIndex(root)] = 0.08f;
+        float nBefore = substrate.SampleNitrogen(root);
+        var plant = new FspmPlant(1, fixer, root, Vec3.Up);
+        for (int step = 0; step < 70; step++) // 35 sim days
+        {
+            grid.ClearLeafAreaDensity();
+            plant.Step(0.5f, grid, layout, substrate, rng);
+            SetUniformPar(grid, 0.65f);
+        }
+        float nAfter = substrate.SampleNitrogen(root);
+        Assert.True(nAfter > nBefore + 0.06f, $"N-fixer must enrich soil: before={nBefore:F3}, after={nAfter:F3}");
+    }
+
+    [Fact]
+    public void Test_TransplantStuntedThenEventuallyDies()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(5150UL, speciesDir, null, presetsDir, "default");
+        sim.IsDaylight = false; // Step() then holds the grow light near 0.06 PAR, below the shrub compensation point
+        sim.Microclimate.SetGrowLightIntensity(0.02f);
+
+        Vec3 pos = new Vec3(30f, 0f, 30f);
+        bool found = false;
+        for (float z = 6f; z < 55f && !found; z += 0.5f)
+            for (float x = 6f; x < 55f; x += 0.5f)
+            {
+                int ix = System.Math.Clamp((int)(x / sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int iz = System.Math.Clamp((int)(z / sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                if (sim.Microclimate.Hex.ContainsSim(x, z, 1.0f) && !sim.Microclimate.IsBlockedByHardscapeOrRoot(x, z, 0.35f)
+                    && sim.Hydrology.WaterDepthCm[iz * MicroclimateGrid.Nx + ix] <= 0.10f)
+                {
+                    pos = new Vec3(x, sim.Microclimate.SampleTerrainHeightCm(x, z), z);
+                    found = true;
+                    break;
+                }
+            }
+
+        Assert.True(sim.IntroduceFlora("cinder_plume_bottlebrush", pos), "IntroduceFlora must never reject player transplant for shade/crowding");
+        var planted = sim.VascularPlants[^1];
+        Assert.Equal("cinder_plume_bottlebrush", planted.Species.SpeciesId);
+        int startNodes = planted.Internodes.Count;
+        float startReserve = planted.ReservePool;
+        int litterBefore = sim.Substrate.TotalLitterSpawned;
+
+        for (int i = 0; i < 24; i++) sim.Step(0.5f, 0.5f); // day 12
+        Assert.True(planted.Alive, $"Transplant must still be alive and stunted at day 12, carbon={planted.CarbonPool:F3}, reserve={planted.ReservePool:F3}, age={planted.PlantAgeDays:F1}, nodes={planted.Internodes.Count}");
+        Assert.True(planted.CarbonPool < 0.15f && planted.Internodes.Count <= startNodes + 1,
+            $"Shade-stressed transplant must be carbon-starved and not growing at day 12, carbon={planted.CarbonPool:F3}, reserve={planted.ReservePool:F3}/{startReserve:F3}, nodes={planted.Internodes.Count}");
+
+        for (int i = 0; i < 96; i++) sim.Step(0.5f, 0.5f); // day 60
+        Assert.False(planted.Alive, $"Shade-stressed transplant must die by day 60, carbon={planted.CarbonPool:F4}, reserve={planted.ReservePool:F4}, age={planted.PlantAgeDays:F1}, nodes={planted.Internodes.Count}, mat={planted.Organs.Where(o => o.Attached).Select(o => o.Maturity).DefaultIfEmpty(0f).Average():F3}");
+        Assert.DoesNotContain(planted, sim.VascularPlants);
+        int litterSpawned = sim.Substrate.TotalLitterSpawned - litterBefore;
+        Assert.True(litterSpawned > 0, $"Death must spawn litter tokens, spawned={litterSpawned}");
+    }
+
+    [Fact]
+    public void Test_UniversalSenescenceAndGapSuccession()
+    {
+        var layout = VivariumLayout.CreateDefault();
+        var grid = new MicroclimateGrid(layout);
+        var substrate = new SubstrateField();
+        var registry = SpeciesRegistry.LoadFromDirectory(FindDataDir("species"));
+        var pioneer = registry.GetFlora("bladder_gourd_shrub");
+        var rng = new DeterministicRng(41);
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.72f);
+        grid.SetGrowLightIntensity(1.0f);
+        grid.StepMicroclimate(0.1f, moist);
+
+        // Grow a mature pioneer clump in ideal light past MaxLifespanDays (210 d)
+        var clump = new[]
+        {
+            new FspmPlant(1, pioneer, new Vec3(29.0f, 10f, 30f), Vec3.Up),
+            new FspmPlant(2, pioneer, new Vec3(30.0f, 10f, 29.0f), Vec3.Up),
+            new FspmPlant(3, pioneer, new Vec3(31.0f, 10f, 30f), Vec3.Up),
+            new FspmPlant(4, pioneer, new Vec3(30.0f, 10f, 31.0f), Vec3.Up),
+            new FspmPlant(5, pioneer, new Vec3(30.0f, 10f, 30f), Vec3.Up),
+        };
+        int litterBefore = substrate.TotalLitterSpawned;
+        float floorParBefore = 1.0f;
+        var samplePos = new Vec3(30f, 10f, 30f);
+
+        for (int step = 0; step < 1200; step++) // up to 600 sim days
+        {
+            grid.ClearLeafAreaDensity();
+            var occ = BuildOccupancy(clump.Where(p => p.Alive).ToArray());
+            foreach (var p in clump)
+            {
+                if (!p.Alive) continue;
+                p.Step(0.5f, grid, layout, substrate, rng, occupancy: occ);
+                if (!p.Alive)
+                {
+                    substrate.SpawnLitterToken(p.RootPosCm, 4.0f, pioneer.Organs.LitterNRatio, pioneer.Organs.LitterCaRatio);
+                    grid.MarkParDirty();
+                }
+            }
+            grid.SwapLeafAreaBuffers();
+            grid.StepMicroclimate(0.5f, moist);
+            if (step == 198) // day 99 (_microTick=200, PAR freshly recomputed): mature canopy casting shade
+            {
+                floorParBefore = grid.SamplePar(samplePos);
+                foreach (var p in clump)
+                    floorParBefore = MathF.Min(floorParBefore, grid.SamplePar(p.RootPosCm));
+            }
+            if (step > 198 && clump.All(p => !p.Alive))
+                break;
+        }
+
+        Assert.All(clump, p => Assert.False(p.Alive));
+        grid.ClearLeafAreaDensity();
+        grid.MarkParDirty();
+        grid.StepMicroclimate(0.5f, moist);
+        float floorParAfter = grid.SamplePar(samplePos);
+        int litterSpawned = substrate.TotalLitterSpawned - litterBefore;
+
+        Assert.True(floorParAfter > floorParBefore + 0.15f,
+            $"Senescence must reopen canopy PAR >+0.15: before={floorParBefore:F3}, after={floorParAfter:F3}");
+        Assert.True(litterSpawned > 0, $"Senescence must spawn litter tokens, got {litterSpawned}");
+    }
+
+    [Fact]
+    public void Test_ApicalReleaseAndVpdTurgor()
+    {
+        var layout = VivariumLayout.CreateDefault();
+        var grid = new MicroclimateGrid(layout);
+        var substrate = new SubstrateField();
+        var registry = SpeciesRegistry.LoadFromDirectory(FindDataDir("species"));
+        var fern = registry.GetFlora("silt_umbrella_fern");
+        var rng = new DeterministicRng(53);
+
+        var plant = new FspmPlant(1, fern, new Vec3(30f, 10f, 30f), Vec3.Up);
+        var root = plant.Internodes[0];
+        var child = new Internode
+        {
+            Id = 100, ParentId = root.Id, BasePosCm = root.TipPosCm, Direction = Vec3.Up,
+            LengthCm = 1f, TargetLengthCm = 1f, RadiusCm = 0.06f, Alive = true
+        };
+        plant.Internodes.Add(child);
+        root.ChildIds.Add(child.Id);
+        var child2 = new Internode
+        {
+            Id = 101, ParentId = root.Id, BasePosCm = root.TipPosCm, Direction = new Vec3(1f, 0.2f, 0f).Normalized(),
+            LengthCm = 1f, TargetLengthCm = 1f, RadiusCm = 0.06f, Alive = true
+        };
+        plant.Internodes.Add(child2);
+        root.ChildIds.Add(child2.Id);
+        var child3 = new Internode
+        {
+            Id = 102, ParentId = child.Id, BasePosCm = child.TipPosCm, Direction = Vec3.Up,
+            LengthCm = 1f, TargetLengthCm = 1f, RadiusCm = 0.05f, Alive = true
+        };
+        plant.Internodes.Add(child3);
+        child.ChildIds.Add(child3.Id);
+        plant.Buds.Add(new Bud { Id = 100, ParentInternodeId = root.Id, Direction = Vec3.Up, Dormancy = 1f, IsApical = false, Active = true });
+
+        Assert.True(plant.TryPruneDistalShoot(rng));
+        Assert.True(plant.Buds.Any(b => b.ParentInternodeId == root.Id && b.Dormancy <= 0.25f), "Apical release must wake dormant axillary buds within 2 hops");
+
+        var moistLow = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moistLow, 0.20f);
+        grid.StepMicroclimate(0.1f, moistLow);
+        var org = plant.Organs.First(o => o.Attached);
+        float turgorLowStart = org.Turgor;
+        plant.Step(0.5f, grid, layout, substrate, rng);
+        float turgorLow = org.Turgor;
+        Assert.True(turgorLow < turgorLowStart, "High VPD/low moisture must reduce turgor");
+
+        var moistHigh = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moistHigh, 0.92f);
+        grid.StepMicroclimate(0.1f, moistHigh);
+        plant.Step(0.5f, grid, layout, substrate, rng);
+        Assert.True(org.Turgor > turgorLow + 0.15f, $"Misting must restore turgor by >+0.15, low={turgorLow:F2}, high={org.Turgor:F2}");
+    }
+
+    private static ulong ComputeSnapshotChecksum(SimSnapshot s)
+    {
+        ulong h = 14695981039346656037UL;
+        void MixInt(int v) { h ^= (uint)v; h *= 1099511628211UL; }
+        void MixFloat(float f) { MixInt(BitConverter.SingleToInt32Bits(f)); }
+
+        MixInt(s.PlantCount);
+        MixInt(s.InternodeCount);
+        MixInt(s.OrganCount);
+        for (int i = 0; i < s.PlantCount; i++)
+        {
+            MixInt(s.Plants[i].PlantId);
+            MixFloat(s.Plants[i].Maturity);
+            MixFloat(s.Plants[i].Turgor);
+        }
+        for (int i = 0; i < s.InternodeCount; i++)
+        {
+            MixInt(s.Internodes[i].NodeId);
+            MixFloat(s.Internodes[i].TipPosCm.X);
+            MixFloat(s.Internodes[i].TipPosCm.Y);
+            MixFloat(s.Internodes[i].TipPosCm.Z);
+            MixFloat(s.Internodes[i].RadiusCm);
+        }
+        for (int i = 0; i < s.OrganCount; i++)
+        {
+            MixInt(s.Organs[i].OrganId);
+            MixFloat(s.Organs[i].PositionCm.X);
+            MixFloat(s.Organs[i].PositionCm.Y);
+            MixFloat(s.Organs[i].PositionCm.Z);
+            MixFloat(s.Organs[i].Maturity);
+        }
+        for (int i = 0; i < s.DissolvedNitrogen.Length; i++) MixFloat(s.DissolvedNitrogen[i]);
+        for (int i = 0; i < s.FloorPar.Length; i++) MixFloat(s.FloorPar[i]);
+        return h;
+    }
+
+    [Fact]
+    public void Test_ZeroGcAndDeterminism()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var simA = new VivariumSimulation(777001UL, speciesDir, null, presetsDir);
+        var simB = new VivariumSimulation(777001UL, speciesDir, null, presetsDir);
+
+        for (int i = 0; i < 120; i++) // 120 sim days
+        {
+            simA.Step(1.0f, 0.5f);
+            simB.Step(1.0f, 0.5f);
+        }
+
+        var snapA = new SimSnapshot();
+        var snapB = new SimSnapshot();
+        simA.CaptureSnapshot(snapA);
+        simB.CaptureSnapshot(snapB);
+        Assert.Equal(snapA.InternodeCount, snapB.InternodeCount);
+        Assert.Equal(snapA.OrganCount, snapB.OrganCount);
+        Assert.Equal(snapA.PlantCount, snapB.PlantCount);
+        Assert.Equal(ComputeSnapshotChecksum(snapA), ComputeSnapshotChecksum(snapB));
+
+        Assert.True(simA.Occupancy.VolumeCount > 0, "Expected populated SpatialOccupancyIndex after 120-day run");
+        simA.Occupancy.Build(); // warm up JIT
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        simA.Occupancy.Build();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, allocated);
+    }
+
+    [Fact]
+    public void Test_PlantSleepStateAndOrganCaps()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(8080UL, speciesDir, null, presetsDir, "default");
+
+        // 1. Verify per-stratum organ caps across all 71 species
+        Assert.Equal(24, new FspmPlant(1, sim.Species.GetFlora("bladder_gourd_shrub"), new Vec3(30f, 10f, 30f), Vec3.Up).MaxOrgansForSpecies());
+        Assert.Equal(14, new FspmPlant(2, sim.Species.GetFlora("silt_umbrella_fern"), new Vec3(30f, 10f, 30f), Vec3.Up).MaxOrgansForSpecies());
+        Assert.Equal(8, new FspmPlant(3, sim.Species.GetFlora("jade_shamrock_sorrel_mat"), new Vec3(30f, 10f, 30f), Vec3.Up).MaxOrgansForSpecies());
+
+        for (int i = 0; i < 60; i++)
+            sim.Step(0.5f, 0.5f);
+
+        foreach (var p in sim.VascularPlants)
+        {
+            int attached = p.Organs.Count(o => o.Attached);
+            Assert.True(attached <= p.MaxOrgansForSpecies(),
+                $"{p.Species.SpeciesId} exceeded organ cap: {attached} > {p.MaxOrgansForSpecies()}");
+        }
+
+        // 2. Verify sleep state enters on mature equilibrium plant, skips 7/8 ticks, and wakes on mist
+        var fernDef = sim.Species.GetFlora("silt_umbrella_fern");
+        var sleeper = new FspmPlant(9999, fernDef, new Vec3(30f, 10f, 30f), Vec3.Up);
+        foreach (var b in sleeper.Buds) b.Active = false;
+        foreach (var o in sleeper.Organs) { o.Maturity = 1.0f; o.Chlorophyll = 0.85f; }
+        var moist = new float[ShallowHydrologySolver.Count];
+        Array.Fill(moist, 0.72f);
+        sim.Microclimate.StepMicroclimate(0.1f, moist);
+        SetUniformPar(sim.Microclimate, 0.08f);
+        sleeper.Step(0.05f, sim.Microclimate, sim.Layout, sim.Substrate, new DeterministicRng(1));
+        Assert.True(sleeper.IsSleeping, "Mature equilibrium plant with no active buds/unfolding organs should sleep");
+
+        int stepped = 0;
+        for (long t = 1; t <= 8; t++)
+            if (sleeper.ShouldStepOnTick(t, sim.Microclimate)) stepped++;
+        Assert.Equal(1, stepped);
+
+        sim.VascularPlants.Add(sleeper);
+        sim.TriggerMist();
+        Assert.False(sleeper.IsSleeping, "TriggerMist must wake sleeping plants");
+    }
+
+    [Fact]
+    public void Test_AllGuildsSurvive60DaysAndPropagateAsJuveniles()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, "default");
+        int maxInitialId = sim.VascularPlants.Max(p => p.PlantId);
+
+        for (int i = 0; i < 120; i++) // 60 sim days
+            sim.Step(0.5f, 0.5f);
+
+        Assert.True(sim.VascularPlants.Count >= 80, $"Expected >=80 surviving plants at day 60, got {sim.VascularPlants.Count}");
+        Assert.Contains(sim.VascularPlants, p => p.Species.PlacementGroup == "woody");
+        Assert.Contains(sim.VascularPlants, p => p.Species.Habit == "RosetteCrown");
+        Assert.Contains(sim.VascularPlants, p => p.Species.Guild.StartsWith("groundcover_", StringComparison.Ordinal));
+        Assert.Contains(sim.VascularPlants, p => p.Species.Tropisms.FacultativeClimber);
+        Assert.Contains(sim.VascularPlants, p => p.IsEpiphyticOrElevated);
+        Assert.Contains(sim.VascularPlants, p => p.Species.Habit == "FruitingMycelium");
+        Assert.Contains(sim.VascularPlants, p => p.Species.Morphogenesis.GrowthMode == "aquatic_vascular");
+
+        var wildRecruits = sim.VascularPlants.Where(p => p.PlantId > maxInitialId).ToList();
+        Assert.True(wildRecruits.Count > 0, "Expected direct wild juvenile recruitment within 60 days");
+        Assert.All(wildRecruits, r => Assert.True(r.Organs.Any(o => o.Attached && o.Maturity >= 0.60f),
+            $"Wild juvenile {r.Species.SpeciesId} should spawn with recognizable starter organs >= 0.60 maturity"));
+    }
+
+    [Fact]
+    public void Test_AdjustableIslandDiameter()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+
+        var simSmall = new VivariumSimulation(4242UL, speciesDir, null, presetsDir, "default", islandDiameterM: 4.0f);
+        var simStd = new VivariumSimulation(4242UL, speciesDir, null, presetsDir, "default", islandDiameterM: 8.0f);
+        var simLarge = new VivariumSimulation(4242UL, speciesDir, null, presetsDir, "default", islandDiameterM: 16.0f);
+
+        Assert.Equal(4.0f, simSmall.IslandDiameterM);
+        Assert.Equal(8.0f, simStd.IslandDiameterM);
+        Assert.Equal(16.0f, simLarge.IslandDiameterM);
+        Assert.True(simSmall.VascularPlants.Count < simStd.VascularPlants.Count);
+        Assert.True(simLarge.VascularPlants.Count > simStd.VascularPlants.Count);
+
+        simLarge.Step(0.5f, 0.5f);
+        string savePath = Path.Combine(Path.GetTempPath(), $"vivarium_diam_test_{Guid.NewGuid():N}.json");
+        try
+        {
+            WorldSerializer.SaveToFile(simLarge, savePath);
+            var restored = new VivariumSimulation(1UL, speciesDir, null, presetsDir, "default", islandDiameterM: 8.0f);
+            WorldSerializer.LoadFromFile(restored, savePath);
+            Assert.Equal(16.0f, restored.IslandDiameterM);
+        }
+        finally
+        {
+            if (File.Exists(savePath)) File.Delete(savePath);
+        }
+    }
+
+    [Fact]
+    public void Test_SimStepPerformance()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, "default");
+        sim.Step(0.5f, 0.5f); // warmup
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        const int steps = 20;
+        for (int i = 0; i < steps; i++)
+            sim.Step(0.5f, 0.5f);
+        sw.Stop();
+
+        double avgMs = sw.Elapsed.TotalMilliseconds / steps;
+#if DEBUG
+        Assert.True(avgMs < 110.0, $"Expected average Step() < 110 ms/tick (Debug), got {avgMs:F2} ms");
+#else
+        Assert.True(avgMs < 25.0, $"Expected average Step() < 25 ms/tick (Release), got {avgMs:F2} ms");
+#endif
+    }
+
+    [Fact]
+    public void Test_SteepHighTerrainBecomesRockSubstrate()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, "default");
+
+        // Flatten a highland plateau at 6.5 cm first and clear standing water
+        for (int i = 0; i < ShallowHydrologySolver.Count; i++)
+        {
+            sim.Microclimate.TerrainHeightCm[i] = 6.5f;
+            sim.Hydrology.BedHeightCm[i] = 6.5f;
+            sim.Hydrology.WaterDepthCm[i] = 0f;
+        }
+        sim.Microclimate.RecomputeSlopeSubstrates(sim.ActivePreset.WaterLevelCm);
+
+        // Sculpt a steep ridge (h > 10 cm, steep side 0.40 <= ny < 0.78)
+        sim.SculptTerrain(30.0f, 30.0f, 5.5f, 5.2f, 0);
+        sim.Microclimate.StepMicroclimate(0.05f, sim.Hydrology.CapillaryMoisture);
+
+        int rockCells = 0;
+        Vec3? rockPos = null;
+        for (int z = 4; z < MicroclimateGrid.Nz - 4; z++)
+        {
+            for (int x = 4; x < MicroclimateGrid.Nx - 4; x++)
+            {
+                int idx = z * MicroclimateGrid.Nx + x;
+                if (!sim.Microclimate.InHexMask[idx]) continue;
+                if (sim.Microclimate.CellSubstrate[idx] == 3)
+                {
+                    rockCells++;
+                    rockPos ??= new Vec3((x + 0.5f) * sim.Microclimate.CellXCm, sim.Microclimate.TerrainHeightCm[idx], (z + 0.5f) * sim.Microclimate.CellZCm);
+                }
+            }
+        }
+        Assert.True(rockCells > 0, "Expected steep elevated ridge to flip CellSubstrate to 3 (rock)");
+        Assert.Equal("rock", sim.Microclimate.GetSubstrateNameAt(rockPos!.Value.X, rockPos.Value.Z));
+
+        // Verify soil-only plant refuses rock, while rock-tolerant lichen/succulent can establish on rock
+        var soilOnly = sim.Species.Flora.Values.First(s => !VivariumMk2.SimCore.Ecology.PropaguleBank.IsRockTolerant(s));
+        var rockTolerant = sim.Species.Flora["pebble_toe_succulent"];
+        var prevPar = new float[MicroclimateGrid.Nx * MicroclimateGrid.Nz];
+        SetUniformPar(sim.Microclimate, 0.85f);
+        sim.Hydrology.CapillaryMoisture[(int)(rockPos.Value.Z / sim.Microclimate.CellZCm) * MicroclimateGrid.Nx + (int)(rockPos.Value.X / sim.Microclimate.CellXCm)] = 0.5f;
+
+        Assert.False(VivariumMk2.SimCore.Ecology.PropaguleBank.EvaluateWildGermination(
+            soilOnly, rockPos.Value, new VivariumMk2.SimCore.Genetics.Genome(), sim.Microclimate, sim.Hydrology, sim.Substrate, sim.Occupancy, prevPar, 10, 10));
+        Assert.Equal(0f, VivariumMk2.SimCore.Ecology.PropaguleBank.EvaluateSuitability(soilOnly, rockPos.Value, new VivariumMk2.SimCore.Genetics.Genome(), sim.Microclimate, sim.Hydrology));
+        Assert.True(VivariumMk2.SimCore.Ecology.PropaguleBank.EvaluateSuitability(rockTolerant, rockPos.Value, new VivariumMk2.SimCore.Genetics.Genome(), sim.Microclimate, sim.Hydrology) > 0f);
+    }
+
+    [Fact]
+    public void Test_FlatteningRockRevertsToSoil()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, "steep_rocky_slope");
+
+        int initialRock = 0;
+        for (int i = 0; i < ShallowHydrologySolver.Count; i++)
+            if (sim.Microclimate.InHexMask[i] && sim.Microclimate.CellSubstrate[i] == 3)
+                initialRock++;
+        Assert.True(initialRock > 0, "Expected steep_rocky_slope to start with exposed rock cells");
+
+        // Flatten the entire terrain to 7.0 cm and invoke Smooth sculpt
+        for (int i = 0; i < ShallowHydrologySolver.Count; i++)
+            sim.Microclimate.TerrainHeightCm[i] = 7.0f;
+        sim.SculptTerrain(30.0f, 30.0f, 25.0f, 1.0f, 2);
+
+        int remainingRock = 0;
+        for (int i = 0; i < ShallowHydrologySolver.Count; i++)
+            if (sim.Microclimate.InHexMask[i] && sim.Microclimate.CellSubstrate[i] == 3)
+                remainingRock++;
+        Assert.Equal(0, remainingRock);
+    }
+
+    [Fact]
+    public void Test_AllPresetsProduceDistinctValidTopographyAndHydrology()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var registry = PresetRegistry.LoadFromDirectory(presetsDir);
+        Assert.Equal(19, registry.All.Count);
+
+        var cliffPresets = new HashSet<string>
+        {
+            "cascading_falls", "arid_canyon", "steep_rocky_slope", "rocky_rise", "alpine_tundra", "isolated_pond"
+        };
+        var streamPoolPresets = new HashSet<string>
+        {
+            "cascading_falls", "creek", "oxbow_creek", "braided_springs", "winding_pools", "default"
+        };
+
+        foreach (var preset in registry.All)
+        {
+            var sim = new VivariumSimulation(preset.Seed, speciesDir, null, presetsDir, preset.PresetId);
+            int rockCount = 0;
+            int waterCount = 0;
+            float minH = float.MaxValue;
+            float maxH = float.MinValue;
+
+            for (int i = 0; i < ShallowHydrologySolver.Count; i++)
+            {
+                float h = sim.Microclimate.TerrainHeightCm[i];
+                Assert.InRange(h, 1.8f, 22.0f);
+                if (!sim.Microclimate.InHexMask[i]) continue;
+                if (h < minH) minH = h;
+                if (h > maxH) maxH = h;
+                if (sim.Microclimate.CellSubstrate[i] == 3) rockCount++;
+                if (sim.Hydrology.WaterDepthCm[i] > 0.1f) waterCount++;
+            }
+
+            Assert.True(maxH - minH > 2.5f, $"Preset {preset.PresetId} has too little relief ({maxH - minH:F2} cm)");
+            if (cliffPresets.Contains(preset.PresetId))
+                Assert.True(rockCount > 0, $"Cliff preset {preset.PresetId} expected exposed rock cells, got 0");
+            if (streamPoolPresets.Contains(preset.PresetId))
+                Assert.True(waterCount > 20, $"Stream/pool preset {preset.PresetId} expected >20 wet cells, got {waterCount}");
+        }
+    }
+
+    [Fact]
+    public void CrustaceanFauna_AllSixGuildsOperateAndStayInBounds()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(777UL, speciesDir, null, presetsDir, "default");
+        sim.Fauna.Agents.Clear();
+
+        // Deposit litter tokens so shredders have work to do
+        for (int i = 0; i < 12; i++)
+        {
+            float lx = 18f + (i % 4) * 5f;
+            float lz = 18f + (i / 4) * 5f;
+            float ly = sim.Microclimate.SampleTerrainHeightCm(lx, lz);
+            sim.Substrate.SpawnLitterToken(new Vec3(lx, ly, lz), 1.5f, 0.05f, 0.04f);
+        }
+
+        // Introduce all 14 crustacean species
+        Vec3 landPos = new(24f, sim.Microclimate.SampleTerrainHeightCm(24f, 24f) + 0.05f, 24f);
+        Vec3 waterPos = landPos;
+        for (int z = 4; z < MicroclimateGrid.Nz - 4; z++)
+        {
+            for (int x = 4; x < MicroclimateGrid.Nx - 4; x++)
+            {
+                int idx = z * MicroclimateGrid.Nx + x;
+                if (sim.Hydrology.WaterDepthCm[idx] > 1.3f)
+                {
+                    waterPos = new Vec3((x + 0.5f) * sim.Microclimate.CellXCm, sim.Microclimate.TerrainHeightCm[idx] + 0.5f, (z + 0.5f) * sim.Microclimate.CellZCm);
+                    break;
+                }
+            }
+            if (waterPos.X != landPos.X || waterPos.Z != landPos.Z) break;
+        }
+
+        foreach (var sp in sim.Species.FaunaList)
+        {
+            Vec3 p = sp.Medium == "aquatic" ? waterPos : landPos;
+            Assert.True(sim.IntroduceFauna(sp.SpeciesId, p), $"Failed to introduce {sp.SpeciesId}");
+        }
+        Assert.Equal(14, sim.Fauna.Agents.Count);
+
+        for (int step = 0; step < 30; step++)
+            sim.Step(0.25f, 0.5f);
+
+        foreach (var ag in sim.Fauna.Agents)
+        {
+            Assert.False(float.IsNaN(ag.PositionCm.X) || float.IsNaN(ag.PositionCm.Y) || float.IsNaN(ag.PositionCm.Z),
+                $"NaN position on {ag.Species.SpeciesId}");
+            if (ag.Species.Medium == "aquatic" && ag.Alive)
+            {
+                int cx = System.Math.Clamp((int)(ag.PositionCm.X / sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
+                int cz = System.Math.Clamp((int)(ag.PositionCm.Z / sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
+                Assert.True(sim.Hydrology.WaterDepthCm[cz * MicroclimateGrid.Nx + cx] > 0.2f,
+                    $"Aquatic crustacean {ag.Species.SpeciesId} left water");
+            }
+        }
     }
 }

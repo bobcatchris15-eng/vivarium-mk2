@@ -1,0 +1,35 @@
+{
+  "species_id": "tri_shield_tadpole",
+  "display_name": "Tri-Shield Tadpole-Shrimp",
+  "order": "Notostraca",
+  "niche_role": "Living-fossil pool crawler that churns benthic silt and aerates basin sediment.",
+  "medium": "aquatic",
+  "utility_class": "aquatic_grazer_detritivore",
+  "locomotion": "benthic",
+  "habitat_preference": "pool",
+  "archetype_mesh": "fauna/fauna_aquatic_crawler.glb",
+  "mesh_id": "fauna_aquatic_crawler",
+  "color": [
+    0.4,
+    0.38,
+    0.24
+  ],
+  "body_scale_cm": 1.75,
+  "speed_cm_per_sec": 0.46,
+  "preferred_moisture": [
+    0.85,
+    1.0
+  ],
+  "preferred_par": [
+    0.1,
+    0.85
+  ],
+  "min_water_depth_cm": 0.35,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.42,
+  "biofilm_graze_rate_per_day": 0.15,
+  "n_release_efficiency": 0.8,
+  "aeration_boost": 0.28,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

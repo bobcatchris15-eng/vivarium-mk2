@@ -7,6 +7,8 @@ uniform vec2 rect_size = vec2(100.0, 40.0);
 uniform float corner = 12.0;
 uniform float blur_lod = 3.5;
 uniform vec4 tint : source_color = vec4(0.04, 0.06, 0.08, 0.58);
+uniform vec4 border_color : source_color = vec4(1.0, 1.0, 1.0, 0.14);
+uniform float border_width = 1.0;
 uniform float circle = 0.0;   // 1 = circular disc instead of rounded rect
 
 float rounded_rect(vec2 p, vec2 half_size, float r) {
@@ -29,9 +31,10 @@ void fragment() {
     c += textureLod(screen_tex, SCREEN_UV + vec2(0.0, px.y), blur_lod).rgb * 0.15;
     c += textureLod(screen_tex, SCREEN_UV - vec2(0.0, px.y), blur_lod).rgb * 0.15;
     vec3 col = mix(c, tint.rgb, tint.a);
-    col += (hash(FRAGCOORD.xy) - 0.5) * 0.02;                       // grain
-    float edge = smoothstep(1.5, 0.0, abs(d + 0.75));                // hairline rim
-    float top = smoothstep(0.0, 1.0, 1.0 - UV.y);                    // brighter toward the top
-    col += edge * (0.10 + 0.12 * top);
-    COLOR = vec4(col, alpha * 0.97);
+    col += (hash(FRAGCOORD.xy) - 0.5) * 0.015;                      // subtle grain
+    float rim_dist = abs(d + border_width * 0.6);
+    float edge = smoothstep(border_width + 0.8, 0.0, rim_dist);     // crisp rim
+    float top = smoothstep(0.0, 1.0, 1.0 - UV.y);                   // brighter top highlight
+    col = mix(col, border_color.rgb, edge * border_color.a * (0.75 + 0.45 * top));
+    COLOR = vec4(col, alpha * 0.98);
 }

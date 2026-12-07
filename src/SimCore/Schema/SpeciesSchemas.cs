@@ -59,9 +59,55 @@ public sealed class OpticalLeafDef
     [JsonPropertyName("trichome")] public float Trichome { get; set; } = 0.20f;
 }
 
+public sealed class TropismsDef
+{
+    [JsonPropertyName("phototropism")] public float Phototropism { get; set; } = 0.55f;
+    [JsonPropertyName("crowd_avoidance")] public float CrowdAvoidance { get; set; } = 0.55f;
+    [JsonPropertyName("hydrotropism")] public float Hydrotropism { get; set; } = 0.35f;
+    [JsonPropertyName("nitrotropism")] public float Nitrotropism { get; set; } = 0.20f;
+    [JsonPropertyName("gravitropism")] public float Gravitropism { get; set; } = 0.35f;
+    [JsonPropertyName("thigmotropism")] public float Thigmotropism { get; set; } = 0.15f;
+    [JsonPropertyName("thigmo_detect_cm")] public float ThigmoDetectCm { get; set; } = 3.5f;
+    [JsonPropertyName("facultative_climber")] public bool FacultativeClimber { get; set; } = false;
+    [JsonPropertyName("prostrate_when_unsupported")] public bool ProstrateWhenUnsupported { get; set; } = false;
+}
+
+public sealed class SpatialDef
+{
+    [JsonPropertyName("self_avoidance")] public float SelfAvoidance { get; set; } = 0.55f;
+    [JsonPropertyName("neighbor_shyness")] public float NeighborShyness { get; set; } = 0.65f;
+    [JsonPropertyName("avoid_layers")] public string[] AvoidLayers { get; set; } = ["Foliage"];
+    [JsonPropertyName("climb_layers")] public string[] ClimbLayers { get; set; } = [];
+    [JsonPropertyName("leaf_thickness_cm")] public float LeafThicknessCm { get; set; } = 0.35f;
+    [JsonPropertyName("can_intertwine")] public bool CanIntertwine { get; set; } = true;
+
+    [JsonIgnore] public Spatial.OccupancyLayer AvoidMask { get; set; } = Spatial.OccupancyLayer.Foliage;
+    [JsonIgnore] public Spatial.OccupancyLayer ClimbMask { get; set; } = Spatial.OccupancyLayer.None;
+}
+
+public sealed class EconomyDef
+{
+    [JsonPropertyName("shade_strategy")] public string ShadeStrategy { get; set; } = "AvoidEtiolate";
+    [JsonPropertyName("germination_cue")] public string GerminationCue { get; set; } = "Steady";
+    [JsonPropertyName("light_compensation_point")] public float LightCompensationPoint { get; set; } = 0.10f;
+    [JsonPropertyName("optimal_par")] public float OptimalPar { get; set; } = 0.55f;
+    [JsonPropertyName("vpd_sensitivity")] public float VpdSensitivity { get; set; } = 0.45f;
+    [JsonPropertyName("maintenance_exponent")] public float MaintenanceExponent { get; set; } = 1.12f;
+    [JsonPropertyName("max_lifespan_days")] public float MaxLifespanDays { get; set; } = 180.0f;
+    [JsonPropertyName("transplant_reserve_days")] public float TransplantReserveDays { get; set; } = 14.0f;
+    [JsonPropertyName("root_radius_cm")] public float RootRadiusCm { get; set; } = 4.5f;
+    [JsonPropertyName("nitrogen_uptake_rate")] public float NitrogenUptakeRate { get; set; } = 0.012f;
+    [JsonPropertyName("nitrogen_fixation_rate")] public float NitrogenFixationRate { get; set; } = 0.0f;
+    [JsonPropertyName("nitrogen_fix_cap")] public float NitrogenFixCap { get; set; } = 0.55f;
+    [JsonPropertyName("min_germination_nitrogen")] public float MinGerminationNitrogen { get; set; } = 0.10f;
+    [JsonPropertyName("max_germination_lad")] public float MaxGerminationLad { get; set; } = 0.85f;
+    [JsonPropertyName("litter_fuel_affinity")] public float LitterFuelAffinity { get; set; } = 0.0f;
+}
+
 public sealed class FloraSpeciesDef
 {
     [JsonPropertyName("species_id")] public string SpeciesId { get; set; } = string.Empty;
+    [JsonPropertyName("habit")] public string Habit { get; set; } = "BranchingVascular";
     [JsonPropertyName("display_name")] public string DisplayName { get; set; } = string.Empty;
     [JsonPropertyName("archetype")] public string Archetype { get; set; } = "plant";
     [JsonPropertyName("placement_group")] public string PlacementGroup { get; set; } = "terrestrial";
@@ -71,17 +117,23 @@ public sealed class FloraSpeciesDef
     [JsonPropertyName("morphogenesis")] public MorphogenesisDef Morphogenesis { get; set; } = new();
     [JsonPropertyName("organs")] public OrganArchetypeDef Organs { get; set; } = new();
     [JsonPropertyName("optical")] public OpticalLeafDef Optical { get; set; } = new();
+    [JsonPropertyName("tropisms")] public TropismsDef Tropisms { get; set; } = new();
+    [JsonPropertyName("spatial")] public SpatialDef Spatial { get; set; } = new();
+    [JsonPropertyName("economy")] public EconomyDef Economy { get; set; } = new();
 
     [JsonIgnore] public int LutIndex { get; set; }
-    [JsonIgnore] public int OrganFamilyIndex { get; set; }
 }
 
 public sealed class FaunaSpeciesDef
 {
     [JsonPropertyName("species_id")] public string SpeciesId { get; set; } = string.Empty;
     [JsonPropertyName("display_name")] public string DisplayName { get; set; } = string.Empty;
+    [JsonPropertyName("order")] public string Order { get; set; } = "Malacostraca";
+    [JsonPropertyName("niche_role")] public string NicheRole { get; set; } = string.Empty;
     [JsonPropertyName("medium")] public string Medium { get; set; } = "terrestrial";
     [JsonPropertyName("utility_class")] public string UtilityClass { get; set; } = string.Empty;
+    [JsonPropertyName("locomotion")] public string Locomotion { get; set; } = "crawl";
+    [JsonPropertyName("habitat_preference")] public string HabitatPreference { get; set; } = "dappled";
     [JsonPropertyName("archetype_mesh")] public string ArchetypeMesh { get; set; } = string.Empty;
     [JsonPropertyName("mesh_id")] public string MeshId { get; set; } = "fauna_shredder";
     [JsonPropertyName("color")] public float[] Color { get; set; } = [0.32f, 0.28f, 0.22f];
@@ -92,6 +144,7 @@ public sealed class FaunaSpeciesDef
     [JsonPropertyName("min_water_depth_cm")] public float MinWaterDepthCm { get; set; } = 0.0f;
     [JsonPropertyName("hunger_rate_per_day")] public float HungerRatePerDay { get; set; } = 0.3f;
     [JsonPropertyName("litter_shred_rate_per_day")] public float LitterShredRatePerDay { get; set; } = 0.3f;
+    [JsonPropertyName("biofilm_graze_rate_per_day")] public float BiofilmGrazeRatePerDay { get; set; } = 0.0f;
     [JsonPropertyName("n_release_efficiency")] public float NReleaseEfficiency { get; set; } = 0.7f;
     [JsonPropertyName("aeration_boost")] public float AerationBoost { get; set; } = 0.0f;
     [JsonPropertyName("prune_rate_per_day")] public float PruneRatePerDay { get; set; } = 0.0f;
@@ -102,28 +155,6 @@ public sealed class FaunaSpeciesDef
 
 public sealed class SpeciesRegistry
 {
-    public static readonly string[] OrganFamilyNames =
-    [
-        "frond_ribbed_climber",
-        "frond_bipinnate_fern",
-        "blade_strap_sedge",
-        "rosette_cup_succulent",
-        "canopy_broadleaf_simple",
-        "canopy_needle_tuft",
-        "aquatic_submerged_ribbon",
-        "aquatic_floating_pad",
-        "forb_bell_inflorescence",
-        "moss_cushion_feathery",
-        "moss_trailing_weft",
-        "lichen_blister_rosette",
-        "lichen_fruticose_antler",
-        "lichen_crustose_patch",
-        "fungus_pitcher_urn",
-        "fungus_shelf_bracket",
-        "fungus_cap_parasol",
-        "fungus_coral_club"
-    ];
-
     public static readonly string[] FaunaMeshNames =
     [
         "fauna_shredder",
@@ -145,21 +176,17 @@ public sealed class SpeciesRegistry
     public IReadOnlyDictionary<string, FaunaSpeciesDef> Fauna => _fauna;
     public IReadOnlyList<FloraSpeciesDef> FloraList => _floraList;
     public IReadOnlyList<FaunaSpeciesDef> FaunaList => _faunaList;
+    public OrganKitManifest Manifest { get; private set; } = new();
 
-    public static int ResolveOrganFamilyIndex(string archetypeId)
+    public static Spatial.OccupancyLayer ParseLayerMask(string[] names)
     {
-        for (int i = 0; i < OrganFamilyNames.Length; i++)
-            if (string.Equals(OrganFamilyNames[i], archetypeId, StringComparison.OrdinalIgnoreCase))
-                return i;
-
-        return archetypeId switch
+        Spatial.OccupancyLayer mask = Spatial.OccupancyLayer.None;
+        foreach (string name in names)
         {
-            "resin_strangler_frond" => 0,
-            "pitcher_fungus_urn" => 14,
-            "drip_moss_tuft" => 9,
-            "bladder_lichen_blister" => 11,
-            _ => 0
-        };
+            if (Enum.TryParse<Spatial.OccupancyLayer>(name, ignoreCase: true, out var layer))
+                mask |= layer;
+        }
+        return mask;
     }
 
     public static int ResolveFaunaMeshIndex(string meshId, string utilityClass)
@@ -173,7 +200,7 @@ public sealed class SpeciesRegistry
             "soil_bioturbator" => 1,
             "canopy_pruner_courier" => 2,
             "aquatic_grazer_detritivore" => 4,
-            "predator" => 6,
+            "predator" or "aquatic_predator" => 6,
             "flying_grazer_scavenger" => 7,
             _ => 0
         };
@@ -185,6 +212,9 @@ public sealed class SpeciesRegistry
         if (!Directory.Exists(speciesDir))
             throw new DirectoryNotFoundException($"Species directory not found: {speciesDir}");
 
+        string manifestPath = Path.Combine(Path.GetDirectoryName(speciesDir.TrimEnd('\\', '/')) ?? ".", "organ_kit_manifest.json");
+        reg.Manifest = OrganKitManifest.LoadFromFile(manifestPath);
+
         var files = Directory.GetFiles(speciesDir, "*.json").OrderBy(f => f, StringComparer.Ordinal);
         foreach (string file in files)
         {
@@ -194,14 +224,15 @@ public sealed class SpeciesRegistry
             {
                 var def = JsonSerializer.Deserialize<FloraSpeciesDef>(json)
                     ?? throw new InvalidDataException($"Invalid flora JSON: {file}");
-                if (def.SpeciesId is "calcifying_drip_moss" or "turgor_bladder_lichen" or "glass_bead_mist_lichen" or "rust_comb_bark_moss" || def.Morphogenesis.GrowthMode == "surface_colony")
+                if (def.Morphogenesis.GrowthMode == "surface_colony" || def.Archetype is "moss" or "lichen")
                     def.PlacementGroup = "moss_lichen";
-                else if (def.SpeciesId is "pitcher_cowl_fungus")
+                else if (def.Archetype == "fungus" || def.Economy.LitterFuelAffinity > 0f)
                     def.PlacementGroup = "decomposer";
                 else if (string.IsNullOrWhiteSpace(def.PlacementGroup))
                     def.PlacementGroup = "terrestrial";
                 def.LutIndex = reg._floraList.Count;
-                def.OrganFamilyIndex = ResolveOrganFamilyIndex(def.Organs.ArchetypeId);
+                def.Spatial.AvoidMask = ParseLayerMask(def.Spatial.AvoidLayers);
+                def.Spatial.ClimbMask = ParseLayerMask(def.Spatial.ClimbLayers);
                 reg._flora[def.SpeciesId] = def;
                 reg._floraList.Add(def);
             }

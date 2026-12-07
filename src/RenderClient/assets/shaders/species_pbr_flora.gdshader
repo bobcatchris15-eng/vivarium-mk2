@@ -38,6 +38,11 @@ uniform bool is_aquatic = false;
 uniform bool is_slime = false;
 uniform bool is_tileable = false;
 uniform bool use_alpha_scissor = true;
+// 0 = legacy stage meshes (grow along +Y, no unfurl), 1 = organ-kit parts (leaf blades grow along
+// local -Z in mesh space; UV2.y tip_t drives furl/unfurl from signed instance maturity).
+uniform int unfurl_mode = 0;
+uniform bool is_merged_stems = false;
+uniform bool disable_part_jitter = false;
 
 uniform float ambient_wetness : hint_range(0.0, 1.0) = 0.28;
 uniform float hex_apothem = 3.4641016;
@@ -175,8 +180,8 @@ void vertex() {
     }
 
     // 2. Per-instance organic silhouette variation (asymmetric lean +-6 deg, spiral twist +-14 deg, proportion jitter +-10%)
-    // Suppressed only in isolated lookdev stage (hex_apothem > 100.0) so pedestal alignment stays exact
-    if (hex_apothem < 100.0 && !is_slime) {
+    // Suppressed in isolated lookdev stage (hex_apothem > 100.0), on merged world-space stems, and on socketed bespoke parts
+    if (hex_apothem < 100.0 && !is_slime && !is_merged_stems && !disable_part_jitter) {
         vec3 jitter_s = vec3(
             1.0 + (u_warp - 0.5) * 0.20,
             1.0 + (u_scar - 0.5) * 0.18,
@@ -209,7 +214,22 @@ void vertex() {
         local_n = normalize(local_n);
     }
 
-    if (!is_slime) {
+    // 3. Growth unfurling (organ kits): UV2.y tip_t rolls the blade around its longitudinal axis
+    //    while immature, opening to full spread as signed instance maturity (v_custom.x) rises.
+    if (unfurl_mode == 1 && part_tag < 0.5 && !is_slime) {
+        float maturity = clamp(abs(v_custom.x), 0.0, 1.0);
+        float unfurl = smoothstep(0.05, 0.85, maturity);
+        float roll_ang = (1.0 - unfurl) * tip_t * 0.65; // gentle natural unfurl
+        float cr = cos(roll_ang);
+        float sr = sin(roll_ang);
+        // Kit blades grow along local -Z: roll around the Z (longitudinal) axis.
+        local_v.xy = vec2(local_v.x * cr - local_v.y * sr, local_v.x * sr + local_v.y * cr);
+        local_n.xy = vec2(local_n.x * cr - local_n.y * sr, local_n.x * sr + local_n.y * cr);
+        local_v.x *= mix(0.65, 1.0, unfurl);
+        local_v.z += (1.0 - unfurl) * tip2 * 0.015;
+    }
+
+    if (!is_slime && part_tag < 0.5) {
         local_v.y -= (1.0 - turgor) * 0.045 * tip2;
     }
 
@@ -384,9 +404,9 @@ void fragment() {
                 vec3 world_n_est = normalize((INV_VIEW_MATRIX * vec4(n_v, 0.0)).xyz);
                 float lower_caustic = (1.0 - smoothstep(-0.72, -0.05, world_n_est.y)) * pow(ndotv, 1.4) * (0.65 + 0.35 * n_macro);
 
-                vec3 deep_clear = vec3(0.005, 0.011, 0.013);
-                vec3 edge_tint = mix(vec3(0.032, 0.052, 0.058), base_col * 0.09, 0.35);
-                vec3 col = mix(deep_clear, edge_tint, fresnel_sharp * 0.85 + inclusions * 0.11);
+                vec3 deep_clear = vec3(0.018, 0.036, 0.042);
+                vec3 edge_tint = mix(vec3(0.055, 0.088, 0.096), base_col * 0.16, 0.40);
+                vec3 col = mix(deep_clear, edge_tint, fresnel_sharp * 0.85 + inclusions * 0.14);
 
                 ALBEDO = col;
                 ROUGHNESS = clamp(0.014 + 0.016 * n_fine, 0.012, 0.032);
@@ -394,9 +414,9 @@ void fragment() {
                 METALLIC = 0.04;
                 CLEARCOAT = 1.0;
                 CLEARCOAT_ROUGHNESS = 0.012;
-                BACKLIGHT = vec3(0.10, 0.16, 0.17) * (0.12 + 0.45 * lower_caustic);
+                BACKLIGHT = vec3(0.14, 0.22, 0.24) * (0.18 + 0.55 * lower_caustic);
                 // Crisp narrow ice-clear Fresnel rim + subtle focused lower-belly refracted caustic (never milky cyan diffuse!)
-                EMISSION = vec3(0.26, 0.36, 0.38) * (fresnel_sharp * 0.32 + lower_caustic * 0.22);
+                EMISSION = vec3(0.32, 0.44, 0.46) * (fresnel_sharp * 0.40 + lower_caustic * 0.30);
                 AO = clamp(0.86 + 0.14 * joint_ao, 0.60, 1.0);
             }
         } else {
@@ -421,6 +441,13 @@ void fragment() {
             vec3 cork_crest = mix(base_col * 1.24 + vec3(0.06, 0.05, 0.03), vec3(0.76, 0.72, 0.60), 0.28);
 
             vec3 col = is_slime ? vec3(0.48, 0.24, 0.03) * pulse : base_col * (0.88 + 0.24 * n_macro) * mix(1.0, 0.84 + 0.32 * pigment_patch, pigment_fade);
+            // Subtle vertical tip_t gradient & moist organic sheen breakup so lacy veils/petals avoid uniform CG plastic
+            float tip_t_org = clamp(v_uv2.y, 0.0, 1.0);
+            float ndotv_org = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+            if (!is_slime) {
+                col = mix(col, col * vec3(1.10, 1.08, 1.04) + vec3(0.03), tip_t_org * 0.22);
+                col = mix(col, col * 1.14 + vec3(0.02), pow(1.0 - ndotv_org, 3.0) * petal_soft * 0.28);
+            }
             col = mix(col, freckle_col, speckle_raw * 0.62);
             col = mix(col, sqrt(max(col, vec3(0.0))) * 0.73, dry_skin * (0.12 + 0.23 * u_wart));
             col = mix(col, col * 0.68, wart_collar * 0.50);
@@ -465,8 +492,10 @@ void fragment() {
         float n_macro = detail_fade > 0.01 ? vnoise3(p3 * 0.65) : 0.5;
         float n_fine = detail_fade > 0.01 ? vnoise3(p3 * 3.2) : 0.5;
 
+        vec3 base_stem_col = is_merged_stems ? v_color.rgb : stem_color;
+        if (is_merged_stems) wood = clamp(v_color.a, 0.0, 1.0);
         // Lift base stem value curve out of charcoal-black into believable warm wood/olive/cork/stipe ranges
-        vec3 lifted_stem = mix(stem_color, sqrt(max(stem_color, vec3(0.01))) * 0.78, 0.32);
+        vec3 lifted_stem = mix(base_stem_col, sqrt(max(base_stem_col, vec3(0.01))) * 0.78, 0.32);
         vec3 col = clamp(lifted_stem + vec3(pig * 0.28, pig * 0.34, -pig * 0.18), vec3(0.11, 0.09, 0.065), vec3(0.88));
         float rgh = mix(0.48, 0.79, wood) - ambient_wetness * mix(0.15, 0.08, wood);
         col *= mix(1.0, 0.84 + 0.32 * pigment_patch, pigment_fade);
@@ -520,7 +549,7 @@ void fragment() {
             lichen_patch = smoothstep(0.72, 0.88, vnoise3(v_local_pos * 18.0 + seed_off * 1.3)) * is_woody * u_speckle * detail_fade;
         }
 
-        float basal_moss = (1.0 - smoothstep(0.02, 0.25, v_uv2.y)) * smoothstep(0.36, 0.72, n_macro) * (0.40 + 0.45 * ambient_wetness);
+        float basal_moss = is_merged_stems ? 0.0 : (1.0 - smoothstep(0.02, 0.25, v_uv2.y)) * smoothstep(0.36, 0.72, n_macro) * (0.40 + 0.45 * ambient_wetness);
 
         // Compose organic stem coloration (gentle proportional shading so pale fungal stipes stay pale waxy, never black-spotted!)
         vec3 cork_col = mix(col * 1.24 + vec3(0.04, 0.035, 0.022), vec3(0.56, 0.50, 0.39), 0.20 * is_woody);

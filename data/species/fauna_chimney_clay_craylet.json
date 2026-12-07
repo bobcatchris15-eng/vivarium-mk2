@@ -1,0 +1,35 @@
+{
+  "species_id": "chimney_clay_craylet",
+  "display_name": "Chimney-Clay Craylet",
+  "order": "Decapoda",
+  "niche_role": "Burrowing dwarf crayfish that aerates deep humus and mixes coarse litter.",
+  "medium": "terrestrial",
+  "utility_class": "soil_bioturbator",
+  "locomotion": "burrow",
+  "habitat_preference": "shade",
+  "archetype_mesh": "fauna/fauna_burrower.glb",
+  "mesh_id": "fauna_burrower",
+  "color": [
+    0.54,
+    0.3,
+    0.18
+  ],
+  "body_scale_cm": 1.95,
+  "speed_cm_per_sec": 0.38,
+  "preferred_moisture": [
+    0.45,
+    0.95
+  ],
+  "preferred_par": [
+    0.0,
+    0.55
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.25,
+  "litter_shred_rate_per_day": 0.25,
+  "biofilm_graze_rate_per_day": 0.0,
+  "n_release_efficiency": 0.8,
+  "aeration_boost": 0.42,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

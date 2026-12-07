@@ -28,7 +28,7 @@ def make_flora(
     spread_interval_days: float = 9.0,
     propagules_per_spread: int = 2,
 ):
-    return {
+    doc = {
         "species_id": sid,
         "display_name": name,
         "archetype": archetype,
@@ -47,7 +47,7 @@ def make_flora(
         },
         "morphogenesis": {
             "growth_mode": growth_mode,
-            "max_rate_mm_per_day": 6.8 if growth_mode == "thigmotropic_liana" else 4.2,
+            "max_rate_mm_per_day": 8.0 if growth_mode == "thigmotropic_liana" else 4.2,
             "pipe_exponent": 2.15,
             "lignification_days": 8.0,
             "phototropism_weight": 0.55,
@@ -55,7 +55,7 @@ def make_flora(
             "mineral_crust_rate": 0.25 if sid == "calcifying_drip_moss" else 0.0,
             "apical_dominance": 0.65,
             "branch_probability": 0.48 if growth_mode == "thigmotropic_liana" else 0.35,
-            "internode_length_cm": 1.1 if growth_mode == "thigmotropic_liana" else 1.6,
+            "internode_length_cm": 2.8 if growth_mode == "thigmotropic_liana" else 1.6,
             "light_compensation_point": par_rng[0] * 0.8,
             "crowding_limit": 2.6,
             "spread_interval_days": spread_interval_days,
@@ -84,6 +84,131 @@ def make_flora(
             "trichome": 0.18,
         },
     }
+
+    # Contrasting ecological tuning. These are deliberately guild-separated, never averaged.
+    par_mid = (par_rng[0] + par_rng[1]) * 0.5
+    moist_mid = (moist_rng[0] + moist_rng[1]) * 0.5
+    is_fungus = archetype == "fungus" or growth_mode == "modular_stalk"
+    is_aquatic = growth_mode == "aquatic_vascular" or "aquatic" in guild or "floating" in guild or "submerged" in guild
+
+    n_fixers = {
+        "jade_shamrock_sorrel_mat": 0.022,
+        "sunstone_thyme_cushion": 0.018,
+        "silt_cress_creeper": 0.020,
+        "fen_pearl_cranberry_weave": 0.019,
+        "copper_rim_pennywort_mat": 0.021,
+        "pebble_clasp_river_pod": 0.024,
+    }
+    climbers = {
+        "thigmotropic_resin_strangler": (0.95, 5.5),
+        "siphon_bulb_air_vine": (0.92, 5.2),
+        "velvet_lobelia_trail_mat": (0.85, 5.0),
+        "wire_stitch_runner": (0.88, 5.0),
+        "creeping_garnet_cotoneaster": (0.86, 5.0),
+    }
+    gap_jump_species = {
+        "bladder_gourd_shrub", "cinder_plume_bottlebrush", "soot_velvet_giant_forb",
+        "hump_leaf_bramble", "silver_awn_meadow_sward", "bristle_mat_turf",
+        "flint_dagger_rosette", "jaw_spindle_candelabra", "wax_lantern_kalmia",
+        "copper_scale_tea_bush",
+    }
+    mist_pulse_species = {
+        "silt_umbrella_fern", "shuttlecock_plume_fern", "hook_comb_velvet_fern",
+        "black_wire_maidenhair_patch", "beard_skein_epiphyte", "tank_cradle_rosette",
+        "peacock_scale_spikemoss", "emerald_velvet_bolster_moss", "calcifying_drip_moss",
+        "rust_comb_bark_moss", "dew_lens_puddle_violet",
+    }
+
+    is_n_fixer = sid in n_fixers
+    is_climber = growth_mode == "thigmotropic_liana" or sid in climbers
+    is_ground = guild.startswith("groundcover_") or "runner" in guild or "creeper" in guild or "mat" in guild
+    is_shade = par_rng[1] < 0.70
+    is_arid = hard_min_moist < 0.18
+
+    thigmo_w, thigmo_detect = climbers.get(sid, (0.35 if "epiphyte" in guild else 0.0, 3.5))
+    germ_cue = (
+        "LitterHotspot" if is_fungus else
+        "MistPulse" if sid in mist_pulse_species else
+        "CanopyGapParJump" if sid in gap_jump_species else
+        "Steady"
+    )
+
+    doc["habit"] = (
+        "FruitingMycelium" if is_fungus else
+        "AquaticVascular" if is_aquatic else
+        "RosetteCrown" if "rosette" in guild or "fern" in guild else
+        "BranchingVascular"
+    )
+    doc["tropisms"] = {
+        "phototropism": 0.0 if is_fungus else (0.80 if par_mid > 0.65 else 0.45 if is_shade else 0.62),
+        "crowd_avoidance": 0.85 if "rosette" in guild or "fern" in guild else (0.60 if is_fungus else 0.45),
+        "hydrotropism": 0.70 if is_aquatic or moist_rng[0] > 0.55 else (0.40 if not is_arid else 0.15),
+        "nitrotropism": 0.05 if is_n_fixer else (0.35 if moist_mid > 0.55 else 0.15),
+        "gravitropism": 0.90 if is_fungus else (0.05 if is_ground else 0.25),
+        "thigmotropism": thigmo_w,
+        "thigmo_detect_cm": thigmo_detect,
+        "facultative_climber": is_climber,
+        "prostrate_when_unsupported": is_ground or is_climber,
+    }
+    doc["spatial"] = {
+        "self_avoidance": 0.85 if "rosette" in guild or "fern" in guild else (0.80 if is_fungus else 0.45 if is_ground else 0.55),
+        "neighbor_shyness": 0.90 if "rosette" in guild or "fern" in guild else (0.75 if is_fungus else 0.65),
+        "avoid_layers": ["Foliage", "WoodyStem"] if is_shade else (["Fruiting", "WoodyStem"] if is_fungus else ["Foliage"]),
+        "climb_layers": ["WoodyStem"] if is_climber else [],
+        "leaf_thickness_cm": 1.0 if is_fungus else (0.45 if is_shade else 0.25 if is_ground else 0.35),
+        "can_intertwine": not is_shade and not is_fungus,
+    }
+    doc["economy"] = {
+        "shade_strategy": "Saprotrophic" if is_fungus else ("BroadenHorizontal" if is_shade else ("AvoidEtiolate" if par_mid > 0.55 else "Tolerate")),
+        "germination_cue": germ_cue,
+        "light_compensation_point": 0.0 if is_fungus else round(max(0.02, par_rng[0] * 0.45), 3),
+        "optimal_par": round(par_mid, 3),
+        "vpd_sensitivity": 0.35 if sid == "strata_pillar_prototaxite" else (0.85 if moist_rng[0] > 0.55 else (0.30 if is_arid else 0.45)),
+        "maintenance_exponent": 1.05 if is_fungus else (1.18 if "shrub" in guild or "liana" in guild else 1.12),
+        "max_lifespan_days": 240.0 if sid == "strata_pillar_prototaxite" else (16.0 if sid == "lattice_veil_stinkhorn" else (45.0 if is_fungus else (300.0 if "cycad" in guild else (110.0 if is_ground else (240.0 if is_shade else 210.0))))),
+        "transplant_reserve_days": 6.0 if is_fungus else (14.0 if is_ground else 18.0),
+        "root_radius_cm": 6.0 if is_fungus or is_aquatic else (4.5 if is_ground else 5.0),
+        "nitrogen_uptake_rate": 0.0 if (is_fungus or is_n_fixer) else (0.016 if "shrub" in guild or "liana" in guild else 0.012),
+        "nitrogen_fixation_rate": n_fixers.get(sid, 0.0),
+        "nitrogen_fix_cap": 0.55,
+        "min_germination_nitrogen": 0.0 if is_fungus else (0.02 if is_n_fixer else (0.14 if par_mid > 0.55 else 0.12)),
+        "max_germination_lad": 1.5 if is_fungus else (0.85 if is_shade else 0.60),
+        "litter_fuel_affinity": 1.0 if is_fungus else 0.0,
+    }
+
+    # Literal calibration anchors from the rearchitecture spec.
+    anchors = {
+        "jade_shamrock_sorrel_mat": {
+            "habit": "BranchingVascular",
+            "tropisms": { "phototropism": 0.45, "crowd_avoidance": 0.55, "hydrotropism": 0.40, "nitrotropism": 0.05, "gravitropism": 0.05, "thigmotropism": 0.0, "facultative_climber": False, "prostrate_when_unsupported": True },
+            "spatial": { "self_avoidance": 0.35, "neighbor_shyness": 0.45, "avoid_layers": ["Foliage", "GroundMat"], "climb_layers": [], "leaf_thickness_cm": 0.25, "can_intertwine": True },
+            "economy": { "shade_strategy": "AvoidEtiolate", "germination_cue": "Steady", "light_compensation_point": 0.14, "optimal_par": 0.55, "vpd_sensitivity": 0.35, "maintenance_exponent": 1.12, "max_lifespan_days": 110.0, "transplant_reserve_days": 14.0, "root_radius_cm": 4.5, "nitrogen_uptake_rate": 0.0, "nitrogen_fixation_rate": 0.022, "nitrogen_fix_cap": 0.55, "min_germination_nitrogen": 0.02, "max_germination_lad": 0.45, "litter_fuel_affinity": 0.0 },
+        },
+        "thigmotropic_resin_strangler": {
+            "habit": "BranchingVascular",
+            "tropisms": { "phototropism": 0.80, "crowd_avoidance": 0.45, "hydrotropism": 0.30, "nitrotropism": 0.35, "gravitropism": 0.15, "thigmotropism": 0.95, "thigmo_detect_cm": 5.5, "facultative_climber": True, "prostrate_when_unsupported": True },
+            "spatial": { "self_avoidance": 0.55, "neighbor_shyness": 0.65, "avoid_layers": ["Foliage"], "climb_layers": ["WoodyStem"], "leaf_thickness_cm": 0.35, "can_intertwine": True },
+            "economy": { "shade_strategy": "AvoidEtiolate", "germination_cue": "Steady", "light_compensation_point": 0.16, "optimal_par": 0.72, "vpd_sensitivity": 0.30, "maintenance_exponent": 1.18, "max_lifespan_days": 210.0, "transplant_reserve_days": 18.0, "root_radius_cm": 5.0, "nitrogen_uptake_rate": 0.016, "nitrogen_fixation_rate": 0.0, "nitrogen_fix_cap": 0.55, "min_germination_nitrogen": 0.14, "max_germination_lad": 0.60, "litter_fuel_affinity": 0.0 },
+        },
+        "silt_umbrella_fern": {
+            "habit": "RosetteCrown",
+            "tropisms": { "phototropism": 0.50, "crowd_avoidance": 0.85, "hydrotropism": 0.45, "nitrotropism": 0.20, "gravitropism": 0.35, "thigmotropism": 0.0, "facultative_climber": False, "prostrate_when_unsupported": False },
+            "spatial": { "self_avoidance": 0.85, "neighbor_shyness": 0.90, "avoid_layers": ["Foliage", "WoodyStem"], "climb_layers": [], "leaf_thickness_cm": 0.45, "can_intertwine": False },
+            "economy": { "shade_strategy": "BroadenHorizontal", "germination_cue": "MistPulse", "light_compensation_point": 0.05, "optimal_par": 0.30, "vpd_sensitivity": 0.80, "maintenance_exponent": 1.15, "max_lifespan_days": 240.0, "transplant_reserve_days": 18.0, "root_radius_cm": 5.5, "nitrogen_uptake_rate": 0.012, "nitrogen_fixation_rate": 0.0, "nitrogen_fix_cap": 0.55, "min_germination_nitrogen": 0.12, "max_germination_lad": 0.85, "litter_fuel_affinity": 0.0 },
+        },
+        "lattice_veil_stinkhorn": {
+            "habit": "FruitingMycelium",
+            "tropisms": { "phototropism": 0.0, "crowd_avoidance": 0.60, "hydrotropism": 0.70, "nitrotropism": 0.0, "gravitropism": 0.90, "thigmotropism": 0.0, "facultative_climber": False, "prostrate_when_unsupported": False },
+            "spatial": { "self_avoidance": 0.80, "neighbor_shyness": 0.75, "avoid_layers": ["Fruiting", "WoodyStem"], "climb_layers": [], "leaf_thickness_cm": 1.0, "can_intertwine": False },
+            "economy": { "shade_strategy": "Saprotrophic", "germination_cue": "LitterHotspot", "light_compensation_point": 0.0, "optimal_par": 0.10, "vpd_sensitivity": 0.85, "maintenance_exponent": 1.05, "max_lifespan_days": 16.0, "transplant_reserve_days": 6.0, "root_radius_cm": 6.0, "nitrogen_uptake_rate": 0.0, "nitrogen_fixation_rate": 0.0, "nitrogen_fix_cap": 0.55, "min_germination_nitrogen": 0.0, "max_germination_lad": 1.5, "litter_fuel_affinity": 1.0 },
+        },
+        "cinder_plume_bottlebrush": {
+            "economy": { "shade_strategy": "AvoidEtiolate", "germination_cue": "Steady", "light_compensation_point": 0.20, "optimal_par": 0.72, "vpd_sensitivity": 0.35, "maintenance_exponent": 1.22, "max_lifespan_days": 210.0, "transplant_reserve_days": 18.0, "root_radius_cm": 4.5, "nitrogen_uptake_rate": 0.018, "nitrogen_fixation_rate": 0.0, "nitrogen_fix_cap": 0.55, "min_germination_nitrogen": 0.16, "max_germination_lad": 0.55, "litter_fuel_affinity": 0.0 },
+        },
+    }
+    if sid in anchors:
+        doc.update(anchors[sid])
+    return doc
 
 
 def make_fauna(
@@ -212,12 +337,22 @@ def main():
         make_flora("fen_pearl_cranberry_weave", "Fen-Pearl Bog-Weave", "plant", "waterside_aquatic", "groundcover_riparian", "Wiry wetland vine-mat weaving across damp peat and creek silt with translucent rose-ivory bog pearls.", [0.20, 0.92], [0.58, 1.0], 0.40, 2.5, ["peat", "soil", "gravel"], "fspm_vascular", "frond_ribbed_climber", 2.0, [0.22, 0.36, 0.20], [0.82, 0.58, 0.62], 0.38, 0.50),
         make_flora("emerald_velvet_bolster_moss", "Emerald-Velvet Bolster-Moss", "moss", "moss_lichen", "groundcover_moss_mat", "Broad multi-pillow deep woodland bolster-moss colony bridging shaded forest soil and roots.", [0.04, 0.62], [0.42, 0.98], 0.24, 0.6, ["soil", "humus", "wood", "rock"], "fspm_vascular", "moss_cushion_feathery", 2.1, [0.12, 0.42, 0.14], [0.46, 0.58, 0.24], 0.68, 0.18),
 
-        # Fantastical / Unconventional Oddities (5)
+        # Fantastical / Unconventional Oddities (13)
         make_flora("gnarl_loom_drupebrush", "Gnarl-Loom Drupebrush", "plant", "woody", "understory_shrub", "Self-folding gnarled shrub with velvety purple-veined sharply-lobed leaves and gleaming yellow drupes dangling under dusty hairy flowers.", [0.18, 0.88], [0.28, 0.82], 0.16, 0.0, ["soil", "humus"], "fspm_vascular", "canopy_broadleaf_simple", 3.3, [0.24, 0.66, 0.16], [0.96, 0.80, 0.08], 0.86, 0.0, spread_interval_days=16.0, propagules_per_spread=1),
         make_flora("jaw_spindle_candelabra", "Jaw-Spindle Candelabra", "plant", "woody", "understory_shrub", "Angular zig-zagging candelabra shrub with bone-serrated teal sickle leaves and split chalky husks gaping over vermilion seed-stones.", [0.40, 1.0], [0.12, 0.68], 0.08, 0.0, ["soil", "gravel", "rock"], "fspm_vascular", "forb_bell_inflorescence", 3.0, [0.12, 0.25, 0.27], [0.92, 0.22, 0.05], 0.46, 0.32, spread_interval_days=16.0, propagules_per_spread=1),
         make_flora("hook_comb_velvet_fern", "Hook-Comb Spleenfrond", "plant", "terrestrial", "microcanopy_fern", "Hunched shade fern with inward-curled one-sided comb fronds, soot-ochre spore tassels, and glistening lime nectar beads.", [0.04, 0.45], [0.42, 0.95], 0.24, 0.4, ["soil", "humus", "wood"], "fspm_vascular", "frond_bipinnate_fern", 2.7, [0.24, 0.48, 0.28], [0.76, 0.92, 0.24], 0.72, 0.08, spread_interval_days=16.0, propagules_per_spread=1),
         make_flora("goblet_snare_rush", "Goblet-Snare Bogpipe", "plant", "waterside_aquatic", "microcanopy_sedge", "Helical bog-pipes with sulfur-striped basal blades and bristle-fringed hooded goblets housing acid-lime lure beads.", [0.22, 0.92], [0.58, 1.0], 0.38, 3.0, ["soil", "gravel", "peat"], "fspm_vascular", "blade_strap_sedge", 2.6, [0.24, 0.30, 0.16], [0.68, 0.90, 0.14], 0.38, 0.45, spread_interval_days=16.0, propagules_per_spread=1),
         make_flora("velvet_spur_knucklewort", "Velvet-Spur Knucklewort", "plant", "terrestrial", "groundcover_herb", "Velvety plum-charcoal hand-lobed rosette with electric lichen-green veins and elbowed stalks bearing dusty bur-blossoms over violet knuckle-berries.", [0.06, 0.62], [0.32, 0.88], 0.18, 0.0, ["soil", "humus"], "fspm_vascular", "rosette_cup_succulent", 2.1, [0.22, 0.12, 0.24], [0.58, 0.24, 0.78], 0.86, 0.0, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("strata_pillar_prototaxite", "Strata-Pillar Prototaxite", "fungus", "decomposer", "understory_fungus", "Towering prehistoric cylindrical fungal monolith ringed by stratified ochre-umber growth terraces, weeping amber guttation beads beneath a dusty cratered spore-vent.", [0.03, 0.55], [0.42, 0.96], 0.24, 0.0, ["soil", "humus", "wood"], "modular_stalk", "fungus_coral_club", 3.4, [0.56, 0.42, 0.27], [0.86, 0.42, 0.06], 0.62, 0.18, spread_interval_days=18.0, propagules_per_spread=1),
+
+        # Prehistoric / Primordial Wave (7)
+        make_flora("fork_cup_cooksonia", "Fork-Cup Cooksonia", "plant", "waterside_aquatic", "groundcover_riparian", "Leafless Silurian bog-edge tuft of dichotomous Y-forking jade-olive stems tipped with golden-ochre trumpet sporangia.", [0.20, 0.95], [0.56, 1.0], 0.36, 2.5, ["peat", "soil", "gravel"], "fspm_vascular", "blade_strap_sedge", 2.0, [0.28, 0.46, 0.24], [0.84, 0.62, 0.14], 0.42, 0.44, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("scale_fang_asteroxylon", "Scale-Fang Asteroxylon", "plant", "terrestrial", "microcanopy_fern", "Arching Devonian fleshy club-stems densely shingled in overlapping emerald-olive proto-leaf scales with vermilion-amber kidney sporangia.", [0.05, 0.58], [0.44, 0.96], 0.26, 0.4, ["humus", "soil", "wood"], "fspm_vascular", "frond_bipinnate_fern", 2.6, [0.22, 0.44, 0.20], [0.88, 0.34, 0.08], 0.52, 0.28, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("whisk_crown_wattieza", "Whisk-Crown Wattieza", "plant", "woody", "understory_shrub", "Towering Devonian bottle-palm monolith with bulbous fluted fibrous trunk and a fountain crown of leafless forked whisk-branchlets.", [0.12, 0.80], [0.34, 0.88], 0.18, 0.0, ["soil", "humus"], "fspm_vascular", "canopy_broadleaf_simple", 3.4, [0.42, 0.34, 0.20], [0.76, 0.56, 0.18], 0.68, 0.14, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("diamond_pole_sigillaria", "Diamond-Pole Sigillaria", "plant", "woody", "understory_shrub", "Carboniferous scale-tree pole patterned in vertical rows of hexagonal olive leaf-cushions, crowned by a shaggy needle mop-top and pendulous spore cones.", [0.32, 1.0], [0.24, 0.82], 0.14, 0.0, ["soil", "humus", "gravel"], "fspm_vascular", "canopy_broadleaf_simple", 3.4, [0.26, 0.44, 0.18], [0.82, 0.54, 0.16], 0.58, 0.22, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("corm_club_pleuromeia", "Corm-Club Pleuromeia", "plant", "terrestrial", "microcanopy_forb", "Early Triassic unbranched scar-studded succulent column on a 4-lobed bulbous corm, topped by a stiff strap-leaf collar and oversized pineapple strobilus.", [0.42, 1.0], [0.08, 0.65], 0.06, 0.0, ["soil", "gravel", "rock"], "fspm_vascular", "forb_bell_inflorescence", 2.8, [0.40, 0.44, 0.24], [0.84, 0.46, 0.12], 0.54, 0.24, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("barrel_cone_cycadeoidea", "Barrel-Cone Cycadeoidea", "plant", "terrestrial", "microcanopy_cycad", "Squat armored Mesozoic barrel-trunk crowned by stiff pinnate fronds with artichoke-like flower cones bursting directly from its sides.", [0.42, 1.0], [0.08, 0.65], 0.06, 0.0, ["soil", "gravel", "rock"], "fspm_vascular", "frond_pinnate_cycad", 2.9, [0.32, 0.26, 0.16], [0.88, 0.24, 0.10], 0.60, 0.18, spread_interval_days=16.0, propagules_per_spread=1),
+        make_flora("quilt_frond_charnia", "Quilt-Frond Charnia", "aquatic", "waterside_aquatic", "aquatic_submerged", "Submerged Precambrian Ediacaran zig-zag quilted frond anchored by a discoid holdfast, flanked by flat ribbed oval cushion-discs.", [0.08, 0.85], [0.90, 1.0], 0.85, 18.0, ["water", "soil", "peat", "gravel"], "aquatic_vascular", "aquatic_submerged_ribbon", 2.4, [0.18, 0.44, 0.42], [0.76, 0.56, 0.26], 0.28, 0.62, spread_interval_days=16.0, propagules_per_spread=1),
     ]
 
     fauna = [

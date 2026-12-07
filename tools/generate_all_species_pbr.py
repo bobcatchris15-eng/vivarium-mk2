@@ -520,6 +520,8 @@ def main() -> None:
         ("pitcher_cowl_fungus", "pitcher"),
         # lattice_veil_stinkhorn: pitted olive-sepia gleba & pale spongy flesh with cellular pits
         ("lattice_veil_stinkhorn", "stinkhorn"),
+        # strata_pillar_prototaxite: stratified ochre-umber growth rings & longitudinal mycelial fibers
+        ("strata_pillar_prototaxite", "prototaxite"),
     ]
     for idx, (sid, fmode) in enumerate(fungal_specs):
         if not should_gen(sid):
@@ -563,6 +565,31 @@ def main() -> None:
             rgh = np.clip(0.46 + 0.22 * (1.0 - n_broad) - 0.10 * blister, 0.26, 0.88)
             ao = np.clip(0.52 + 0.48 * h, 0.30, 1.0)
             thick = np.clip(0.42 + 0.35 * n_broad, 0.15, 0.88)
+        elif fmode == "prototaxite":
+            # Heavily domain-warped weathered umber-clay & rock/bark rind (ZERO regular zebra stripes!)
+            warp = (n_broad - 0.5) * 2.8 + (n_fine - 0.5) * 0.9
+            strata_wavy = 0.5 + 0.5 * np.sin((v * 5.5 + warp) * math.tau)
+            fibers = 0.5 + 0.5 * np.sin((u * 26.0 + n_broad * 3.5 + n_fine * 1.4) * math.tau)
+            pores = np.clip(w2_f1 * 1.35, 0.0, 1.0)
+
+            rock_lum = np.mean(rock_alb, axis=-1, keepdims=True)
+            bark_lum = np.mean(bark_alb, axis=-1, keepdims=True)
+            weathered_clay = np.array([0.44, 0.35, 0.25], dtype=np.float32) * (0.72 + 0.56 * bark_lum)
+            dark_umber = np.array([0.20, 0.16, 0.12], dtype=np.float32) * (0.80 + 0.40 * rock_lum)
+            ash_lichen = np.array([0.56, 0.54, 0.44], dtype=np.float32) * (0.80 + 0.38 * rock_lum)
+
+            crevice = np.clip((1.0 - strata_wavy) ** 2.2, 0.0, 1.0) * 0.45
+            alb = weathered_clay * (0.88 + 0.22 * n_broad[..., None])
+            alb = alb * (1.0 - crevice[..., None]) + dark_umber * crevice[..., None]
+            lichen_patch = np.clip((n_broad - 0.58) * 2.6, 0.0, 1.0) * 0.42
+            alb = alb * (1.0 - lichen_patch[..., None]) + ash_lichen * lichen_patch[..., None]
+            alb *= 0.90 + 0.12 * fibers[..., None] + 0.08 * pores[..., None]
+
+            h = np.squeeze(bark_lum) * 0.45 + strata_wavy * 0.22 + fibers * 0.18 + pores * 0.15
+            nrm = combine_normals(bark_nrm * 0.55, combine_normals(rock_nrm * 0.35, height_to_normal(h, 3.2), 0.70), 0.65)
+            rgh = np.clip(0.64 + 0.20 * (1.0 - strata_wavy) + 0.12 * n_fine, 0.52, 0.92)
+            ao = np.clip(0.45 + 0.55 * h - crevice * 0.20, 0.25, 1.0)
+            thick = np.clip(0.16 + 0.18 * lichen_patch + 0.08 * pores, 0.12, 0.42)
         else:
             # lattice_veil_stinkhorn: pitted olive-sepia gleba & pale spongy flesh
             pit = np.clip(w_f1 * 1.35, 0.0, 1.0) ** 1.3
@@ -618,6 +645,152 @@ def main() -> None:
         ao = np.clip(0.55 + 0.45 * h, 0.30, 1.0)
         thick = np.clip(sss_val * (0.65 + 0.35 * pat), 0.12, 0.92)
         save_pbr_set(sid, np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=None, metallic=0.0)
+
+    # ------------------------------------------------------------------
+    # 3b. Prehistoric / Primordial Flora — Photogrammetry-Blended Cutouts & Rinds
+    # ------------------------------------------------------------------
+    if should_gen("fork_cup_cooksonia"):
+        n_broad = tileable_fbm(5101, octaves=5, base_freq=5)
+        n_fine = tileable_fbm(5102, octaves=5, base_freq=18)
+        striae = 0.5 + 0.5 * np.sin((u * 22.0 + n_broad * 1.8) * math.tau)
+        bog_olive = np.array([0.20, 0.32, 0.16], dtype=np.float32) * (0.84 + 0.28 * n_broad[..., None])
+        pale_rib = np.array([0.36, 0.46, 0.24], dtype=np.float32)
+        alb = bog_olive * (1.0 - striae[..., None] * 0.28) + pale_rib * (striae[..., None] * 0.28)
+        alb += (moss_alb - 0.5) * 0.18
+        h = striae * 0.45 + n_fine * 0.35 + n_broad * 0.20
+        nrm = combine_normals(moss_nrm * 0.45, height_to_normal(h, 2.8), 0.72)
+        rgh = np.clip(0.44 + (moss_rgh - 0.5) * 0.18 + 0.10 * n_fine, 0.28, 0.78)
+        ao = np.clip(0.58 + 0.42 * h, 0.32, 1.0)
+        thick = np.clip(0.42 + 0.24 * striae, 0.18, 0.80)
+        save_pbr_set("fork_cup_cooksonia", np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=None, metallic=0.0)
+
+    # Standard botanical leaf/frond/blade cutouts for Cycadeoidea, Pleuromeia, Sigillaria
+    prehistoric_cutouts = [
+        ("barrel_cone_cycadeoidea", (0.17, 0.30, 0.16), (0.34, 0.42, 0.22), 0.52, 1.30, 0.55, 20.0, 0.08, 16.0, 14.0, 0.14, 0.38, 0.36),
+        ("corm_club_pleuromeia", (0.24, 0.34, 0.22), (0.44, 0.48, 0.32), 0.24, 1.80, 0.38, 0.0, 0.0, 18.0, 0.0, 0.0, 0.40, 0.38),
+        ("diamond_pole_sigillaria", (0.20, 0.33, 0.17), (0.38, 0.46, 0.24), 0.17, 1.85, 0.35, 0.0, 0.0, 20.0, 0.0, 0.0, 0.44, 0.40),
+    ]
+    for idx, (sid, bcol, vcol, asp, tt, bt, sf, sa, vf, lf, la, rgh_val, sss_val) in enumerate(prehistoric_cutouts):
+        if not should_gen(sid):
+            continue
+        noise = fbm_noise(5200 + idx, 4)
+        alpha, vein_h, midrib = leaf_card_alpha_and_veins(u, v, asp, tt, bt, sf, sa, vf, lf, la, noise)
+        micro = (moss_alb - 0.5) * 0.22 + (noise[..., None] - 0.5) * 0.16
+        alb = np.array(bcol, dtype=np.float32) * (1.0 - vein_h[..., None] * 0.55) + np.array(vcol, dtype=np.float32) * (vein_h[..., None] * 0.65) + micro
+        h = vein_h * 0.65 + noise * 0.35
+        nrm = combine_normals(moss_nrm * 0.45, height_to_normal(h, 3.0), 0.75)
+        rgh = np.clip(rgh_val + (moss_rgh - 0.5) * 0.18 - midrib * 0.08, 0.18, 0.92)
+        ao = np.clip(0.65 + 0.35 * (1.0 - vein_h * 0.4), 0.35, 1.0)
+        thick = np.clip(sss_val * (1.0 - midrib * 0.65), 0.08, 0.90)
+        save_pbr_set(sid, np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    def _seg_dist(px: np.ndarray, py: np.ndarray, x0: float, y0: float, x1: float, y1: float) -> tuple[np.ndarray, np.ndarray]:
+        vx, vy = x1 - x0, y1 - y0
+        l2 = max(1e-6, vx * vx + vy * vy)
+        t_s = np.clip(((px - x0) * vx + (py - y0) * vy) / l2, 0.0, 1.0)
+        dx = px - (x0 + t_s * vx)
+        dy = py - (y0 + t_s * vy)
+        return np.sqrt(dx * dx + dy * dy), t_s
+
+    if should_gen("whisk_crown_wattieza"):
+        n_fine = fbm_noise(5211, 5)
+        n_broad = fbm_noise(5212, 4)
+        # Multi-forked dichotomous leafless whisk-spray cutout radiating up from base petiole (cx_uv=0, t_uv=0)
+        segs = [
+            (0.0, 0.02, 0.0, 0.24, 0.034, 0.026),
+            # Left & right primary forks
+            (0.0, 0.24, -0.22, 0.48, 0.024, 0.017),
+            (0.0, 0.24, 0.22, 0.48, 0.024, 0.017),
+            (0.0, 0.24, 0.02, 0.54, 0.022, 0.016),
+            # Secondary & tertiary dichotomous sprays
+            (-0.22, 0.48, -0.46, 0.72, 0.016, 0.009),
+            (-0.22, 0.48, -0.18, 0.78, 0.016, 0.009),
+            (0.22, 0.48, 0.46, 0.72, 0.016, 0.009),
+            (0.22, 0.48, 0.18, 0.78, 0.016, 0.009),
+            (0.02, 0.54, -0.10, 0.84, 0.015, 0.008),
+            (0.02, 0.54, 0.14, 0.84, 0.015, 0.008),
+            # Fine terminal whisklets
+            (-0.46, 0.72, -0.64, 0.90, 0.009, 0.004),
+            (-0.46, 0.72, -0.38, 0.94, 0.009, 0.004),
+            (-0.18, 0.78, -0.28, 0.96, 0.009, 0.004),
+            (-0.18, 0.78, -0.08, 0.96, 0.009, 0.004),
+            (0.18, 0.78, 0.08, 0.96, 0.009, 0.004),
+            (0.18, 0.78, 0.28, 0.96, 0.009, 0.004),
+            (0.46, 0.72, 0.38, 0.94, 0.009, 0.004),
+            (0.46, 0.72, 0.64, 0.90, 0.009, 0.004),
+            (-0.10, 0.84, -0.15, 0.98, 0.008, 0.004),
+            (0.14, 0.84, 0.18, 0.98, 0.008, 0.004),
+        ]
+        sdf = np.full_like(t_uv, -1.0)
+        ridge = np.zeros_like(t_uv)
+        for x0, y0, x1, y1, r0, r1 in segs:
+            d, ts = _seg_dist(cx_uv, t_uv, x0, y0, x1, y1)
+            r_loc = r0 * (1.0 - ts) + r1 * ts
+            sdf = np.maximum(sdf, (r_loc - d) / np.maximum(1e-4, r_loc * 0.35))
+            ridge = np.maximum(ridge, np.clip(1.0 - d / np.maximum(1e-4, r_loc), 0.0, 1.0))
+        alpha = np.clip(sdf * 2.2 + 0.5, 0.0, 1.0) * np.clip(t_uv * 28.0, 0.0, 1.0)
+        olive_stem = np.array([0.24, 0.34, 0.17], dtype=np.float32) * (0.85 + 0.28 * n_broad[..., None])
+        ochre_tip = np.array([0.44, 0.40, 0.22], dtype=np.float32)
+        alb = olive_stem * (1.0 - t_uv[..., None] * 0.45) + ochre_tip * (t_uv[..., None] * 0.45)
+        alb += (moss_alb - 0.5) * 0.20 + (n_fine[..., None] - 0.5) * 0.12
+        h = ridge * 0.70 + n_fine * 0.30
+        nrm = combine_normals(moss_nrm * 0.40, height_to_normal(h, 3.2), 0.75)
+        rgh = np.clip(0.52 + (moss_rgh - 0.5) * 0.18, 0.28, 0.88)
+        ao = np.clip(0.55 + 0.45 * ridge, 0.30, 1.0)
+        thick = np.clip(0.32 + 0.28 * (1.0 - t_uv), 0.12, 0.75)
+        save_pbr_set("whisk_crown_wattieza", np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    if should_gen("scale_fang_asteroxylon"):
+        n_fine = fbm_noise(5221, 5)
+        n_broad = fbm_noise(5222, 4)
+        # Densely shingled spiky clubmoss enation-fringe cutout along central axis
+        env = np.maximum(np.sin(np.clip(t_uv, 0.0, 1.0) * math.pi), 0.0) ** 0.48 * (1.0 - 0.35 * (t_uv ** 1.6))
+        teeth = 0.46 * env * (0.30 + 0.70 * np.maximum(0.0, np.sin((t_uv * 22.0 - np.abs(cx_uv) * 1.4) * math.pi)))
+        half_w = 0.16 * env + teeth
+        alpha = np.clip((half_w - np.abs(cx_uv)) * 18.0, 0.0, 1.0) * np.clip(t_uv * 28.0, 0.0, 1.0) * np.clip((1.0 - t_uv) * 22.0, 0.0, 1.0)
+        midrib = np.exp(-((cx_uv * 16.0) ** 2))
+        deep_moss = np.array([0.16, 0.32, 0.15], dtype=np.float32) * (0.85 + 0.28 * n_broad[..., None])
+        tip_sage = np.array([0.32, 0.44, 0.20], dtype=np.float32)
+        tip_mask = np.clip((np.abs(cx_uv) / np.maximum(half_w, 1e-4) - 0.55) * 2.2, 0.0, 1.0)
+        alb = deep_moss * (1.0 - tip_mask[..., None] * 0.50) + tip_sage * (tip_mask[..., None] * 0.50)
+        alb += (moss_alb - 0.5) * 0.22 + (n_fine[..., None] - 0.5) * 0.12
+        h = midrib * 0.45 + (1.0 - tip_mask) * 0.30 + n_fine * 0.25
+        nrm = combine_normals(moss_nrm * 0.45, height_to_normal(h, 3.2), 0.75)
+        rgh = np.clip(0.46 + (moss_rgh - 0.5) * 0.18, 0.24, 0.86)
+        ao = np.clip(0.55 + 0.45 * h, 0.30, 1.0)
+        thick = np.clip(0.36 + 0.25 * tip_mask, 0.12, 0.82)
+        save_pbr_set("scale_fang_asteroxylon", np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
+
+    if should_gen("quilt_frond_charnia"):
+        n_fine = fbm_noise(5231, 5)
+        n_broad = fbm_noise(5232, 4)
+        # Organic ruffled Ediacaran Charnia frond cutout with diagonal glide-reflection quilted lobes
+        bend = 0.06 * np.sin(t_uv * math.pi * 1.6) + (n_broad - 0.5) * 0.06
+        cx_b = cx_uv - bend
+        env = np.maximum(np.sin(np.clip(t_uv, 0.0, 1.0) * math.pi), 0.0) ** 0.58 * (1.0 - 0.38 * (t_uv ** 1.5))
+        phase_shift = np.where(cx_b >= 0.0, 0.5, 0.0)
+        half_w_est = np.maximum(0.08, 0.58 * env)
+        lat_n = np.abs(cx_b) / half_w_est
+        chevron = t_uv * 11.0 - lat_n * 1.35 + phase_shift + (n_broad - 0.5) * 0.55
+        lobe_wave = np.abs(np.sin(chevron * math.pi)) ** 0.70
+        ruffle = 0.09 * env * lobe_wave
+        w_eff = 0.52 * env + ruffle
+        alpha = np.clip((w_eff - np.abs(cx_b)) * 16.0, 0.0, 1.0) * np.clip(t_uv * 28.0, 0.0, 1.0) * np.clip((1.0 - t_uv) * 24.0, 0.0, 1.0)
+
+        mid_zig = np.exp(-(((cx_b - 0.02 * np.sin(t_uv * 11.0 * math.tau)) * 22.0) ** 2))
+        quilt = np.clip(lobe_wave * (0.82 + 0.18 * n_fine) * (1.0 - mid_zig * 0.42), 0.0, 1.0)
+        aq_teal = np.array([0.14, 0.28, 0.24], dtype=np.float32) * (0.84 + 0.32 * n_broad[..., None])
+        ochre_rib = np.array([0.38, 0.36, 0.19], dtype=np.float32)
+        slate_groove = np.array([0.07, 0.11, 0.10], dtype=np.float32)
+        alb = slate_groove * (1.0 - quilt[..., None]) + aq_teal * quilt[..., None]
+        alb = alb * (1.0 - (quilt[..., None] ** 2) * 0.36) + ochre_rib * ((quilt[..., None] ** 2) * 0.36)
+        alb += (moss_alb - 0.5) * 0.16
+        h = quilt * 0.68 + n_fine * 0.32
+        nrm = combine_normals(humus_nrm * 0.38, height_to_normal(h, 3.2), 0.74)
+        rgh = np.clip(0.28 + 0.18 * (1.0 - quilt) + 0.10 * n_fine, 0.16, 0.65)
+        ao = np.clip(0.45 + 0.55 * quilt, 0.25, 1.0)
+        thick = np.clip(0.68 - quilt * 0.32, 0.18, 0.88)
+        save_pbr_set("quilt_frond_charnia", np.clip(alb, 0.03, 0.94), nrm, rgh, ao, thick, alpha=alpha, metallic=0.0)
 
     # ------------------------------------------------------------------
     # 4. All 7 Utility Fauna (organic mottled chitin, pebbled mineral mosaic, lichen-flecked skin — ZERO zebra bars!)

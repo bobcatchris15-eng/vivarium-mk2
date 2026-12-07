@@ -1,0 +1,35 @@
+{
+  "species_id": "velvet_pincer_crab",
+  "display_name": "Velvet-Pincer Moss-Crab",
+  "order": "Decapoda",
+  "niche_role": "Cryptic terrestrial micro-predator that regulates detritivore density and recycles N/Ca.",
+  "medium": "terrestrial",
+  "utility_class": "predator",
+  "locomotion": "crawl",
+  "habitat_preference": "dappled",
+  "archetype_mesh": "fauna/fauna_predator.glb",
+  "mesh_id": "fauna_predator",
+  "color": [
+    0.42,
+    0.2,
+    0.22
+  ],
+  "body_scale_cm": 1.7,
+  "speed_cm_per_sec": 0.68,
+  "preferred_moisture": [
+    0.4,
+    0.92
+  ],
+  "preferred_par": [
+    0.05,
+    0.65
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.28,
+  "litter_shred_rate_per_day": 0.0,
+  "biofilm_graze_rate_per_day": 0.0,
+  "n_release_efficiency": 0.86,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

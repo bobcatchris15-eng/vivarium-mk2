@@ -6,9 +6,9 @@ using Godot;
 namespace VivariumMk2.RenderClient.UI;
 
 /// <summary>
-/// Frosted-glass radial tool wheel that pops up at the cursor on a right-click tap.
-/// Inner ring: direct tools + Terrain, Water, Views groups.
-/// Add flora opens 5 placement drawers (+ Catalog shortcut) before fanning species onto concentric outer rings.
+/// Streamlined frosted-glass radial tool wheel on right-click tap.
+/// Inner ring: top-level tools + Terrain, Water, Views groups.
+/// Outer arc: Terrain/Water sub-tools, Camera presets, or up to 6 Recent species + "Browse all…" (opens SideDrawer).
 /// </summary>
 public partial class RadialMenu : Control
 {
@@ -28,12 +28,12 @@ public partial class RadialMenu : Control
     private Tween? _tween;
 
     public bool IsOpen { get; private set; }
-    public const float InnerRadius = 140f, OuterRadius = 240f, ButtonSize = 70f;
+    public const float InnerRadius = 132f, OuterRadius = 224f, ButtonSize = 68f;
 
     private static readonly (CaretakerToolKind Kind, string Glyph, string Name)[] Items =
     {
         (CaretakerToolKind.Inspect, "◎", "Inspect"),
-        (CaretakerToolKind.PickPlant, "✂", "Pick plant"),
+        (CaretakerToolKind.PickPlant, "✂", "Prune"),
         (CaretakerToolKind.Nutrients, "✦", "Nutrients"),
         (CaretakerToolKind.Poke, "↯", "Poke"),
         (CaretakerToolKind.PlaceRock, "⬢", "Rock"),
@@ -55,17 +55,8 @@ public partial class RadialMenu : Control
         (CaretakerToolKind.TerrainSmooth, "∿", "Smooth"),
         (CaretakerToolKind.DigCreek, "▽", "Dig creek"),
         (CaretakerToolKind.PourWater, "⇣", "Pour"),
-        (CaretakerToolKind.DrainWater, "⇡", "Soak up"),
+        (CaretakerToolKind.DrainWater, "⇡", "Drain"),
         (CaretakerToolKind.PlaceSpring, "⊙", "Spring")
-    };
-
-    private static readonly (string Id, string Glyph, string ButtonName, string FullName)[] FloraGroups =
-    {
-        ("moss_lichen", "▧", "Moss &\nlichen", "Moss & lichen"),
-        ("terrestrial", "♧", "Terrestrial", "Terrestrial flora"),
-        ("waterside_aquatic", "≈", "Waterside &\naquatic", "Waterside & aquatic"),
-        ("decomposer", "◌", "Decomposers", "Decomposers & fungi"),
-        ("woody", "♣", "Shrubs", "Woody & climbers")
     };
 
     private static int InnerCount => Items.Length + Groups.Length;
@@ -93,8 +84,8 @@ public partial class RadialMenu : Control
         _ring = new Control { Name = "Ring", MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_ring);
 
-        _hub = new GlassPanel(6, 6) { Name = "Hub", Circle = true, CustomMinimumSize = new Vector2(96, 96) };
-        _hubLabel = UiKit.Label("", 13, UiKit.Text, wrap: true);
+        _hub = new GlassPanel(8, 8, SurfaceTier.Drawer) { Name = "Hub", Circle = true, CustomMinimumSize = new Vector2(92, 92) };
+        _hubLabel = UiKit.Label("", 12, UiKit.Text, wrap: true);
         _hubLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _hubLabel.VerticalAlignment = VerticalAlignment.Center;
         _hub.AddChild(_hubLabel);
@@ -120,7 +111,7 @@ public partial class RadialMenu : Control
         }
     }
 
-    private Button MakeButton(string name, string text, Action pressed, float size = ButtonSize, int fontSize = 12)
+    private Button MakeButton(string name, string text, Action pressed, float size = ButtonSize, int fontSize = 11)
     {
         var b = new Button
         {
@@ -140,15 +131,15 @@ public partial class RadialMenu : Control
             s.SetCornerRadiusAll((int)(size / 2f) - 1);
             s.SetBorderWidthAll(1);
             s.AntiAliasingSize = 1.2f;
-            s.ShadowColor = new Color(0, 0, 0, 0.35f);
-            s.ShadowSize = 6;
+            s.ShadowColor = new Color(0, 0, 0, 0.38f);
+            s.ShadowSize = 8;
             return s;
         }
 
-        b.AddThemeStyleboxOverride("normal", Disc(new Color(0.07f, 0.10f, 0.13f, 0.84f), new Color(1, 1, 1, 0.12f)));
-        b.AddThemeStyleboxOverride("hover", Disc(new Color(0.14f, 0.24f, 0.26f, 0.94f), UiKit.Accent));
-        b.AddThemeStyleboxOverride("pressed", Disc(new Color(0.16f, 0.46f, 0.38f, 0.96f), new Color(0.6f, 1f, 0.85f, 0.9f)));
-        b.AddThemeStyleboxOverride("hover_pressed", Disc(new Color(0.20f, 0.52f, 0.44f, 0.98f), new Color(0.7f, 1f, 0.9f, 1f)));
+        b.AddThemeStyleboxOverride("normal", Disc(new Color(0.05f, 0.08f, 0.10f, 0.86f), new Color(1, 1, 1, 0.13f)));
+        b.AddThemeStyleboxOverride("hover", Disc(new Color(0.11f, 0.21f, 0.22f, 0.94f), UiKit.Accent));
+        b.AddThemeStyleboxOverride("pressed", Disc(new Color(0.16f, 0.44f, 0.36f, 0.96f), UiKit.AccentSoft));
+        b.AddThemeStyleboxOverride("hover_pressed", Disc(new Color(0.20f, 0.50f, 0.42f, 0.98f), UiKit.AccentSoft));
         b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         b.Pressed += pressed;
         _ring.AddChild(b);
@@ -178,7 +169,7 @@ public partial class RadialMenu : Control
         Visible = true;
         IsOpen = true;
         _ring.PivotOffset = _center;
-        _ring.Scale = new Vector2(0.7f, 0.7f);
+        _ring.Scale = new Vector2(0.75f, 0.75f);
         _ring.Modulate = new Color(1, 1, 1, 0);
         _tween?.Kill();
         _tween = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
@@ -189,7 +180,7 @@ public partial class RadialMenu : Control
     private void PlaceCenter(float radius, float btnSize = ButtonSize)
     {
         var vp = GetViewportRect().Size;
-        float margin = radius + btnSize / 2f + 12f;
+        float margin = radius + btnSize / 2f + 14f;
         _center = new Vector2(
             Mathf.Clamp(_openedAt.X, margin, Math.Max(margin, vp.X - margin)),
             Mathf.Clamp(_openedAt.Y, margin, Math.Max(margin, vp.Y - margin)));
@@ -222,7 +213,7 @@ public partial class RadialMenu : Control
         Controller.SetTool(kind);
         if (kind is CaretakerToolKind.IntroduceFlora or CaretakerToolKind.IntroduceFauna && IsOpen)
         {
-            ShowSpecies(kind == CaretakerToolKind.IntroduceFauna);
+            ShowRecentSpecies(kind == CaretakerToolKind.IntroduceFauna);
             return;
         }
         Close();
@@ -250,7 +241,7 @@ public partial class RadialMenu : Control
             foreach (var (preset, glyph, name) in viewDefs)
             {
                 var p = preset;
-                var b = MakeButton("View_" + p, $"{glyph}\n{name}", () => { Controller.CameraRig.SetPreset(p); Close(); });
+                var b = MakeButton("View_" + p, $"{glyph}\n{name}", () => { Ui.WorldLensBar.SelectCamera(p); Close(); });
                 b.MouseEntered += () => _hubLabel.Text = "Camera: " + name;
                 _outer.Add(b);
                 made.Add(b);
@@ -266,90 +257,58 @@ public partial class RadialMenu : Control
         _hubLabel.Text = Groups[gi].Name;
     }
 
-    private void ShowSpecies(bool fauna)
+    private void ShowRecentSpecies(bool fauna)
     {
-        if (!fauna) { ShowFloraGroups(); return; }
         ClearOuter();
-        int toolIndex = _tools.FindIndex(t => t.Kind == CaretakerToolKind.IntroduceFauna);
+        int toolIndex = _tools.FindIndex(t => t.Kind == (fauna ? CaretakerToolKind.IntroduceFauna : CaretakerToolKind.IntroduceFlora));
         var made = new List<Button>();
-        foreach (var sp in Controller.Sim.Species.FaunaList)
-        {
-            var id = sp.SpeciesId;
-            var name = sp.DisplayName;
-            var b = MakeButton("Species_" + id, ShortWrap(name), () =>
-            {
-                Controller.ChooseSpecies(id, fauna: true);
-                Close();
-            }, 64f, 11);
-            b.SetPressedNoSignal(id == Controller.SelectedFaunaId);
-            b.MouseEntered += () => _hubLabel.Text = $"{name}\n({sp.Medium})";
-            _outer.Add(b);
-            made.Add(b);
-        }
-        FanOut(InnerAngle(toolIndex), made, 64f);
-        _hubLabel.Text = "Choose an animal";
-    }
 
-    private void ShowFloraGroups()
-    {
-        ClearOuter();
-        int toolIndex = _tools.FindIndex(t => t.Kind == CaretakerToolKind.IntroduceFlora);
-        var made = new List<Button>();
-        var currentGroup = Controller.Sim.Species.Flora.TryGetValue(Controller.SelectedFloraId, out var cur) ? cur.PlacementGroup : "";
-        foreach (var (gid, glyph, buttonName, fullName) in FloraGroups)
+        var recents = fauna ? Ui.SideDrawer.RecentFaunaIds : Ui.SideDrawer.RecentFloraIds;
+        IEnumerable<(string Id, string Name)> picks;
+        if (fauna)
         {
-            var g = gid;
-            var fn = fullName;
-            var b = MakeButton("FloraGroup_" + g, $"{glyph}\n{buttonName}", () => ShowFloraSpecies(g, fn));
-            b.SetPressedNoSignal(currentGroup == g);
-            b.MouseEntered += () => _hubLabel.Text = fn;
+            var byId = Controller.Sim.Species.Fauna;
+            var ordered = recents.Where(byId.ContainsKey)
+                .Concat(Controller.Sim.Species.FaunaList.Select(s => s.SpeciesId).Where(id => !recents.Contains(id)))
+                .Take(6);
+            picks = ordered.Select(id => (id, byId[id].DisplayName));
+        }
+        else
+        {
+            var byId = Controller.Sim.Species.Flora;
+            var ordered = recents.Where(byId.ContainsKey)
+                .Concat(Controller.Sim.Species.FloraList.Select(s => s.SpeciesId).Where(id => !recents.Contains(id)))
+                .Take(6);
+            picks = ordered.Select(id => (id, byId[id].DisplayName));
+        }
+
+        foreach (var (id, name) in picks)
+        {
+            string sid = id;
+            string sname = name;
+            var b = MakeButton("Recent_" + sid, ShortWrap(sname), () =>
+            {
+                Controller.ChooseSpecies(sid, fauna);
+                Ui.SideDrawer.RecordRecentSpecies(sid, fauna);
+                Close();
+            }, 64f, 10);
+            b.SetPressedNoSignal(sid == (fauna ? Controller.SelectedFaunaId : Controller.SelectedFloraId));
+            b.MouseEntered += () => _hubLabel.Text = sname;
             _outer.Add(b);
             made.Add(b);
         }
-        var catBtn = MakeButton("FloraGroup_Catalog", "⌕\nCatalog", () =>
+
+        var browseBtn = MakeButton("Species_BrowseAll", "⌕\nBrowse\nall…", () =>
         {
             Close();
-            Ui.Windows.Open("Catalog");
-        });
-        catBtn.MouseEntered += () => _hubLabel.Text = "Search all 130 species";
-        _outer.Add(catBtn);
-        made.Add(catBtn);
+            Ui.SideDrawer.Open("Species", fauna ? "fauna" : "all");
+        }, 64f, 11);
+        browseBtn.MouseEntered += () => _hubLabel.Text = "Open Species Drawer";
+        _outer.Add(browseBtn);
+        made.Add(browseBtn);
 
-        FanOut(InnerAngle(toolIndex), made);
-        _hubLabel.Text = "Choose flora group";
-    }
-
-    private void ShowFloraSpecies(string groupId, string groupLabel)
-    {
-        ClearOuter();
-        int toolIndex = _tools.FindIndex(t => t.Kind == CaretakerToolKind.IntroduceFlora);
-        var list = Controller.Sim.Species.FloraList.Where(s => s.PlacementGroup == groupId).OrderBy(s => s.DisplayName).ToList();
-        bool compact = list.Count > 18;
-        float btnSize = compact ? 58f : 66f;
-        int fontSize = compact ? 10 : 11;
-
-        var made = new List<Button>();
-        var back = MakeButton("FloraGroup_Back", "↩\nFlora", ShowFloraGroups, btnSize, fontSize);
-        back.MouseEntered += () => _hubLabel.Text = "Back to flora groups";
-        _outer.Add(back);
-        made.Add(back);
-
-        foreach (var sp in list)
-        {
-            var id = sp.SpeciesId;
-            var name = sp.DisplayName;
-            var b = MakeButton("Species_" + id, ShortWrap(name), () =>
-            {
-                Controller.ChooseSpecies(id, fauna: false);
-                Close();
-            }, btnSize, fontSize);
-            b.SetPressedNoSignal(id == Controller.SelectedFloraId);
-            b.MouseEntered += () => _hubLabel.Text = name;
-            _outer.Add(b);
-            made.Add(b);
-        }
-        FanOut(InnerAngle(toolIndex), made, btnSize);
-        _hubLabel.Text = groupLabel;
+        FanOut(InnerAngle(toolIndex), made, 64f);
+        _hubLabel.Text = fauna ? "Recent fauna" : "Recent flora";
     }
 
     private static string ShortWrap(string name)
@@ -357,38 +316,20 @@ public partial class RadialMenu : Control
         var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length <= 1) return name;
         if (words.Length == 2) return words[0] + "\n" + words[1];
-        return words[0] + "\n" + words[1] + "\n" + string.Join(" ", words.Skip(2));
+        return words[0] + "\n" + words[1];
     }
 
     private void FanOut(float baseAng, List<Button> buttons, float btnSize = ButtonSize)
     {
         if (buttons.Count == 0) return;
         const float Gap = 8f;
-        var rings = new List<(float Radius, int Count)>();
-        int left = buttons.Count;
-        for (float r = OuterRadius; left > 0; r += btnSize + Gap)
+        int n = buttons.Count;
+        float step = Math.Min((btnSize + Gap) / OuterRadius, Mathf.Tau / n);
+        for (int i = 0; i < n; i++)
         {
-            int cap = Math.Max(1, (int)(Mathf.Tau * r / (btnSize + Gap)));
-            int n = Math.Min(cap, left);
-            rings.Add((r, n));
-            left -= n;
-        }
-        float outer = rings[^1].Radius;
-        if (outer > OuterRadius || btnSize != ButtonSize)
-        {
-            PlaceCenter(outer, btnSize);
-            LayoutInner();
-        }
-        int k = 0;
-        foreach (var (r, n) in rings)
-        {
-            float step = Math.Min((btnSize + Gap) / r, Mathf.Tau / n);
-            for (int i = 0; i < n; i++, k++)
-            {
-                float ang = baseAng + (i - (n - 1) / 2f) * step;
-                buttons[k].Position = _center + Vector2.FromAngle(ang) * r - buttons[k].CustomMinimumSize / 2f;
-                buttons[k].Visible = true;
-            }
+            float ang = baseAng + (i - (n - 1) / 2f) * step;
+            buttons[i].Position = _center + Vector2.FromAngle(ang) * OuterRadius - buttons[i].CustomMinimumSize / 2f;
+            buttons[i].Visible = true;
         }
     }
 
@@ -410,15 +351,6 @@ public partial class RadialMenu : Control
         {
             Close();
             AcceptEvent();
-        }
-    }
-
-    public override void _UnhandledKeyInput(InputEvent e)
-    {
-        if (IsOpen && e is InputEventKey k && k.Pressed && k.Keycode == Key.Escape)
-        {
-            Close();
-            GetViewport().SetInputAsHandled();
         }
     }
 }

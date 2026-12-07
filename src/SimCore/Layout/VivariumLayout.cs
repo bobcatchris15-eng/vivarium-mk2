@@ -55,25 +55,8 @@ public sealed class VivariumLayout
 
     public static VivariumLayout CreateDefault() => new()
     {
-        DriftwoodArch = new DriftwoodArchDef
-        {
-            ControlPointsCm =
-            [
-                [10f, 7.5f, 44f],
-                [19f, 18f, 35f],
-                [30f, 26f, 27f],
-                [41f, 22f, 20f],
-                [50f, 8.5f, 13f]
-            ]
-        },
-        RiverStones =
-        [
-            new RiverStoneDef { CenterCm = [18f, 5.2f, 22f], RadiusCm = 3.6f, FlattenY = 0.62f },
-            new RiverStoneDef { CenterCm = [28f, 4.6f, 26f], RadiusCm = 2.9f, FlattenY = 0.58f },
-            new RiverStoneDef { CenterCm = [38f, 4.9f, 32f], RadiusCm = 3.3f, FlattenY = 0.60f },
-            new RiverStoneDef { CenterCm = [45f, 5.4f, 39f], RadiusCm = 4.1f, FlattenY = 0.65f },
-            new RiverStoneDef { CenterCm = [22f, 5.8f, 16f], RadiusCm = 2.5f, FlattenY = 0.68f }
-        ]
+        DriftwoodArch = new DriftwoodArchDef { ControlPointsCm = [] },
+        RiverStones = []
     };
 
     /// <summary>

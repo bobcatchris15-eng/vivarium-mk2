@@ -1,0 +1,35 @@
+{
+  "species_id": "pebble_turret_hermit",
+  "display_name": "Pebble-Turret Land-Hermit",
+  "order": "Decapoda",
+  "niche_role": "Shelled splash-zone hermit that shreds bank litter and ferries spores along margins.",
+  "medium": "terrestrial",
+  "utility_class": "spore_disperser",
+  "locomotion": "crawl",
+  "habitat_preference": "riparian",
+  "archetype_mesh": "fauna/fauna_hopper.glb",
+  "mesh_id": "fauna_hopper",
+  "color": [
+    0.44,
+    0.42,
+    0.34
+  ],
+  "body_scale_cm": 1.75,
+  "speed_cm_per_sec": 0.42,
+  "preferred_moisture": [
+    0.55,
+    1.0
+  ],
+  "preferred_par": [
+    0.1,
+    0.85
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.24,
+  "litter_shred_rate_per_day": 0.36,
+  "biofilm_graze_rate_per_day": 0.0,
+  "n_release_efficiency": 0.8,
+  "aeration_boost": 0.06,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 3
+}

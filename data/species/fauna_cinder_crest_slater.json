@@ -1,0 +1,35 @@
+{
+  "species_id": "cinder_crest_slater",
+  "display_name": "Cinder-Crest Slater",
+  "order": "Isopoda",
+  "niche_role": "Arid-adapted crested isopod that shreds dry sunlit glade litter.",
+  "medium": "terrestrial",
+  "utility_class": "litter_shredder",
+  "locomotion": "crawl",
+  "habitat_preference": "sunlit",
+  "archetype_mesh": "fauna/fauna_shredder.glb",
+  "mesh_id": "fauna_shredder",
+  "color": [
+    0.46,
+    0.29,
+    0.22
+  ],
+  "body_scale_cm": 1.45,
+  "speed_cm_per_sec": 0.58,
+  "preferred_moisture": [
+    0.12,
+    0.55
+  ],
+  "preferred_par": [
+    0.45,
+    1.0
+  ],
+  "min_water_depth_cm": 0.0,
+  "hunger_rate_per_day": 0.24,
+  "litter_shred_rate_per_day": 0.42,
+  "biofilm_graze_rate_per_day": 0.0,
+  "n_release_efficiency": 0.76,
+  "aeration_boost": 0.0,
+  "prune_rate_per_day": 0.0,
+  "spore_carry_capacity": 0
+}

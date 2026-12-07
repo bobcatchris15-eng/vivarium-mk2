@@ -32,6 +32,7 @@ public sealed class SubstrateField
 
     public readonly List<LitterToken> LitterTokens = new(256);
     private int _nextLitterId = 1;
+    public int TotalLitterSpawned { get; private set; }
 
     public SubstrateField()
     {
@@ -46,6 +47,7 @@ public sealed class SubstrateField
 
     public void SpawnLitterToken(Vec3 posCm, float biomassMg, float nRatio, float caRatio)
     {
+        TotalLitterSpawned++;
         // Reuse inactive slot to avoid allocations
         for (int i = 0; i < LitterTokens.Count; i++)
         {
@@ -96,12 +98,16 @@ public sealed class SubstrateField
         SurfaceCalcium[idx] = System.Math.Clamp(SurfaceCalcium[idx] + calciumAmount, 0f, 3f);
     }
 
-    public void StepDecomposition(float dtDays, float[] capillaryMoisture)
+    public void StepDecomposition(float dtDays, float[] capillaryMoisture) =>
+        StepDecomposition(dtDays, capillaryMoisture, null);
+
+    public void StepDecomposition(float dtDays, float[] capillaryMoisture, float[]? physarumTrail)
     {
         for (int i = 0; i < Count; i++)
         {
             float m = capillaryMoisture[i];
-            float microbialFactor = (0.4f + 0.6f * Aeration[i]) * (0.3f + 0.7f * m);
+            float mycorrhizalBoost = physarumTrail != null && i < physarumTrail.Length && physarumTrail[i] > 0.2f ? 1.35f : 1.0f;
+            float microbialFactor = (0.4f + 0.6f * Aeration[i]) * (0.3f + 0.7f * m) * mycorrhizalBoost;
 
             // Slow passive microbial breakdown of coarse litter (much slower than shredder conversion)
             float passiveDecayed = CoarseLitter[i] * 0.015f * microbialFactor * dtDays;
@@ -148,5 +154,110 @@ public sealed class SubstrateField
     {
         int idx = PosToFloorIndex(posCm);
         DissolvedNitrogen[idx] = MathF.Max(0.02f, DissolvedNitrogen[idx] - amount);
+    }
+
+    public void ConsumeNitrogenRadius(Vec3 rootPos, float radiusCm, float amount)
+    {
+        if (amount <= 0f || radiusCm <= 0f) return;
+        float cell = 60f / Nx;
+        float rSq = radiusCm * radiusCm;
+        int cx = System.Math.Clamp((int)(rootPos.X / cell), 0, Nx - 1);
+        int cz = System.Math.Clamp((int)(rootPos.Z / cell), 0, Nz - 1);
+        int reach = (int)MathF.Ceiling(radiusCm / cell);
+
+        for (int z = System.Math.Max(0, cz - reach); z <= System.Math.Min(Nz - 1, cz + reach); z++)
+        {
+            float zc = (z + 0.5f) * cell;
+            float dz = zc - rootPos.Z;
+            for (int x = System.Math.Max(0, cx - reach); x <= System.Math.Min(Nx - 1, cx + reach); x++)
+            {
+                float xc = (x + 0.5f) * cell;
+                float dx = xc - rootPos.X;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > rSq) continue;
+                int idx = z * Nx + x;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                DissolvedNitrogen[idx] = MathF.Max(0f, DissolvedNitrogen[idx] - amount * w);
+            }
+        }
+    }
+
+    public void FixNitrogenRadius(Vec3 rootPos, float radiusCm, float amount, float cap)
+    {
+        if (amount <= 0f || radiusCm <= 0f) return;
+        float cell = 60f / Nx;
+        float rSq = radiusCm * radiusCm;
+        int cx = System.Math.Clamp((int)(rootPos.X / cell), 0, Nx - 1);
+        int cz = System.Math.Clamp((int)(rootPos.Z / cell), 0, Nz - 1);
+        int reach = (int)MathF.Ceiling(radiusCm / cell);
+
+        for (int z = System.Math.Max(0, cz - reach); z <= System.Math.Min(Nz - 1, cz + reach); z++)
+        {
+            float zc = (z + 0.5f) * cell;
+            float dz = zc - rootPos.Z;
+            for (int x = System.Math.Max(0, cx - reach); x <= System.Math.Min(Nx - 1, cx + reach); x++)
+            {
+                float xc = (x + 0.5f) * cell;
+                float dx = xc - rootPos.X;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > rSq) continue;
+                int idx = z * Nx + x;
+                if (DissolvedNitrogen[idx] >= cap) continue;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                DissolvedNitrogen[idx] = System.Math.Clamp(DissolvedNitrogen[idx] + amount * w, 0f, cap);
+            }
+        }
+    }
+
+    public float ConsumeLitterRadius(Vec3 posCm, float radiusCm, float amount)
+    {
+        if (amount <= 0f || radiusCm <= 0f) return 0f;
+        float consumed = 0f;
+        float cell = 60f / Nx;
+        float rSq = radiusCm * radiusCm;
+        int cx = System.Math.Clamp((int)(posCm.X / cell), 0, Nx - 1);
+        int cz = System.Math.Clamp((int)(posCm.Z / cell), 0, Nz - 1);
+        int reach = (int)MathF.Ceiling(radiusCm / cell);
+
+        for (int z = System.Math.Max(0, cz - reach); z <= System.Math.Min(Nz - 1, cz + reach); z++)
+        {
+            float zc = (z + 0.5f) * cell;
+            float dz = zc - posCm.Z;
+            for (int x = System.Math.Max(0, cx - reach); x <= System.Math.Min(Nx - 1, cx + reach); x++)
+            {
+                float xc = (x + 0.5f) * cell;
+                float dx = xc - posCm.X;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > rSq) continue;
+                int idx = z * Nx + x;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                float take = MathF.Min(CoarseLitter[idx], amount * w);
+                CoarseLitter[idx] -= take;
+                consumed += take;
+            }
+        }
+        return consumed;
+    }
+
+    public float SampleLitter(Vec3 posCm) => CoarseLitter[PosToFloorIndex(posCm)];
+
+    public Vec2 SampleNitrogenGradient(Vec3 posCm)
+    {
+        float cell = 60f / Nx;
+        int x = System.Math.Clamp((int)(posCm.X / cell), 0, Nx - 1);
+        int z = System.Math.Clamp((int)(posCm.Z / cell), 0, Nz - 1);
+        float gx = x > 0 && x < Nx - 1 ? (DissolvedNitrogen[z * Nx + x + 1] - DissolvedNitrogen[z * Nx + x - 1]) * 0.5f : 0f;
+        float gz = z > 0 && z < Nz - 1 ? (DissolvedNitrogen[(z + 1) * Nx + x] - DissolvedNitrogen[(z - 1) * Nx + x]) * 0.5f : 0f;
+        return new Vec2(gx, gz);
+    }
+
+    public Vec2 SampleLitterGradient(Vec3 posCm)
+    {
+        float cell = 60f / Nx;
+        int x = System.Math.Clamp((int)(posCm.X / cell), 0, Nx - 1);
+        int z = System.Math.Clamp((int)(posCm.Z / cell), 0, Nz - 1);
+        float gx = x > 0 && x < Nx - 1 ? (CoarseLitter[z * Nx + x + 1] - CoarseLitter[z * Nx + x - 1]) * 0.5f : 0f;
+        float gz = z > 0 && z < Nz - 1 ? (CoarseLitter[(z + 1) * Nx + x] - CoarseLitter[(z - 1) * Nx + x]) * 0.5f : 0f;
+        return new Vec2(gx, gz);
     }
 }
