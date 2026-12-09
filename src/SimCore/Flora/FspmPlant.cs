@@ -98,6 +98,28 @@ public sealed class FspmPlant
     public bool IsSleeping { get; private set; }
     private float _lastSleepPar;
     public void Wake() => IsSleeping = false;
+
+    public void SetInitialCohortAge(float ageDays, DeterministicRng rng)
+    {
+        PlantAgeDays = System.Math.Max(0f, ageDays);
+        for (int i = 0; i < Organs.Count; i++)
+        {
+            var org = Organs[i];
+            if (!org.Attached) continue;
+            org.AgeDays = rng.Range(0.05f, 0.65f) * System.Math.Max(5f, org.LifespanDays);
+        }
+        _spreadTimerDays = rng.Range(0f, System.Math.Max(1f, Species.Morphogenesis.SpreadIntervalDays));
+    }
+
+    public void AdvanceSleepAge(float dtDays)
+    {
+        if (!Alive || !IsSleeping) return;
+        PlantAgeDays += dtDays;
+        _spreadTimerDays += dtDays;
+        float maxLife = System.Math.Max(1f, Species.Economy.MaxLifespanDays * Genome.LongevityFactor);
+        if (PlantAgeDays >= maxLife * 0.72f || _spreadTimerDays >= Species.Morphogenesis.SpreadIntervalDays)
+            Wake();
+    }
     public float MaxReservePool => _maxReservePool;
     private float _maxReservePool;
     public float BaseUpkeepPerDay => 0.0040f + Species.Organs.OrganScaleCm * 0.00055f;
@@ -470,7 +492,7 @@ public sealed class FspmPlant
                 float lz = System.Math.Clamp(worldPos.Z + rng.Range(-1.5f, 1.5f), 2f, 58f);
                 float floorY = grid.SampleTerrainHeightCm(lx, lz);
                 var dropPos = new Vec3(lx, floorY + 0.04f, lz);
-                substrate.SpawnLitterToken(dropPos, 4.5f, Species.Organs.LitterNRatio, Species.Organs.LitterCaRatio);
+                substrate.SpawnLitterToken(dropPos, 2.5f, Species.Organs.LitterNRatio, Species.Organs.LitterCaRatio);
                 grid.MarkParDirty();
             }
         }
@@ -482,14 +504,18 @@ public sealed class FspmPlant
             if (_spreadTimerDays >= Species.Morphogenesis.SpreadIntervalDays)
             {
                 _spreadTimerDays = 0f;
+                int count = System.Math.Clamp(Species.Morphogenesis.PropagulesPerSpread, 1, 3);
                 float r = Species.Morphogenesis.SpreadRadiusCm;
-                float rawX = RootPosCm.X + rng.Range(-r, r);
-                float rawZ = RootPosCm.Z + rng.Range(-r, r);
-                var clamped = grid.Hex.ClampInsideSim(rawX, rawZ, 2.2f);
-                float sx = clamped.X;
-                float sz = clamped.Y;
-                float sy = grid.SampleTerrainHeightCm(sx, sz);
-                propagules.Deposit(Species.SpeciesId, new Vec3(sx, sy, sz), Genome.Mutate(rng));
+                for (int pIdx = 0; pIdx < count; pIdx++)
+                {
+                    float rawX = RootPosCm.X + rng.Range(-r, r);
+                    float rawZ = RootPosCm.Z + rng.Range(-r, r);
+                    var clamped = grid.Hex.ClampInsideSim(rawX, rawZ, 2.2f);
+                    float sx = clamped.X;
+                    float sz = clamped.Y;
+                    float sy = grid.SampleTerrainHeightCm(sx, sz);
+                    propagules.Deposit(Species.SpeciesId, new Vec3(sx, sy, sz), Genome.Mutate(rng));
+                }
             }
 
             if (!FinalPropaguleBurstEmitted && (ageFrac > 0.80f || ReservePool < 0.25f * MaxReservePool))
@@ -509,7 +535,7 @@ public sealed class FspmPlant
         if (Species.Economy.NitrogenFixationRate > 0f)
             substrate.FixNitrogenRadius(RootPosCm, Species.Economy.RootRadiusCm, Species.Economy.NitrogenFixationRate * dtDays, Species.Economy.NitrogenFixCap);
         if (totalSugarProduced > 0.02f)
-            substrate.ConsumeNitrogenRadius(RootPosCm, Species.Economy.RootRadiusCm, totalSugarProduced * Species.Economy.NitrogenUptakeRate * dtDays + 0.002f * dtDays);
+            substrate.ConsumeNitrogenRadius(RootPosCm, Species.Economy.RootRadiusCm, totalSugarProduced * Species.Economy.NitrogenUptakeRate * dtDays * 0.50f + 0.0005f * dtDays);
 
         // Universal maintenance drains photosynthate first, then the finite reserve pool.
         float senescenceDrain = ageFrac > 1.0f ? (BaseUpkeepPerDay * 2.5f + 0.045f) * (ageFrac - 1.0f) * dtDays : 0f;
@@ -888,6 +914,46 @@ public sealed class FspmPlant
                             SpawnOrgan(child.Id, offDir, yaw, rng.Range(0.82f, 1.18f), occupancy, grid);
                         }
                     }
+                }
+            }
+        }
+
+        // 3b. Healthy-life leaf renewal so mature plants replace shed leaves until senescence (ageFrac >= 0.75)
+        if (Alive && ageFrac < 0.75f && CarbonPool > 0.25f && Internodes.Count > 0)
+        {
+            int attachedOrgans = 0;
+            for (int i = 0; i < Organs.Count; i++)
+                if (Organs[i].Attached) attachedOrgans++;
+            int maxOrg = MaxOrgansForSpecies();
+            bool anyActiveBud = false;
+            for (int i = 0; i < Buds.Count; i++)
+                if (Buds[i].Active) { anyActiveBud = true; break; }
+
+            if (attachedOrgans < maxOrg && (!anyActiveBud || attachedOrgans < maxOrg / 2) && rng.NextFloat() < 0.35f * dtDays)
+            {
+                Internode? bestNode = null;
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    int idx = Internodes.Count == 1 ? 0 : rng.RangeInt(System.Math.Max(0, Internodes.Count / 2), Internodes.Count);
+                    var cand = Internodes[idx];
+                    if (!cand.Alive) continue;
+                    float candPar = grid.SampleParForPlant(cand.TipPosCm, IsEpiphyticOrElevated);
+                    if (candPar >= Species.Economy.LightCompensationPoint || Species.Economy.LitterFuelAffinity > 0f)
+                    {
+                        bestNode = cand;
+                        break;
+                    }
+                    bestNode ??= cand;
+                }
+                if (bestNode != null)
+                {
+                    CarbonPool -= 0.15f;
+                    float yaw = (Organs.Count * 2.399963f + rng.Range(-0.25f, 0.25f)) % (MathF.PI * 2f);
+                    Vec3 offDir = new Vec3(MathF.Cos(yaw), 0.18f + rng.Range(-0.10f, 0.20f), MathF.Sin(yaw)).Normalized();
+                    float rSim = KitManifest.GrowthArch is "StalkedCarpetMat" or "AquaticFlora"
+                        ? MathF.Sqrt(rng.Range(0.15f, 1.0f)) * MathF.Max(0.8f, KitManifest.SpreadRadiusM * 7.5f)
+                        : 0f;
+                    SpawnOrgan(bestNode.Id, offDir, yaw, rng.Range(0.82f, 1.18f), occupancy, grid, rSim);
                 }
             }
         }

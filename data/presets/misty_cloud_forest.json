@@ -4,12 +4,12 @@
   "seed": 412891,
   "world_diameter_m": 8.0,
   "enclosure_shape": "hex",
-  "base_height_cm": 6.8,
+  "base_height_cm": 6.4,
   "relief_cm": 0.75,
   "slope_x": -0.02,
   "slope_z": -0.03,
   "rock_exposure": 0.28,
-  "water_level_cm": 4.5,
+  "water_level_cm": 4.6,
   "mist_frequency": 0.75,
   "temperature_base_c": 18.0,
   "features": [
@@ -21,7 +21,7 @@
       "z2_cm": 18.0,
       "radius_cm": 10.5,
       "amount_cm": 0.0,
-      "target_height_cm": 14.2,
+      "target_height_cm": 13.2,
       "steepness": 0.24,
       "outline": "round",
       "sharp": true
@@ -40,9 +40,9 @@
       "type": "pool",
       "x_cm": 38.0,
       "z_cm": 38.0,
-      "radius_cm": 5.5,
+      "radius_cm": 5.2,
       "amount_cm": 0.0,
-      "bed_height_cm": 3.5,
+      "bed_height_cm": 3.6,
       "outline": "round",
       "sharp": true
     },
@@ -56,26 +56,32 @@
         [
           25.0,
           20.0,
-          12.6,
-          2.2
+          12.3,
+          1.5
         ],
         [
           29.0,
           26.0,
-          9.4,
-          2.4
+          9.8,
+          1.7
         ],
         [
           33.5,
           32.5,
-          6.0,
-          2.6
+          6.4,
+          1.8
+        ],
+        [
+          36.0,
+          35.5,
+          4.9,
+          1.9
         ],
         [
           38.0,
           38.0,
-          3.5,
-          3.0
+          3.7,
+          2.0
         ]
       ],
       "outline": "round",

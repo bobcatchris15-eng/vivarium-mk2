@@ -1,5 +1,7 @@
 # Build / IDE / Tooling
 .tools/
+.tmp.driveupload/
+builds/
 **/bin/
 **/obj/
 **/.vs/

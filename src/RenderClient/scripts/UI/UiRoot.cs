@@ -18,6 +18,7 @@ public partial class UiRoot : Control
     public MicroProbe MicroProbe { get; private set; } = null!;
     public SideDrawer SideDrawer { get; private set; } = null!;
     public ShowroomHud ShowroomHud { get; private set; } = null!;
+    public MapDesignerHud MapDesignerHud { get; private set; } = null!;
     public RadialMenu Radial { get; private set; } = null!;
     public Windows Windows { get; private set; } = null!;
     public Inspector Inspector => SideDrawer.Inspector;
@@ -75,6 +76,10 @@ public partial class UiRoot : Control
         ShowroomHud = new ShowroomHud { Name = "ShowroomHud", Controller = Controller };
         AddChild(ShowroomHud);
 
+        // Dedicated Map Designer HUD
+        MapDesignerHud = new MapDesignerHud { Name = "MapDesignerHud", Controller = Controller };
+        AddChild(MapDesignerHud);
+
         // Toast Stack (bottom-center above ToolDock)
         _toasts = new VBoxContainer
         {
@@ -105,11 +110,14 @@ public partial class UiRoot : Control
         };
         Controller.ShowroomModeChanged += _ => RefreshShowroomState();
         Controller.ShowroomStateChanged += () => ShowroomHud.Refresh();
+        Controller.MapDesignerModeChanged += _ => RefreshShowroomState();
+        Controller.MapDesignerStateChanged += () => MapDesignerHud.Refresh();
         Controller.OverlayModeChanged += _ => WorldLensBar.RefreshLensButtons();
         Controller.ToolChanged += _ =>
         {
             ToolDock.Refresh();
             MicroProbe.Refresh();
+            MapDesignerHud.Refresh();
         };
         Controller.SelectionChanged += hit =>
         {
@@ -132,9 +140,11 @@ public partial class UiRoot : Control
     private void RefreshShowroomState()
     {
         bool showroom = Controller.IsShowroomMode;
-        _vivariumHud.Visible = !showroom && !_zenHidden;
+        bool mapDesigner = Controller.IsMapDesignerMode;
+        _vivariumHud.Visible = !showroom && !mapDesigner && !_zenHidden;
         ShowroomHud.Refresh();
-        if (showroom)
+        MapDesignerHud.Refresh();
+        if (showroom || mapDesigner)
         {
             WorldLensBar.ClosePopover();
             Radial.Close();
@@ -219,6 +229,11 @@ public partial class UiRoot : Control
         if (Controller.IsShowroomMode)
         {
             ShowroomHud.Refresh();
+            return;
+        }
+        if (Controller.IsMapDesignerMode)
+        {
+            MapDesignerHud.RefreshCursorReadout();
             return;
         }
 

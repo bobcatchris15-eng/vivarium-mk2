@@ -28,6 +28,16 @@ public sealed class SpringDef
     [JsonPropertyName("radius_cm")] public float RadiusCm { get; set; } = 1.6f;
 }
 
+public sealed class PlacedRockDef
+{
+    [JsonPropertyName("style")] public string Style { get; set; } = "smooth_cobble";
+    [JsonPropertyName("variant")] public int Variant { get; set; }
+    [JsonPropertyName("x_cm")] public float XCm { get; set; }
+    [JsonPropertyName("z_cm")] public float ZCm { get; set; }
+    [JsonPropertyName("yaw_deg")] public float YawDeg { get; set; }
+    [JsonPropertyName("scale")] public float Scale { get; set; } = 1.0f;
+}
+
 public sealed class BiomePresetDef
 {
     [JsonPropertyName("preset_id")] public string PresetId { get; set; } = "default";
@@ -45,16 +55,19 @@ public sealed class BiomePresetDef
     [JsonPropertyName("temperature_base_c")] public float TemperatureBaseC { get; set; } = 20.0f;
     [JsonPropertyName("features")] public TerrainFeatureDef[] Features { get; set; } = [];
     [JsonPropertyName("springs")] public SpringDef[] Springs { get; set; } = [];
+    [JsonPropertyName("heightmap_cm")] public float[]? HeightmapCm { get; set; }
+    [JsonPropertyName("rocks")] public PlacedRockDef[]? Rocks { get; set; }
 }
 
 public sealed class PresetRegistry
 {
+    private readonly List<BiomePresetDef> _list;
     private readonly Dictionary<string, BiomePresetDef> _presets = new(StringComparer.OrdinalIgnoreCase);
-    public IReadOnlyList<BiomePresetDef> All { get; }
+    public IReadOnlyList<BiomePresetDef> All => _list;
 
     private PresetRegistry(List<BiomePresetDef> list)
     {
-        All = list;
+        _list = list;
         foreach (var p in list) _presets[p.PresetId] = p;
     }
 
@@ -73,4 +86,24 @@ public sealed class PresetRegistry
     }
 
     public BiomePresetDef? TryGet(string id) => _presets.TryGetValue(id, out var p) ? p : null;
+
+    public void Upsert(BiomePresetDef preset)
+    {
+        int existing = _list.FindIndex(p => string.Equals(p.PresetId, preset.PresetId, StringComparison.OrdinalIgnoreCase));
+        if (existing >= 0)
+            _list[existing] = preset;
+        else
+            _list.Add(preset);
+        _presets[preset.PresetId] = preset;
+    }
+
+    public string SavePresetToDirectory(string presetsDir, BiomePresetDef preset)
+    {
+        Directory.CreateDirectory(presetsDir);
+        string path = Path.Combine(presetsDir, $"{preset.PresetId}.json");
+        string json = JsonSerializer.Serialize(preset, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(path, json + Environment.NewLine);
+        Upsert(preset);
+        return path;
+    }
 }

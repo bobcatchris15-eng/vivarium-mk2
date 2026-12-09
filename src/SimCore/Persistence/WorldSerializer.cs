@@ -108,6 +108,7 @@ public sealed class WorldSaveData
     public List<SavedSpring> Springs { get; set; } = new();
     public List<SavedPlant> Plants { get; set; } = new();
     public List<SavedFauna> Fauna { get; set; } = new();
+    public List<string> DormantSpeciesIds { get; set; } = new();
 }
 
 /// <summary>
@@ -135,6 +136,9 @@ public static class WorldSerializer
             Aeration = (float[])sim.Substrate.Aeration.Clone(),
             PhysarumTrail = (float[])sim.Physarum.TrailMap.Clone()
         };
+
+        foreach (var d in sim.Propagules.DormantReserve)
+            data.DormantSpeciesIds.Add(d.SpeciesId);
 
         foreach (var sp in sim.Hydrology.Springs)
         {
@@ -305,6 +309,28 @@ public static class WorldSerializer
                 plant.RestoreOrganGraphState(root, attach, sp.IsElevated, sp.CarbonPool, sp.ReservePool,
                     sp.PlantAgeDays, sp.Alive, sp.FinalBurst, internodes, buds, organs);
                 sim.VascularPlants.Add(plant);
+            }
+        }
+
+        sim.Propagules.Clear();
+        for (int i = 0; i < sim.VascularPlants.Count; i++)
+        {
+            var vp = sim.VascularPlants[i];
+            sim.Propagules.RegisterSpecies(vp.Species.SpeciesId, vp.RootPosCm, vp.Genome);
+        }
+        if (data.DormantSpeciesIds.Count > 0)
+        {
+            var center = new Vec3(30f, sim.Microclimate.SampleTerrainHeightCm(30f, 30f), 30f);
+            foreach (string sid in data.DormantSpeciesIds)
+            {
+                if (!sim.Species.Flora.ContainsKey(sid)) continue;
+                bool alreadyRegistered = false;
+                for (int d = 0; d < sim.Propagules.DormantReserve.Count; d++)
+                {
+                    if (sim.Propagules.DormantReserve[d].SpeciesId == sid) { alreadyRegistered = true; break; }
+                }
+                if (!alreadyRegistered)
+                    sim.Propagules.RegisterSpecies(sid, center, Genetics.Genome.Default());
             }
         }
 

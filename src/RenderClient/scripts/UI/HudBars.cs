@@ -109,6 +109,7 @@ public partial class WorldLensBar : HBoxContainer
         Item("Pop_Save", "Save / Load…", "Ctrl+S", () => Ui.Windows.Open("SaveLoad"));
         items.AddChild(new HSeparator());
         Item("Pop_Showroom", "Potted Flora Showroom", "F9", () => Controller.ToggleShowroom(), UiKit.AccentSoft);
+        Item("Pop_MapDesigner", "Map Designer", "F10", () => Controller.ToggleMapDesigner(), UiKit.AccentSoft);
         Item("Pop_Analytics", "Ecosystem Analytics", "T", () => Ui.SideDrawer.Toggle("Analytics"));
         items.AddChild(new HSeparator());
         Item("Pop_Settings", "Settings", "", () => Ui.Windows.Open("Settings"));
@@ -502,10 +503,28 @@ public partial class ToolDock : VBoxContainer
             _optSlider.Visible = true;
             _optValue.Visible = true;
             _optSlider.MinValue = 0.30;
-            _optSlider.MaxValue = 1.40;
+            _optSlider.MaxValue = 2.20;
             _optSlider.Step = 0.05;
             _optSlider.Value = Controller.RockScale;
             _optValue.Text = $"×{Controller.RockScale:0.00}";
+
+            var styles = new (RockStyleKind Style, string Label)[]
+            {
+                (RockStyleKind.SmoothCobble, "Cobble"),
+                (RockStyleKind.VolcanicAngular, "Volcanic"),
+                (RockStyleKind.FlatSlateShale, "Slate/Shale")
+            };
+            foreach (var (st, lbl) in styles)
+            {
+                var sKind = st;
+                var b = UiKit.Button($"RockStyle_{st}", lbl, () => Controller.SetRockStyle(sKind));
+                UiKit.StyleSegmentedButton(b, Controller.SelectedRockStyle == sKind, UiKit.Accent);
+                _optExtra.AddChild(b);
+            }
+
+            var varBtn = UiKit.Button("VariantRockBtn", "Shape (V)", () => Controller.CycleRockVariant());
+            UiKit.StylePillButton(varBtn, false, UiKit.AccentSoft, 999, 9, 2);
+            _optExtra.AddChild(varBtn);
 
             var rotBtn = UiKit.Button("RotateRockBtn", "Rotate (R)", () => Controller.RotateProp());
             UiKit.StylePillButton(rotBtn, false, UiKit.Accent, 999, 9, 2);

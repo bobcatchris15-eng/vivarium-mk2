@@ -16,18 +16,103 @@ public struct Propagule
     public float AgeDays;
 }
 
+public struct DormantSpeciesEntry
+{
+    public string SpeciesId;
+    public Vec3 LastPosCm;
+    public Genome Genome;
+    public float DormantDays;
+}
+
 /// <summary>
-/// Dormant seed & spore bank supporting gap-phase ecological succession and dispersal.
+/// Dormant seed & spore bank supporting gap-phase ecological succession, diversity-preserving dispersal, and extinction resistance.
 /// </summary>
 public sealed class PropaguleBank
 {
-    public const int MaxPropagules = 256;
+    public const int MaxPropagules = 512;
+    public const int MaxPerSpecies = 16;
+    public const float MaxDormancyDays = 240f;
+
     public readonly List<Propagule> Pending = new(MaxPropagules);
+    public readonly List<DormantSpeciesEntry> DormantReserve = new(96);
+    private readonly Dictionary<string, int> _dormantIndex = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _scratchCounts = new(StringComparer.Ordinal);
+
+    public void Clear()
+    {
+        Pending.Clear();
+        DormantReserve.Clear();
+        _dormantIndex.Clear();
+    }
+
+    public void RegisterSpecies(string speciesId, Vec3 posCm, Genome genome)
+    {
+        var clamped = new Vec3(System.Math.Clamp(posCm.X, 3f, 57f), posCm.Y, System.Math.Clamp(posCm.Z, 3f, 57f));
+        if (_dormantIndex.TryGetValue(speciesId, out int idx))
+        {
+            DormantReserve[idx] = new DormantSpeciesEntry
+            {
+                SpeciesId = speciesId,
+                LastPosCm = clamped,
+                Genome = genome,
+                DormantDays = 0f
+            };
+        }
+        else
+        {
+            _dormantIndex[speciesId] = DormantReserve.Count;
+            DormantReserve.Add(new DormantSpeciesEntry
+            {
+                SpeciesId = speciesId,
+                LastPosCm = clamped,
+                Genome = genome,
+                DormantDays = 0f
+            });
+        }
+    }
 
     public void Deposit(string speciesId, Vec3 posCm, Genome genome)
     {
-        if (Pending.Count >= MaxPropagules)
-            Pending.RemoveAt(0);
+        RegisterSpecies(speciesId, posCm, genome);
+
+        int spCount = 0;
+        int oldestSpIdx = -1;
+        for (int i = 0; i < Pending.Count; i++)
+        {
+            if (Pending[i].SpeciesId == speciesId)
+            {
+                if (oldestSpIdx < 0) oldestSpIdx = i;
+                spCount++;
+            }
+        }
+
+        if (spCount >= MaxPerSpecies && oldestSpIdx >= 0)
+        {
+            Pending.RemoveAt(oldestSpIdx);
+        }
+        else if (Pending.Count >= MaxPropagules)
+        {
+            _scratchCounts.Clear();
+            for (int i = 0; i < Pending.Count; i++)
+            {
+                string id = Pending[i].SpeciesId;
+                _scratchCounts.TryGetValue(id, out int c);
+                _scratchCounts[id] = c + 1;
+            }
+            int evictIdx = 0;
+            int maxC = -1;
+            for (int i = 0; i < Pending.Count; i++)
+            {
+                int c = _scratchCounts[Pending[i].SpeciesId];
+                if (c > maxC)
+                {
+                    maxC = c;
+                    evictIdx = i;
+                }
+            }
+            Pending.RemoveAt(evictIdx);
+        }
+
         Pending.Add(new Propagule
         {
             SpeciesId = speciesId,
@@ -35,6 +120,41 @@ public sealed class PropaguleBank
             Genome = genome,
             AgeDays = 0f
         });
+    }
+
+    public void StepAge(float dtDays)
+    {
+        _scratchCounts.Clear();
+        for (int i = 0; i < Pending.Count; i++)
+        {
+            string id = Pending[i].SpeciesId;
+            _scratchCounts.TryGetValue(id, out int c);
+            _scratchCounts[id] = c + 1;
+        }
+
+        for (int i = Pending.Count - 1; i >= 0; i--)
+        {
+            var p = Pending[i];
+            p.AgeDays += dtDays;
+            if (p.AgeDays > MaxDormancyDays)
+            {
+                int c = _scratchCounts[p.SpeciesId];
+                if (c > 1 || Pending.Count >= MaxPropagules)
+                {
+                    _scratchCounts[p.SpeciesId] = c - 1;
+                    Pending.RemoveAt(i);
+                    continue;
+                }
+            }
+            Pending[i] = p;
+        }
+
+        for (int i = 0; i < DormantReserve.Count; i++)
+        {
+            var d = DormantReserve[i];
+            d.DormantDays += dtDays;
+            DormantReserve[i] = d;
+        }
     }
 
     public static bool IsRockTolerant(FloraSpeciesDef def) =>
@@ -146,14 +266,14 @@ public sealed class PropaguleBank
             Layer = OccupancyLayer.GroundMat,
             PointA = posCm,
             PointB = Vec3.Up,
-            RadiusCm = 1.2f,
+            RadiusCm = 0.75f,
             ThicknessCm = 0.5f,
             Shyness = 1f
         };
         occupancy.ScoreOrganPose(crown,
-            OccupancyLayer.Foliage | OccupancyLayer.WoodyStem | OccupancyLayer.SoftShoot | OccupancyLayer.GroundMat,
+            OccupancyLayer.WoodyStem | OccupancyLayer.GroundMat,
             out _, out float overlap);
-        if (overlap > 0.10f) return false;
+        if (overlap > 0.22f) return false;
 
         float localPar = grid.SamplePar(posCm);
         float prevPar = previousFloorPar != null && fIdx < previousFloorPar.Length ? previousFloorPar[fIdx] : localPar;

@@ -1362,4 +1362,114 @@ public class SimCoreTests
             }
         }
     }
+
+    [Fact]
+    public void Test_BakedHeightmapPreset_RoundTrips1To1()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+        var sim = new VivariumSimulation(4242UL, speciesDir, null, presetsDir, "default");
+
+        sim.ResetTerrainGentleSlope(7.2f, -0.05f, -0.085f, 0.65f);
+        sim.FlattenTerrain(28.0f, 28.0f, 6.0f, 8.25f, 1.0f);
+        sim.SetWaterTableCm(4.75f);
+        sim.Hydrology.ClearSprings();
+        var sp = sim.PlaceSpring(21.0f, 15.0f, 7.5f, 1.8f);
+        Assert.NotNull(sp);
+
+        var expectedHeights = (float[])sim.Microclimate.TerrainHeightCm.Clone();
+        var rocks = new PlacedRockDef[]
+        {
+            new() { Style = "smooth_cobble", Variant = 1, XCm = 24.5f, ZCm = 26.0f, YawDeg = 45f, Scale = 0.85f },
+            new() { Style = "volcanic_angular", Variant = 2, XCm = 32.0f, ZCm = 22.5f, YawDeg = 120f, Scale = 1.25f },
+            new() { Style = "flat_slate_shale", Variant = 0, XCm = 36.5f, ZCm = 34.0f, YawDeg = 210f, Scale = 1.10f },
+        };
+        var exported = sim.ExportCurrentAsPreset("custom_baked_test", "Custom Baked Test", 0.25f, rocks);
+
+        string tmpDir = Path.Combine(Path.GetTempPath(), $"vivarium_preset_test_{Guid.NewGuid():N}");
+        try
+        {
+            var registry = PresetRegistry.LoadFromDirectory(presetsDir);
+            string savedPath = registry.SavePresetToDirectory(tmpDir, exported);
+            Assert.True(File.Exists(savedPath));
+
+            var reloaded = PresetRegistry.LoadFromDirectory(tmpDir);
+            var sim2 = new VivariumSimulation(4242UL, speciesDir, null, tmpDir, "custom_baked_test");
+
+            Assert.Equal("custom_baked_test", sim2.ActivePreset.PresetId);
+            Assert.Equal(4.75f, sim2.Hydrology.WaterTableCm, 2);
+            Assert.Single(sim2.Hydrology.Springs);
+            Assert.Equal(21.0f, sim2.Hydrology.Springs[0].XCm, 2);
+            Assert.Equal(15.0f, sim2.Hydrology.Springs[0].ZCm, 2);
+            Assert.Equal(7.5f, sim2.Hydrology.Springs[0].FlowRateCmPerSec, 2);
+
+            for (int i = 0; i < expectedHeights.Length; i++)
+                Assert.InRange(MathF.Abs(sim2.Microclimate.TerrainHeightCm[i] - expectedHeights[i]), 0f, 0.02f);
+
+            Assert.NotNull(sim2.ActivePreset.Rocks);
+            Assert.Equal(3, sim2.ActivePreset.Rocks!.Length);
+            Assert.Equal("smooth_cobble", sim2.ActivePreset.Rocks[0].Style);
+            Assert.Equal("volcanic_angular", sim2.ActivePreset.Rocks[1].Style);
+            Assert.Equal("flat_slate_shale", sim2.ActivePreset.Rocks[2].Style);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir))
+                Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Ecology_1000DayTurnover_MaintainsDiversityAndContinuousSuccessionWithoutCollapse()
+    {
+        string speciesDir = FindDataDir("species");
+        string presetsDir = FindDataDir("presets");
+
+        foreach (string presetId in new[] { "default", "misty_cloud_forest" })
+        {
+            var sim = new VivariumSimulation(20261202UL, speciesDir, null, presetsDir, presetId);
+            int maxInitialId = sim.VascularPlants.Max(p => p.PlantId);
+            int initialDistinct = sim.VascularPlants.Select(p => p.Species.SpeciesId).Distinct().Count();
+            var snap = new SimSnapshot();
+
+            for (int tick = 1; tick <= 2000; tick++)
+            {
+                sim.Step(0.5f, 0.5f);
+                if (tick == 1000 || tick == 2000)
+                {
+                    int day = tick / 2;
+                    sim.CaptureSnapshot(snap);
+                    int count = sim.VascularPlants.Count;
+                    int distinctLiving = sim.VascularPlants.Select(p => p.Species.SpeciesId).Distinct().Count();
+                    var retained = new HashSet<string>(sim.VascularPlants.Select(p => p.Species.SpeciesId), StringComparer.Ordinal);
+                    foreach (var d in sim.Propagules.DormantReserve) retained.Add(d.SpeciesId);
+
+                    int wildRecruits = sim.VascularPlants.Count(p => p.PlantId > maxInitialId);
+                    int maxSingleSpecies = sim.VascularPlants
+                        .GroupBy(p => p.Species.SpeciesId)
+                        .Select(g => g.Count())
+                        .DefaultIfEmpty(0)
+                        .Max();
+                    int epiphytes = sim.VascularPlants.Count(p => p.IsEpiphyticOrElevated);
+                    int aquatics = sim.VascularPlants.Count(p => p.Species.Morphogenesis.GrowthMode == "aquatic_vascular");
+
+                    Assert.True(count >= 140, $"{presetId} day {day}: expected >=140 plants, got {count}");
+                    Assert.True(distinctLiving >= (int)(initialDistinct * 0.55f),
+                        $"{presetId} day {day}: expected >={(int)(initialDistinct * 0.55f)} living species, got {distinctLiving}/{initialDistinct}");
+                    Assert.True(retained.Count >= (int)(initialDistinct * 0.90f),
+                        $"{presetId} day {day}: expected >=90% species retained in living+dormant reserve, got {retained.Count}/{initialDistinct}");
+
+                    float minWildFrac = day == 500 ? 0.50f : 0.85f;
+                    Assert.True(wildRecruits >= (int)(count * minWildFrac),
+                        $"{presetId} day {day}: expected >={minWildFrac:P0} wild recruits, got {wildRecruits}/{count}");
+                    Assert.True(maxSingleSpecies <= (int)(count * 0.20f) + 1,
+                        $"{presetId} day {day}: monoculture detected ({maxSingleSpecies}/{count})");
+                    Assert.True(epiphytes >= 4, $"{presetId} day {day}: expected >=4 epiphytes, got {epiphytes}");
+                    if (presetId == "default")
+                        Assert.True(aquatics >= 4, $"{presetId} day {day}: expected >=4 aquatics, got {aquatics}");
+                    Assert.InRange(snap.MeanNitrogen, 0.12f, 1.5f);
+                }
+            }
+        }
+    }
 }

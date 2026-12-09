@@ -9,7 +9,7 @@
   "slope_x": -0.04,
   "slope_z": -0.05,
   "rock_exposure": 0.42,
-  "water_level_cm": 3.6,
+  "water_level_cm": 3.8,
   "mist_frequency": 0.35,
   "temperature_base_c": 11.0,
   "features": [
@@ -19,7 +19,7 @@
       "z_cm": 22.0,
       "radius_cm": 13.5,
       "amount_cm": 0.0,
-      "target_height_cm": 15.8,
+      "target_height_cm": 14.6,
       "steepness": 0.22,
       "outline": "round",
       "sharp": true,
@@ -31,7 +31,7 @@
       "x_cm": 20.0,
       "z_cm": 19.0,
       "radius_cm": 7.0,
-      "amount_cm": 2.4,
+      "amount_cm": 2.2,
       "bed_height_cm": null,
       "outline": "round",
       "sharp": true
@@ -40,9 +40,9 @@
       "type": "pool",
       "x_cm": 27.0,
       "z_cm": 22.5,
-      "radius_cm": 4.6,
+      "radius_cm": 4.4,
       "amount_cm": 0.0,
-      "bed_height_cm": 12.2,
+      "bed_height_cm": 13.3,
       "outline": "round",
       "sharp": true
     },
@@ -56,20 +56,26 @@
         [
           27.0,
           22.5,
-          12.2,
-          2.1
+          13.4,
+          1.4
         ],
         [
+          30.5,
+          27.0,
+          10.6,
+          1.6
+        ],
+        [
+          34.5,
           32.0,
-          29.0,
-          8.8,
-          2.3
+          7.4,
+          1.7
         ],
         [
           38.0,
           37.0,
-          5.4,
-          2.4
+          5.6,
+          1.8
         ]
       ],
       "outline": "round",

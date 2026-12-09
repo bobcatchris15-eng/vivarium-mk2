@@ -110,9 +110,9 @@ public sealed class SubstrateField
             float microbialFactor = (0.4f + 0.6f * Aeration[i]) * (0.3f + 0.7f * m) * mycorrhizalBoost;
 
             // Slow passive microbial breakdown of coarse litter (much slower than shredder conversion)
-            float passiveDecayed = CoarseLitter[i] * 0.015f * microbialFactor * dtDays;
+            float passiveDecayed = CoarseLitter[i] * 0.022f * microbialFactor * dtDays;
             CoarseLitter[i] = MathF.Max(0f, CoarseLitter[i] - passiveDecayed);
-            DissolvedNitrogen[i] = System.Math.Clamp(DissolvedNitrogen[i] + passiveDecayed * 0.12f, 0f, 3f);
+            DissolvedNitrogen[i] = System.Math.Clamp(DissolvedNitrogen[i] + passiveDecayed * 0.22f, 0f, 3f);
 
             // Faecal humus mineralizes into dissolved N rapidly
             float mineralized = FaecalHumus[i] * 0.14f * microbialFactor * dtDays;
@@ -128,12 +128,13 @@ public sealed class SubstrateField
             var tok = LitterTokens[i];
             if (!tok.Active) continue;
             tok.AgeDays += dtDays;
-            // Slow passive decay if no shredder eats it
-            tok.BiomassMg -= 0.18f * dtDays;
+            int tokCell = PosToFloorIndex(tok.PositionCm);
+            float passiveRate = 0.28f * (0.5f + 0.5f * Aeration[tokCell]) * (0.4f + 0.6f * capillaryMoisture[tokCell]);
+            tok.BiomassMg -= passiveRate * dtDays;
             if (tok.BiomassMg <= 0.05f)
             {
                 int idx = PosToFloorIndex(tok.PositionCm);
-                DissolvedNitrogen[idx] = System.Math.Clamp(DissolvedNitrogen[idx] + 0.03f, 0f, 3f);
+                AddNitrogenRadius(tok.PositionCm, 2.5f, 0.06f, 2.0f);
                 SurfaceCalcium[idx] = System.Math.Clamp(SurfaceCalcium[idx] + tok.CaRatio * 0.15f, 0f, 3f);
                 tok.Active = false;
             }
@@ -177,7 +178,34 @@ public sealed class SubstrateField
                 if (dSq > rSq) continue;
                 int idx = z * Nx + x;
                 float w = 1.0f - MathF.Sqrt(dSq / rSq);
-                DissolvedNitrogen[idx] = MathF.Max(0f, DissolvedNitrogen[idx] - amount * w);
+                DissolvedNitrogen[idx] = MathF.Max(0.025f, DissolvedNitrogen[idx] - amount * w);
+            }
+        }
+    }
+
+    public void AddNitrogenRadius(Vec3 centerCm, float radiusCm, float amount, float cap = 2.0f)
+    {
+        if (amount <= 0f || radiusCm <= 0f) return;
+        float cell = 60f / Nx;
+        float rSq = radiusCm * radiusCm;
+        int cx = System.Math.Clamp((int)(centerCm.X / cell), 0, Nx - 1);
+        int cz = System.Math.Clamp((int)(centerCm.Z / cell), 0, Nz - 1);
+        int reach = (int)MathF.Ceiling(radiusCm / cell);
+
+        for (int z = System.Math.Max(0, cz - reach); z <= System.Math.Min(Nz - 1, cz + reach); z++)
+        {
+            float zc = (z + 0.5f) * cell;
+            float dz = zc - centerCm.Z;
+            for (int x = System.Math.Max(0, cx - reach); x <= System.Math.Min(Nx - 1, cx + reach); x++)
+            {
+                float xc = (x + 0.5f) * cell;
+                float dx = xc - centerCm.X;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > rSq) continue;
+                int idx = z * Nx + x;
+                if (DissolvedNitrogen[idx] >= cap) continue;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                DissolvedNitrogen[idx] = System.Math.Clamp(DissolvedNitrogen[idx] + amount * w, 0f, cap);
             }
         }
     }

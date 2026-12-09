@@ -19,7 +19,7 @@
       "z_cm": 30.0,
       "radius_cm": 19.5,
       "amount_cm": 0.0,
-      "target_height_cm": 14.5,
+      "target_height_cm": 13.8,
       "steepness": 0.25,
       "outline": "lobed",
       "sharp": true
@@ -50,7 +50,7 @@
       "z_cm": 30.5,
       "radius_cm": 10.5,
       "amount_cm": 0.0,
-      "bed_height_cm": 2.8,
+      "bed_height_cm": 3.0,
       "outline": "round",
       "sharp": true
     }

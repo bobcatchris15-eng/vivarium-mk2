@@ -104,6 +104,32 @@ public sealed class MicroclimateGrid
         bool isPeat = preset.PresetId.Contains("peat") || preset.PresetId.Contains("fen") || preset.PresetId.Contains("bog");
         bool isRocky = preset.RockExposure > 0.25f || preset.PresetId.Contains("rock") || preset.PresetId.Contains("canyon") || preset.PresetId.Contains("tundra");
 
+        if (preset.HeightmapCm is { Length: Nx * Nz } baked)
+        {
+            for (int i = 0; i < Nx * Nz; i++)
+            {
+                float h = System.Math.Clamp(baked[i], 1.8f, 22.0f);
+                TerrainHeightCm[i] = h;
+                byte sub = 0;
+                if (h < preset.WaterLevelCm - 0.3f) sub = 1;
+                else if (isPeat) sub = 2;
+                else if (isRocky && h > preset.BaseHeightCm + preset.ReliefCm * 0.45f) sub = 3;
+                CellSubstrate[i] = sub;
+            }
+            RecomputeSlopeSubstrates(preset.WaterLevelCm);
+            _parDirty = true;
+            return;
+        }
+
+        // Pre-sample stream_path features into smooth Catmull-Rom splines
+        var streamSplines = new (float X, float Z, float Bed, float W)[]?[preset.Features.Length];
+        for (int fi = 0; fi < preset.Features.Length; fi++)
+        {
+            var f = preset.Features[fi];
+            if (f.Type == "stream_path" && f.Points is { Length: >= 2 })
+                streamSplines[fi] = SampleCatmullRomStream(f.Points, f.BedHeightCm ?? (preset.WaterLevelCm - 0.8f), f.RadiusCm);
+        }
+
         for (int z = 0; z < Nz; z++)
         {
             float zCm = (z + 0.5f) * CellZCm;
@@ -113,64 +139,86 @@ public sealed class MicroclimateGrid
                 float xCm = (x + 0.5f) * CellXCm;
                 float nx = (xCm - 30.0f) / 30.0f;
 
+                var (wxBase, wzBase) = WarpXZ(xCm, zCm, preset.Seed ^ 0x4F1BBCDCUL, 0.045f, 3.2f);
                 float h = preset.BaseHeightCm
                     + nx * preset.SlopeX * 22.0f
                     + nz * preset.SlopeZ * 22.0f
-                    + preset.ReliefCm * (0.55f * MathF.Sin(xCm * 0.14f + preset.Seed * 0.01f) * MathF.Cos(zCm * 0.13f)
-                                       + 0.30f * MathF.Sin(xCm * 0.31f - zCm * 0.27f));
+                    + preset.ReliefCm * 1.15f * Fbm2D(wxBase * 0.055f, wzBase * 0.055f, preset.Seed, 3);
 
-                foreach (var f in preset.Features)
+                if (isRocky)
+                    h += preset.ReliefCm * 0.45f * RidgedFbm2D(xCm * 0.072f, zCm * 0.072f, preset.Seed ^ 0xD1B54A32D192ED03UL, 3);
+
+                if (isPeat || preset.RockExposure <= 0.10f)
+                    h += 0.24f * Fbm2D(xCm * 0.105f, zCm * 0.105f, preset.Seed ^ 0x94D049BB133111EBUL, 2);
+
+                for (int fi = 0; fi < preset.Features.Length; fi++)
                 {
-                    float dx = xCm - f.XCm;
-                    float dz = zCm - f.ZCm;
-                    if (f.Outline == "bean")
-                    {
-                        dz += 0.35f * f.RadiusCm * MathF.Sin(dx / MathF.Max(1f, f.RadiusCm) * 1.4f);
-                    }
-                    else if (f.Outline == "lobed")
-                    {
-                        float ang = MathF.Atan2(dz, dx);
-                        float lobe = 1.0f + 0.22f * MathF.Cos(ang * 3.0f);
-                        dx /= lobe; dz /= lobe;
-                    }
-                    float distSq = dx * dx + dz * dz;
-                    float rSq = MathF.Max(1.0f, f.RadiusCm * f.RadiusCm);
-                    float falloff = f.Sharp ? 0.42f : 0.65f;
-                    float w = MathF.Exp(-distSq / (falloff * rSq));
+                    var f = preset.Features[fi];
+                    ulong fSeed = preset.Seed ^ (ulong)(fi + 1) * 0x9E3779B97F4A7C15UL;
+
                     if (f.Type is "hill" or "ridge" or "ledge")
+                    {
+                        var (wx, wz) = WarpXZ(xCm, zCm, fSeed, 0.09f, MathF.Min(3.2f, f.RadiusCm * 0.28f));
+                        float dx = wx - f.XCm;
+                        float dz = wz - f.ZCm;
+                        ApplyOutlineWarp(f.Outline, f.RadiusCm, ref dx, ref dz);
+                        float distSq = dx * dx + dz * dz;
+                        float rSq = MathF.Max(1.0f, f.RadiusCm * f.RadiusCm);
+                        float falloff = f.Sharp ? 0.42f : 0.65f;
+                        float w = MathF.Exp(-distSq / (falloff * rSq));
+                        w *= 0.86f + 0.28f * Fbm2D(xCm * 0.11f, zCm * 0.11f, fSeed, 2);
                         h += f.AmountCm * w;
+                    }
                     else if (f.Type is "terrace" or "plateau")
                     {
+                        var (wx, wz) = WarpXZ(xCm, zCm, fSeed, 0.082f, MathF.Min(3.6f, f.RadiusCm * 0.30f));
                         float dSeg;
                         if (f.X2Cm.HasValue && f.Z2Cm.HasValue)
                         {
                             float abx = f.X2Cm.Value - f.XCm;
                             float abz = f.Z2Cm.Value - f.ZCm;
-                            float apx = xCm - f.XCm;
-                            float apz = zCm - f.ZCm;
+                            float apx = wx - f.XCm;
+                            float apz = wz - f.ZCm;
                             float abLenSq = MathF.Max(1e-4f, abx * abx + abz * abz);
                             float tProj = System.Math.Clamp((apx * abx + apz * abz) / abLenSq, 0f, 1f);
                             float cx = f.XCm + abx * tProj;
                             float cz = f.ZCm + abz * tProj;
-                            dSeg = MathF.Sqrt((xCm - cx) * (xCm - cx) + (zCm - cz) * (zCm - cz));
+                            float dx = wx - cx;
+                            float dz = wz - cz;
+                            ApplyOutlineWarp(f.Outline, f.RadiusCm, ref dx, ref dz);
+                            dSeg = MathF.Sqrt(dx * dx + dz * dz);
                         }
                         else
                         {
-                            dSeg = MathF.Sqrt(distSq);
+                            float dx = wx - f.XCm;
+                            float dz = wz - f.ZCm;
+                            ApplyOutlineWarp(f.Outline, f.RadiusCm, ref dx, ref dz);
+                            dSeg = MathF.Sqrt(dx * dx + dz * dz);
                         }
                         float rEff = MathF.Max(1.0f, f.RadiusCm);
-                        float steep = System.Math.Clamp(f.Steepness, 0.08f, 0.75f);
-                        float rInner = rEff * (1.0f - steep);
-                        float rOuter = rEff * (1.0f + steep * 0.5f);
+                        float steepLocal = System.Math.Clamp(
+                            f.Steepness * (0.86f + 0.28f * Fbm2D(xCm * 0.10f, zCm * 0.10f, fSeed ^ 0x12345UL, 2)),
+                            0.10f, 0.72f);
+                        float rInner = rEff * (1.0f - steepLocal);
+                        float rOuter = rEff * (1.0f + steepLocal * 0.5f);
                         float tw = dSeg <= rInner ? 1.0f
                             : dSeg >= rOuter ? 0.0f
                             : 1.0f - SmoothStep01((dSeg - rInner) / MathF.Max(0.01f, rOuter - rInner));
                         if (tw > 0f)
                         {
                             if (f.TargetHeightCm.HasValue)
-                                h = MathF.Max(h, h * (1f - tw) + f.TargetHeightCm.Value * tw);
+                            {
+                                float topRelief = Fbm2D(xCm * 0.09f, zCm * 0.09f, fSeed ^ 0x517CC1B7UL, 3)
+                                    * MathF.Min(0.85f, 0.35f + preset.ReliefCm * 0.55f);
+                                float targetH = f.TargetHeightCm.Value + topRelief;
+                                if (isRocky && tw > 0.05f && tw < 0.95f)
+                                    targetH += 0.14f * MathF.Sin(tw * MathF.PI * 2.0f);
+                                h = MathF.Max(h, h * (1f - tw) + targetH * tw);
+                            }
                             else
+                            {
                                 h += f.AmountCm * tw;
+                            }
                         }
                     }
                     else if (f.Type == "escarpment")
@@ -184,9 +232,9 @@ public sealed class MicroclimateGrid
                         {
                             float ux = ex / len;
                             float uz = ez / len;
-                            // Perpendicular signed distance: left-hand normal (-uz, ux) is the high side
-                            float apx = xCm - f.XCm;
-                            float apz = zCm - f.ZCm;
+                            var (wx, wz) = WarpXZ(xCm, zCm, fSeed, 0.068f, MathF.Min(4.0f, f.RadiusCm * 0.38f));
+                            float apx = wx - f.XCm;
+                            float apz = wz - f.ZCm;
                             float signedD = -uz * apx + ux * apz;
                             float band = MathF.Max(1.2f, f.RadiusCm * System.Math.Clamp(f.Steepness, 0.08f, 0.9f));
                             float ew = SmoothStep01((signedD + band) / (2.0f * band));
@@ -200,67 +248,81 @@ public sealed class MicroclimateGrid
                             if (ew > 0f)
                             {
                                 if (f.TargetHeightCm.HasValue)
-                                    h = MathF.Max(h, h * (1f - ew) + f.TargetHeightCm.Value * ew);
+                                {
+                                    float topRelief = Fbm2D(xCm * 0.09f, zCm * 0.09f, fSeed ^ 0x517CC1B7UL, 3)
+                                        * MathF.Min(0.85f, 0.35f + preset.ReliefCm * 0.55f);
+                                    h = MathF.Max(h, h * (1f - ew) + (f.TargetHeightCm.Value + topRelief) * ew);
+                                }
                                 else
+                                {
                                     h += f.AmountCm * ew;
+                                }
                             }
                         }
                     }
                     else if (f.Type == "pool")
                     {
+                        var (wx, wz) = WarpXZ(xCm, zCm, fSeed, 0.11f, MathF.Min(2.3f, f.RadiusCm * 0.28f));
+                        float dx = wx - f.XCm;
+                        float dz = wz - f.ZCm;
+                        ApplyOutlineWarp(f.Outline, f.RadiusCm, ref dx, ref dz);
                         float rEff = MathF.Max(1.0f, f.RadiusCm);
-                        float d = MathF.Sqrt(distSq);
-                        if (d < rEff * 1.45f)
+                        float d = MathF.Sqrt(dx * dx + dz * dz);
+                        if (d < rEff * 1.42f)
                         {
-                            float rInner = rEff * 0.50f;
-                            float rOuter = rEff * 1.45f;
+                            float rInner = rEff * 0.28f;
+                            float rOuter = rEff * 1.42f;
                             float pw = d <= rInner ? 1.0f
-                                : 1.0f - SmoothStep01((d - rInner) / MathF.Max(0.01f, rOuter - rInner));
-                            float bed = f.BedHeightCm ?? (h - f.AmountCm);
+                                : MathF.Pow(1.0f - SmoothStep01((d - rInner) / MathF.Max(0.01f, rOuter - rInner)), 1.35f);
+                            float baseBed = f.BedHeightCm ?? (h - f.AmountCm);
+                            float bed = MathF.Max(1.8f, baseBed + 0.10f * Fbm2D(xCm * 0.14f, zCm * 0.14f, fSeed, 2));
                             float target = h * (1f - pw) + bed * pw;
                             h = MathF.Min(h, target);
                         }
                     }
-                    else if (f.Type == "stream_path" && f.Points is { Length: >= 2 })
+                    else if (f.Type == "stream_path" && streamSplines[fi] is { Length: >= 2 } spline)
                     {
+                        var (wx, wz) = WarpXZ(xCm, zCm, fSeed, 0.10f, MathF.Min(1.5f, f.RadiusCm * 0.45f));
                         float bestDist = float.MaxValue;
-                        float bestBed = f.BedHeightCm ?? (preset.WaterLevelCm - 1.2f);
+                        float bestBed = f.BedHeightCm ?? (preset.WaterLevelCm - 0.8f);
                         float bestW = MathF.Max(0.8f, f.RadiusCm);
-                        for (int pi = 0; pi < f.Points.Length - 1; pi++)
+                        for (int pi = 0; pi < spline.Length - 1; pi++)
                         {
-                            var p0 = f.Points[pi];
-                            var p1 = f.Points[pi + 1];
-                            if (p0.Length < 2 || p1.Length < 2) continue;
-                            float sx = p1[0] - p0[0];
-                            float sz = p1[1] - p0[1];
+                            var p0 = spline[pi];
+                            var p1 = spline[pi + 1];
+                            float sx = p1.X - p0.X;
+                            float sz = p1.Z - p0.Z;
                             float sLenSq = MathF.Max(1e-4f, sx * sx + sz * sz);
-                            float tSeg = System.Math.Clamp(((xCm - p0[0]) * sx + (zCm - p0[1]) * sz) / sLenSq, 0f, 1f);
-                            float cx = p0[0] + sx * tSeg;
-                            float cz = p0[1] + sz * tSeg;
-                            float d = MathF.Sqrt((xCm - cx) * (xCm - cx) + (zCm - cz) * (zCm - cz));
+                            float tSeg = System.Math.Clamp(((wx - p0.X) * sx + (wz - p0.Z) * sz) / sLenSq, 0f, 1f);
+                            float cx = p0.X + sx * tSeg;
+                            float cz = p0.Z + sz * tSeg;
+                            float d = MathF.Sqrt((wx - cx) * (wx - cx) + (wz - cz) * (wz - cz));
                             if (d < bestDist)
                             {
                                 bestDist = d;
-                                float b0 = p0.Length >= 3 ? p0[2] : (f.BedHeightCm ?? preset.WaterLevelCm - 1.2f);
-                                float b1 = p1.Length >= 3 ? p1[2] : b0;
-                                float w0 = p0.Length >= 4 ? p0[3] : f.RadiusCm;
-                                float w1 = p1.Length >= 4 ? p1[3] : w0;
-                                bestBed = b0 + (b1 - b0) * tSeg;
-                                bestW = MathF.Max(0.8f, w0 + (w1 - w0) * tSeg);
+                                bestBed = p0.Bed + (p1.Bed - p0.Bed) * tSeg;
+                                bestW = MathF.Max(0.8f, p0.W + (p1.W - p0.W) * tSeg);
                             }
                         }
-                        if (bestDist < bestW * 1.90f)
+                        if (bestDist < bestW * 1.45f)
                         {
-                            float wInner = bestW * 0.42f;
-                            float wOuter = bestW * 1.90f;
+                            float wInner = bestW * 0.18f;
+                            float wOuter = bestW * 1.45f;
                             float mask = bestDist <= wInner ? 1.0f
-                                : 1.0f - SmoothStep01((bestDist - wInner) / MathF.Max(0.01f, wOuter - wInner));
-                            float target = h * (1f - mask) + bestBed * mask;
+                                : MathF.Pow(1.0f - SmoothStep01((bestDist - wInner) / MathF.Max(0.01f, wOuter - wInner)), 1.35f);
+                            float bed = MathF.Max(1.8f, bestBed + 0.07f * Fbm2D(xCm * 0.18f, zCm * 0.18f, fSeed, 2));
+                            float target = h * (1f - mask) + bed * mask;
                             h = MathF.Min(h, target);
                         }
                     }
                     else if (f.Type == "basin")
                     {
+                        float dx = xCm - f.XCm;
+                        float dz = zCm - f.ZCm;
+                        ApplyOutlineWarp(f.Outline, f.RadiusCm, ref dx, ref dz);
+                        float distSq = dx * dx + dz * dz;
+                        float rSq = MathF.Max(1.0f, f.RadiusCm * f.RadiusCm);
+                        float w = MathF.Exp(-distSq / ((f.Sharp ? 0.42f : 0.65f) * rSq));
                         h -= f.AmountCm * w;
                         if (f.BedHeightCm.HasValue && distSq < rSq * 0.95f)
                         {
@@ -271,6 +333,12 @@ public sealed class MicroclimateGrid
                     }
                     else if (f.Type == "channel")
                     {
+                        float dx = xCm - f.XCm;
+                        float dz = zCm - f.ZCm;
+                        ApplyOutlineWarp(f.Outline, f.RadiusCm, ref dx, ref dz);
+                        float distSq = dx * dx + dz * dz;
+                        float rSq = MathF.Max(1.0f, f.RadiusCm * f.RadiusCm);
+                        float w = MathF.Exp(-distSq / ((f.Sharp ? 0.42f : 0.65f) * rSq));
                         if (f.BedHeightCm.HasValue && distSq < rSq * 0.95f)
                         {
                             float blend = MathF.Exp(-distSq / (0.42f * rSq)) * 0.68f;
@@ -284,12 +352,6 @@ public sealed class MicroclimateGrid
                     }
                 }
 
-                if (h < preset.WaterLevelCm)
-                {
-                    float d = MathF.Min(1.0f, (preset.WaterLevelCm - h) / 2.2f);
-                    h -= 0.30f * d * d * (3.0f - 2.0f * d);
-                }
-
                 h = System.Math.Clamp(h, 1.8f, 22.0f);
                 int idx = z * Nx + x;
                 TerrainHeightCm[idx] = h;
@@ -299,6 +361,28 @@ public sealed class MicroclimateGrid
                 else if (isPeat) sub = 2; // peat
                 else if (isRocky && h > preset.BaseHeightCm + preset.ReliefCm * 0.45f) sub = 3; // rock
                 CellSubstrate[idx] = sub;
+            }
+        }
+
+        // Selective post-smoothing pass to soften feature-join creases while preserving steep rocky cliffs
+        var heightSnapshot = new float[TerrainHeightCm.Length];
+        Array.Copy(TerrainHeightCm, heightSnapshot, TerrainHeightCm.Length);
+        for (int z = 1; z < Nz - 1; z++)
+        {
+            for (int x = 1; x < Nx - 1; x++)
+            {
+                int idx = z * Nx + x;
+                float hC = heightSnapshot[idx];
+                float avg = 0.25f * (heightSnapshot[idx - 1] + heightSnapshot[idx + 1] + heightSnapshot[idx - Nx] + heightSnapshot[idx + Nx]);
+                if (MathF.Abs(hC - avg) < 1.15f)
+                {
+                    float smoothed = System.Math.Clamp(hC + (avg - hC) * 0.22f, 1.8f, 22.0f);
+                    TerrainHeightCm[idx] = smoothed;
+                    if (smoothed < preset.WaterLevelCm - 0.3f)
+                        CellSubstrate[idx] = 1;
+                    else if (CellSubstrate[idx] == 1 && smoothed >= preset.WaterLevelCm - 0.3f)
+                        CellSubstrate[idx] = (byte)(isPeat ? 2 : 0);
+                }
             }
         }
 
@@ -360,6 +444,130 @@ public sealed class MicroclimateGrid
     {
         float c = System.Math.Clamp(t, 0f, 1f);
         return c * c * (3f - 2f * c);
+    }
+
+    private static void ApplyOutlineWarp(string? outline, float radiusCm, ref float dx, ref float dz)
+    {
+        if (outline == "bean")
+        {
+            dz += 0.35f * radiusCm * MathF.Sin(dx / MathF.Max(1f, radiusCm) * 1.4f);
+        }
+        else if (outline == "lobed")
+        {
+            float ang = MathF.Atan2(dz, dx);
+            float lobe = 1.0f + 0.22f * MathF.Cos(ang * 3.0f);
+            dx /= lobe;
+            dz /= lobe;
+        }
+    }
+
+    private static (float X, float Z, float Bed, float W)[] SampleCatmullRomStream(float[][] points, float defaultBed, float defaultW)
+    {
+        var ctrl = new List<(float X, float Z, float Bed, float W)>(points.Length);
+        for (int i = 0; i < points.Length; i++)
+        {
+            var p = points[i];
+            if (p.Length < 2) continue;
+            float bed = p.Length >= 3 ? p[2] : defaultBed;
+            float w = p.Length >= 4 ? p[3] : defaultW;
+            ctrl.Add((p[0], p[1], bed, w));
+        }
+        if (ctrl.Count < 2) return [];
+
+        const int subSegs = 6;
+        var result = new List<(float X, float Z, float Bed, float W)>((ctrl.Count - 1) * subSegs + 1);
+        for (int i = 0; i < ctrl.Count - 1; i++)
+        {
+            var p0 = ctrl[System.Math.Max(0, i - 1)];
+            var p1 = ctrl[i];
+            var p2 = ctrl[i + 1];
+            var p3 = ctrl[System.Math.Min(ctrl.Count - 1, i + 2)];
+
+            for (int s = 0; s < subSegs; s++)
+            {
+                float t = (float)s / subSegs;
+                float t2 = t * t;
+                float t3 = t2 * t;
+                float x = 0.5f * ((2f * p1.X) + (-p0.X + p2.X) * t + (2f * p0.X - 5f * p1.X + 4f * p2.X - p3.X) * t2 + (-p0.X + 3f * p1.X - 3f * p2.X + p3.X) * t3);
+                float z = 0.5f * ((2f * p1.Z) + (-p0.Z + p2.Z) * t + (2f * p0.Z - 5f * p1.Z + 4f * p2.Z - p3.Z) * t2 + (-p0.Z + 3f * p1.Z - 3f * p2.Z + p3.Z) * t3);
+                float bed = p1.Bed + (p2.Bed - p1.Bed) * t;
+                float w = p1.W + (p2.W - p1.W) * t;
+                result.Add((x, z, bed, w));
+            }
+        }
+        result.Add(ctrl[^1]);
+        return result.ToArray();
+    }
+
+    private static float Hash2D(int ix, int iz, ulong seed)
+    {
+        unchecked
+        {
+            ulong h = seed ^ ((ulong)(uint)ix * 0x9E3779B97F4A7C15UL) ^ ((ulong)(uint)iz * 0xBF58476D1CE4E5B9UL);
+            h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9UL;
+            h = (h ^ (h >> 27)) * 0x94D049BB133111EBUL;
+            h ^= h >> 31;
+            return ((h & 0xFFFFFFUL) / (float)0xFFFFFFUL) * 2.0f - 1.0f;
+        }
+    }
+
+    private static float ValueNoise2D(float x, float z, ulong seed)
+    {
+        int ix = (int)MathF.Floor(x);
+        int iz = (int)MathF.Floor(z);
+        float fx = x - ix;
+        float fz = z - iz;
+        float ux = fx * fx * fx * (fx * (fx * 6f - 15f) + 10f);
+        float uz = fz * fz * fz * (fz * (fz * 6f - 15f) + 10f);
+
+        float v00 = Hash2D(ix, iz, seed);
+        float v10 = Hash2D(ix + 1, iz, seed);
+        float v01 = Hash2D(ix, iz + 1, seed);
+        float v11 = Hash2D(ix + 1, iz + 1, seed);
+
+        float a = v00 + (v10 - v00) * ux;
+        float b = v01 + (v11 - v01) * ux;
+        return a + (b - a) * uz;
+    }
+
+    private static float Fbm2D(float x, float z, ulong seed, int octaves = 3, float lacunarity = 2.05f, float gain = 0.48f)
+    {
+        float sum = 0f;
+        float amp = 1f;
+        float norm = 0f;
+        float freq = 1f;
+        for (int i = 0; i < octaves; i++)
+        {
+            sum += amp * ValueNoise2D(x * freq, z * freq, seed ^ ((ulong)i * 0x517CC1B727220A95UL));
+            norm += amp;
+            amp *= gain;
+            freq *= lacunarity;
+        }
+        return norm > 0f ? sum / norm : 0f;
+    }
+
+    private static float RidgedFbm2D(float x, float z, ulong seed, int octaves = 3)
+    {
+        float sum = 0f;
+        float amp = 1f;
+        float norm = 0f;
+        float freq = 1f;
+        for (int i = 0; i < octaves; i++)
+        {
+            float n = 1f - MathF.Abs(ValueNoise2D(x * freq, z * freq, seed ^ ((ulong)i * 0x94D049BB133111EBUL)));
+            sum += amp * n * n;
+            norm += amp;
+            amp *= 0.48f;
+            freq *= 2.08f;
+        }
+        return norm > 0f ? (sum / norm) - 0.5f : 0f;
+    }
+
+    private static (float wx, float wz) WarpXZ(float xCm, float zCm, ulong seed, float freq, float ampCm)
+    {
+        float dx = Fbm2D(xCm * freq, zCm * freq, seed ^ 0xA24BAED4963EE407UL, 2) * ampCm;
+        float dz = Fbm2D(xCm * freq + 17.3f, zCm * freq - 11.7f, seed ^ 0x9FB21C651E98DF25UL, 2) * ampCm;
+        return (xCm + dx, zCm + dz);
     }
 
     public void RecomputeSlopeSubstrates(float waterLevelCm, float rockSlopeNy = 0.78f, float rockMinHeightCm = 9.5f)
@@ -544,6 +752,86 @@ public sealed class MicroclimateGrid
             _parDirty = true;
         }
         return modified;
+    }
+
+    public void FlattenTerrain(float xCm, float zCm, float radiusCm, float targetHeightCm, float strength)
+    {
+        float rSq = MathF.Max(1.0f, radiusCm * radiusCm);
+        float target = System.Math.Clamp(targetHeightCm, 1.8f, 22.0f);
+        float k = System.Math.Clamp(strength, 0f, 1f);
+        for (int z = 1; z < Nz - 1; z++)
+        {
+            float cz = (z + 0.5f) * CellZCm;
+            for (int x = 1; x < Nx - 1; x++)
+            {
+                int idx = z * Nx + x;
+                if (!InHexMask[idx]) continue;
+                float cx = (x + 0.5f) * CellXCm;
+                float dSq = (cx - xCm) * (cx - xCm) + (cz - zCm) * (cz - zCm);
+                if (dSq > rSq) continue;
+                float w = 1.0f - MathF.Sqrt(dSq / rSq);
+                float alpha = System.Math.Clamp(w * w * k, 0f, 1f);
+                TerrainHeightCm[idx] = System.Math.Clamp(TerrainHeightCm[idx] + (target - TerrainHeightCm[idx]) * alpha, 1.8f, 22.0f);
+            }
+        }
+        RecomputeSlopeSubstrates(ActiveWaterLevelCm);
+        _parDirty = true;
+    }
+
+    public void SetFlatTerrain(float heightCm)
+    {
+        float h = System.Math.Clamp(heightCm, 1.8f, 22.0f);
+        for (int i = 0; i < Nx * Nz; i++)
+        {
+            TerrainHeightCm[i] = h;
+            CellSubstrate[i] = (byte)(h < ActiveWaterLevelCm - 0.3f ? 1 : 0);
+        }
+        RecomputeSlopeSubstrates(ActiveWaterLevelCm);
+        _parDirty = true;
+    }
+
+    public void SetGentleSlopeTerrain(float baseHeightCm, float slopeX, float slopeZ, float reliefCm, ulong seed)
+    {
+        for (int z = 0; z < Nz; z++)
+        {
+            float zCm = (z + 0.5f) * CellZCm;
+            float nz = (zCm - 30.0f) / 30.0f;
+            for (int x = 0; x < Nx; x++)
+            {
+                float xCm = (x + 0.5f) * CellXCm;
+                float nx = (xCm - 30.0f) / 30.0f;
+                var (wx, wz) = WarpXZ(xCm, zCm, seed ^ 0x4F1BBCDCUL, 0.045f, 3.0f);
+                float h = baseHeightCm
+                    + nx * slopeX * 22.0f
+                    + nz * slopeZ * 22.0f
+                    + reliefCm * Fbm2D(wx * 0.055f, wz * 0.055f, seed, 3);
+                h = System.Math.Clamp(h, 1.8f, 22.0f);
+                int idx = z * Nx + x;
+                TerrainHeightCm[idx] = h;
+                CellSubstrate[idx] = (byte)(h < ActiveWaterLevelCm - 0.3f ? 1 : 0);
+            }
+        }
+        RecomputeSlopeSubstrates(ActiveWaterLevelCm);
+        _parDirty = true;
+    }
+
+    public void SmoothAllTerrain(float strength = 0.35f)
+    {
+        float k = System.Math.Clamp(strength, 0f, 1f);
+        var snap = new float[TerrainHeightCm.Length];
+        Array.Copy(TerrainHeightCm, snap, snap.Length);
+        for (int z = 1; z < Nz - 1; z++)
+        {
+            for (int x = 1; x < Nx - 1; x++)
+            {
+                int idx = z * Nx + x;
+                if (!InHexMask[idx]) continue;
+                float avg = 0.25f * (snap[idx - 1] + snap[idx + 1] + snap[idx - Nx] + snap[idx + Nx]);
+                TerrainHeightCm[idx] = System.Math.Clamp(snap[idx] + (avg - snap[idx]) * k, 1.8f, 22.0f);
+            }
+        }
+        RecomputeSlopeSubstrates(ActiveWaterLevelCm);
+        _parDirty = true;
     }
 
     public float SampleTerrainHeightCm(float xCm, float zCm)

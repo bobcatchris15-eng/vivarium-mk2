@@ -65,8 +65,12 @@ public partial class VivariumController : Node3D
     private Node3D _speciesFaunaRoot = null!;
     private MultiMesh _litterMultiMesh = null!;
     private Node3D _rockKitRoot = null!;
+    private Node3D _userRocksRoot = null!;
     private ShaderMaterial _rockKitMat = null!;
     private ShaderMaterial _cobbleRockMat = null!;
+    private ShaderMaterial _volcanicRockMat = null!;
+    private ShaderMaterial _slateRockMat = null!;
+    private readonly Dictionary<RockStyleKind, Mesh[]> _rockStyleMeshes = new();
     private readonly Dictionary<string, (MultiMesh Mm, MultiMeshInstance3D Inst)> _rockKitPools = new(StringComparer.Ordinal);
     private MultiMeshInstance3D _moteInst = null!;
     private MultiMesh _moteMultiMesh = null!;
@@ -166,9 +170,9 @@ public partial class VivariumController : Node3D
     public WorldHit SelectedHit => _selectedHit;
     public string? HoverPreviewError => _hoverPreviewError;
     public float HoverSuitability => _hoverSuitability;
-    public float SculptRadiusM => _sculptRadiusM;
+    public float SculptRadiusM { get => _sculptRadiusM; set => _sculptRadiusM = Mathf.Clamp(value, 0.25f, 2.50f); }
     public float WaterRadiusM => _waterRadiusM;
-    public float SpringFlowRate => _springFlowRate;
+    public float SpringFlowRate { get => _springFlowRate; set => _springFlowRate = Mathf.Clamp(value, 0.5f, 16.0f); }
     public float NutrientRadiusM => _nutrientRadiusM;
     public float RockScale => _rockScale;
     public float RockHeadingRad => _rockHeadingRad;
@@ -266,6 +270,8 @@ public partial class VivariumController : Node3D
     private string ResolveRepoRoot()
     {
         string proj = ProjectSettings.GlobalizePath("res://");
+        if (string.IsNullOrWhiteSpace(proj))
+            proj = Path.GetDirectoryName(OS.GetExecutablePath()) ?? AppContext.BaseDirectory;
         var dir = new DirectoryInfo(proj);
         while (dir != null)
         {
@@ -315,6 +321,10 @@ public partial class VivariumController : Node3D
             _rockKitMat.SetShaderParameter("island_diameter_m", _sim.IslandDiameterM);
         if (_cobbleRockMat != null)
             _cobbleRockMat.SetShaderParameter("island_diameter_m", _sim.IslandDiameterM);
+        if (_volcanicRockMat != null)
+            _volcanicRockMat.SetShaderParameter("island_diameter_m", _sim.IslandDiameterM);
+        if (_slateRockMat != null)
+            _slateRockMat.SetShaderParameter("island_diameter_m", _sim.IslandDiameterM);
         if (_sim.TerrainDirty)
         {
             var (topRim, under) = TerrainMeshBuilder.BuildFloatingHexIsland(
@@ -714,6 +724,8 @@ public partial class VivariumController : Node3D
 
         _propsRoot = new Node3D { Name = "PhotogrammetryProps" };
         AddChild(_propsRoot);
+        _userRocksRoot = new Node3D { Name = "UserPlacedRocks" };
+        AddChild(_userRocksRoot);
         PopulateBiomeProps(_sim.ActivePreset.PresetId);
 
         _waterMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/shallow_water.gdshader") };
@@ -772,7 +784,7 @@ public partial class VivariumController : Node3D
 
     private readonly List<(Vector3 Center, float Radius)> _cameraObstacles = new();
 
-    private void PopulateBiomeProps(string presetId)
+    private void PopulateBiomeProps(string presetId, PlacedRockDef[]? overrideUserRocks = null)
     {
         _placedRocks.Clear();
         _cameraObstacles.Clear();
@@ -780,6 +792,11 @@ public partial class VivariumController : Node3D
         _sim.Microclimate.ClearHardscapeProps();
         foreach (Node c in _propsRoot.GetChildren())
             c.QueueFree();
+        if (_userRocksRoot != null)
+        {
+            foreach (Node c in _userRocksRoot.GetChildren())
+                c.QueueFree();
+        }
 
         bool isAridOrCold = presetId.Contains("arid") || presetId.Contains("tundra") || presetId.Contains("rock");
         bool isDeepWater = presetId.Contains("deep_inlet") || presetId.Contains("isolated_pond");
@@ -863,228 +880,24 @@ public partial class VivariumController : Node3D
 
         PopulateGeologicalRocks(presetId);
 
+        var rocksToSpawn = overrideUserRocks ?? _sim.ActivePreset.Rocks;
+        if (rocksToSpawn is { Length: > 0 })
+        {
+            for (int i = 0; i < rocksToSpawn.Length; i++)
+            {
+                var r = rocksToSpawn[i];
+                SpawnUserRock(ParseRockStyle(r.Style), r.Variant, new Vec3(r.XCm, 0f, r.ZCm), r.YawDeg, r.Scale);
+            }
+        }
+
         // Remove any initial ground plants that overlap newly registered prop footprints
         _sim.VascularPlants.RemoveAll(p => !p.IsEpiphyticOrElevated && _sim.Microclimate.IsBlockedByHardscapeOrRoot(p.RootPosCm.X, p.RootPosCm.Z, 0.25f));
     }
 
     private void PopulateGeologicalRocks(string presetId)
     {
-        if (_rockKitPools.Count == 0) return;
-
-        var usedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var kv in _rockKitPools)
-        {
             kv.Value.Mm.VisibleInstanceCount = 0;
-            usedCounts[kv.Key] = 0;
-        }
-
-        void TryAddRock(string key, Transform3D xform)
-        {
-            if (!_rockKitPools.TryGetValue(key, out var pool)) return;
-            int idx = usedCounts[key];
-            if (idx >= pool.Mm.InstanceCount) return;
-            pool.Mm.SetInstanceTransform(idx, xform);
-            usedCounts[key] = idx + 1;
-        }
-
-        var rng = new DeterministicRng(_sim.WorldSeed ^ 0x524F434BUL);
-        float cellX = _sim.Microclimate.CellXCm;
-        float cellZ = _sim.Microclimate.CellZCm;
-        float apothemSim = _sim.Microclimate.Hex.ApothemM / S;
-
-        bool TooCloseToPilotTree(float xSim, float zSim, float padSim = 2.8f)
-        {
-            if (_sim.PilotTree == null) return false;
-            var w = _sim.Microclimate.Hex.SimToWorldXZScaled(xSim, zSim);
-            float r = _sim.PilotTree.Def.TrunkRadiusM + padSim * S;
-            float dx = w.X - _sim.PilotTree.AnchorM.X;
-            float dz = w.Y - _sim.PilotTree.AnchorM.Y;
-            return dx * dx + dz * dz < r * r;
-        }
-
-        // 1. Cliff Ledge Slabs embedded into steep rock faces (CellSubstrate == 3)
-        var slabPlacedCells = new List<(int X, int Z)>(64);
-        for (int z = 4; z < MicroclimateGrid.Nz - 4; z++)
-        {
-            for (int x = 4; x < MicroclimateGrid.Nx - 4; x++)
-            {
-                int idx = z * MicroclimateGrid.Nx + x;
-                if (!_sim.Microclimate.InHexMask[idx] || _sim.Microclimate.CellSubstrate[idx] != 3) continue;
-                float xSim = (x + 0.5f) * cellX;
-                float zSim = (z + 0.5f) * cellZ;
-                if (!_sim.Microclimate.Hex.ContainsSim(xSim, zSim, 4.0f) || TooCloseToPilotTree(xSim, zSim)) continue;
-
-                bool spaced = true;
-                for (int i = 0; i < slabPlacedCells.Count; i++)
-                {
-                    int dx = slabPlacedCells[i].X - x;
-                    int dz = slabPlacedCells[i].Z - z;
-                    if (dx * dx + dz * dz < 10) { spaced = false; break; }
-                }
-                if (!spaced) continue;
-                if (rng.NextFloat() > 0.62f) continue;
-
-                var nrm = _sim.Microclimate.SampleTerrainNormal(xSim, zSim);
-                Vector3 cliffN = new(nrm.X, nrm.Y, nrm.Z);
-                if (cliffN.LengthSquared() < 1e-6f) cliffN = Vector3.Up;
-                cliffN = cliffN.Normalized();
-
-                float yM = _sim.Microclimate.SampleTerrainHeightCm(xSim, zSim) * S - 0.04f;
-                Vector3 posM = new((xSim - 30f) * S - cliffN.X * 0.06f, yM, (zSim - 30f) * S - cliffN.Z * 0.06f);
-                float yaw = Mathf.Atan2(cliffN.X, cliffN.Z) + rng.Range(-0.45f, 0.45f);
-                float sc = rng.Range(0.75f, 1.35f);
-                Basis b = Basis.Identity
-                    .Rotated(Vector3.Up, yaw)
-                    .Rotated(Vector3.Right, rng.Range(-0.18f, 0.14f))
-                    .Rotated(Vector3.Forward, rng.Range(-0.12f, 0.12f))
-                    .Scaled(new Vector3(sc, sc * rng.Range(0.85f, 1.20f), sc * rng.Range(0.85f, 1.15f)));
-
-                string key = $"cliff_ledge_slab_{rng.RangeInt(0, 3)}";
-                TryAddRock(key, new Transform3D(b, posM));
-                slabPlacedCells.Add((x, z));
-                _sim.Microclimate.AddHardscapeProp(new Vec3(xSim, yM / S, zSim), 1.4f * sc);
-            }
-        }
-
-        // 2. Talus Boulders clustered at the foot of steep cliffs
-        var talusPlacedCells = new List<(int X, int Z)>(64);
-        for (int z = 4; z < MicroclimateGrid.Nz - 4; z++)
-        {
-            for (int x = 4; x < MicroclimateGrid.Nx - 4; x++)
-            {
-                int idx = z * MicroclimateGrid.Nx + x;
-                if (!_sim.Microclimate.InHexMask[idx] || _sim.Hydrology.WaterDepthCm[idx] > 0.05f) continue;
-                float xSim = (x + 0.5f) * cellX;
-                float zSim = (z + 0.5f) * cellZ;
-                if (!_sim.Microclimate.Hex.ContainsSim(xSim, zSim, 4.5f) || TooCloseToPilotTree(xSim, zSim)) continue;
-
-                float ny = _sim.Microclimate.SampleTerrainNormal(xSim, zSim).Y;
-                if (ny < 0.84f) continue;
-
-                bool nearCliff = false;
-                for (int dz = -2; dz <= 2 && !nearCliff; dz++)
-                {
-                    for (int dx = -2; dx <= 2; dx++)
-                    {
-                        if (dx == 0 && dz == 0) continue;
-                        int nIdx = (z + dz) * MicroclimateGrid.Nx + (x + dx);
-                        if (_sim.Microclimate.CellSubstrate[nIdx] == 3) { nearCliff = true; break; }
-                    }
-                }
-                if (!nearCliff) continue;
-
-                bool spaced = true;
-                for (int i = 0; i < talusPlacedCells.Count; i++)
-                {
-                    int dx = talusPlacedCells[i].X - x;
-                    int dz = talusPlacedCells[i].Z - z;
-                    if (dx * dx + dz * dz < 6) { spaced = false; break; }
-                }
-                if (!spaced || rng.NextFloat() > 0.58f) continue;
-
-                int cluster = rng.RangeInt(1, 4);
-                for (int c = 0; c < cluster; c++)
-                {
-                    float px = xSim + rng.Range(-0.55f, 0.55f);
-                    float pz = zSim + rng.Range(-0.55f, 0.55f);
-                    float py = _sim.Microclimate.SampleTerrainHeightCm(px, pz) * S - 0.015f;
-                    Vector3 posM = new((px - 30f) * S, py, (pz - 30f) * S);
-                    float sc = rng.Range(0.55f, 1.25f) * (c == 0 ? 1.1f : 0.72f);
-                    Basis b = Basis.Identity
-                        .Rotated(Vector3.Up, rng.Range(0f, Mathf.Tau))
-                        .Rotated(Vector3.Right, rng.Range(-0.35f, 0.35f))
-                        .Rotated(Vector3.Forward, rng.Range(-0.35f, 0.35f))
-                        .Scaled(new Vector3(sc, sc * rng.Range(0.8f, 1.2f), sc * rng.Range(0.85f, 1.15f)));
-                    TryAddRock($"talus_boulder_{rng.RangeInt(0, 3)}", new Transform3D(b, posM));
-                }
-                talusPlacedCells.Add((x, z));
-            }
-        }
-
-        // 3. River Cobbles strictly in creek beds and within ~2.5 cm of wet splash banks
-        for (int z = 3; z < MicroclimateGrid.Nz - 3; z++)
-        {
-            for (int x = 3; x < MicroclimateGrid.Nx - 3; x++)
-            {
-                int idx = z * MicroclimateGrid.Nx + x;
-                if (!_sim.Microclimate.InHexMask[idx]) continue;
-                float wd = _sim.Hydrology.WaterDepthCm[idx];
-                bool nearWater = wd > 0.05f;
-                if (!nearWater)
-                {
-                    for (int dz = -2; dz <= 2 && !nearWater; dz++)
-                        for (int dx = -2; dx <= 2; dx++)
-                            if (_sim.Hydrology.WaterDepthCm[(z + dz) * MicroclimateGrid.Nx + (x + dx)] > 0.08f)
-                                { nearWater = true; break; }
-                }
-                if (!nearWater) continue;
-
-                int count = wd > 0.8f ? 3 : (wd > 0.05f ? 2 : 1);
-                if (wd <= 0.05f && rng.NextFloat() > 0.45f) continue;
-
-                for (int c = 0; c < count; c++)
-                {
-                    float pxSim = (x + rng.Range(0.1f, 0.9f)) * cellX;
-                    float pzSim = (z + rng.Range(0.1f, 0.9f)) * cellZ;
-                    if (!_sim.Microclimate.Hex.ContainsSim(pxSim, pzSim, 2.5f)) continue;
-                    float pyM = _sim.Microclimate.SampleTerrainHeightCm(pxSim, pzSim) * S - 0.008f;
-                    Vector3 posM = new((pxSim - 30f) * S, pyM, (pzSim - 30f) * S);
-                    float sc = rng.Range(0.45f, 1.05f);
-                    Basis b = Basis.Identity
-                        .Rotated(Vector3.Up, rng.Range(0f, Mathf.Tau))
-                        .Rotated(Vector3.Right, rng.Range(-0.20f, 0.20f))
-                        .Rotated(Vector3.Forward, rng.Range(-0.18f, 0.18f))
-                        .Scaled(new Vector3(sc, sc * rng.Range(0.65f, 1.05f), sc * rng.Range(0.82f, 1.18f)));
-                    TryAddRock($"river_cobble_{rng.RangeInt(0, 3)}", new Transform3D(b, posM));
-                }
-            }
-        }
-
-        // 4. 1-3 Crevice Hero Rocks in mid-slope pockets
-        int heroTarget = presetId.Contains("arid") || presetId.Contains("rock") || presetId.Contains("tundra") || presetId.Contains("cascading") ? 3 : 2;
-        int heroPlaced = 0;
-        var heroCenters = new List<(float X, float Z)>(3);
-        for (int attempt = 0; attempt < 120 && heroPlaced < heroTarget; attempt++)
-        {
-            float ang = rng.Range(0f, Mathf.Tau);
-            float rad = rng.Range(5.0f, apothemSim * 0.65f);
-            float hx = 30f + Mathf.Cos(ang) * rad;
-            float hz = 30f + Mathf.Sin(ang) * rad;
-            if (!_sim.Microclimate.Hex.ContainsSim(hx, hz, 7.5f) || TooCloseToPilotTree(hx, hz, 4.5f)) continue;
-
-            int cx = Mathf.Clamp((int)(hx / cellX), 2, MicroclimateGrid.Nx - 3);
-            int cz = Mathf.Clamp((int)(hz / cellZ), 2, MicroclimateGrid.Nz - 3);
-            if (_sim.Hydrology.WaterDepthCm[cz * MicroclimateGrid.Nx + cx] > 0.05f) continue;
-
-            float ny = _sim.Microclimate.SampleTerrainNormal(hx, hz).Y;
-            if (ny < 0.72f) continue;
-
-            bool farFromOthers = true;
-            for (int i = 0; i < heroCenters.Count; i++)
-            {
-                float dx = heroCenters[i].X - hx;
-                float dz = heroCenters[i].Z - hz;
-                if (dx * dx + dz * dz < 11.0f * 11.0f) { farFromOthers = false; break; }
-            }
-            if (!farFromOthers) continue;
-
-            float hyM = _sim.Microclimate.SampleTerrainHeightCm(hx, hz) * S - 0.04f;
-            Vector3 posM = new((hx - 30f) * S, hyM, (hz - 30f) * S);
-            float sc = rng.Range(0.95f, 1.38f);
-            Basis b = Basis.Identity
-                .Rotated(Vector3.Up, rng.Range(0f, Mathf.Tau))
-                .Rotated(Vector3.Right, rng.Range(-0.12f, 0.12f))
-                .Rotated(Vector3.Forward, rng.Range(-0.12f, 0.12f))
-                .Scaled(new Vector3(sc, sc * rng.Range(0.88f, 1.15f), sc * rng.Range(0.90f, 1.12f)));
-            TryAddRock($"crevice_hero_rock_{heroPlaced % 2}", new Transform3D(b, posM));
-            heroCenters.Add((hx, hz));
-            _sim.Microclimate.AddHardscapeProp(new Vec3(hx, hyM / S, hz), 2.5f * sc);
-            _cameraObstacles.Add((posM + new Vector3(0f, 0.14f * sc, 0f), 0.30f * sc));
-            heroPlaced++;
-        }
-
-        foreach (var kv in _rockKitPools)
-            kv.Value.Mm.VisibleInstanceCount = usedCounts[kv.Key];
     }
 
     private void SetupOrganAndFaunaPools()
@@ -1118,8 +931,51 @@ public partial class VivariumController : Node3D
         _cobbleRockMat.SetShaderParameter("island_diameter_m", _sim.IslandDiameterM);
         _cobbleRockMat.SetShaderParameter("ambient_wetness", _ambientWetness);
 
+        _volcanicRockMat = new ShaderMaterial { Shader = rockShader };
+        _volcanicRockMat.SetShaderParameter("rock_albedo", LoadTextureFile(Path.Combine("rocks", "rock_damp_basalt_albedo.png")));
+        _volcanicRockMat.SetShaderParameter("rock_normal", LoadTextureFile(Path.Combine("rocks", "rock_damp_basalt_normal.png")));
+        _volcanicRockMat.SetShaderParameter("rock_roughness", LoadTextureFile(Path.Combine("rocks", "rock_damp_basalt_roughness.png")));
+        _volcanicRockMat.SetShaderParameter("moss_albedo", mossAlb);
+        _volcanicRockMat.SetShaderParameter("moss_normal", mossNrm);
+        _volcanicRockMat.SetShaderParameter("colony_field_tex", _colonyTex);
+        _volcanicRockMat.SetShaderParameter("water_depth_tex", _waterTex);
+        _volcanicRockMat.SetShaderParameter("island_diameter_m", _sim.IslandDiameterM);
+        _volcanicRockMat.SetShaderParameter("ambient_wetness", _ambientWetness);
+
+        _slateRockMat = new ShaderMaterial { Shader = rockShader };
+        _slateRockMat.SetShaderParameter("rock_albedo", LoadTextureFile(Path.Combine("rocks", "rock_layered_shale_albedo.png")));
+        _slateRockMat.SetShaderParameter("rock_normal", LoadTextureFile(Path.Combine("rocks", "rock_layered_shale_normal.png")));
+        _slateRockMat.SetShaderParameter("rock_roughness", LoadTextureFile(Path.Combine("rocks", "rock_layered_shale_roughness.png")));
+        _slateRockMat.SetShaderParameter("moss_albedo", mossAlb);
+        _slateRockMat.SetShaderParameter("moss_normal", mossNrm);
+        _slateRockMat.SetShaderParameter("colony_field_tex", _colonyTex);
+        _slateRockMat.SetShaderParameter("water_depth_tex", _waterTex);
+        _slateRockMat.SetShaderParameter("island_diameter_m", _sim.IslandDiameterM);
+        _slateRockMat.SetShaderParameter("ambient_wetness", _ambientWetness);
+
         _rockKitRoot = new Node3D { Name = "GeologicalRockKit" };
         AddChild(_rockKitRoot);
+
+        string rocksDir = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "models", "props", "rocks");
+        Mesh LoadRockGlb(string name)
+        {
+            string glb = Path.Combine(rocksDir, $"{name}.glb");
+            return File.Exists(glb)
+                ? LoadGlbMeshAbs(glb)
+                : new SphereMesh { Radius = 0.25f, Height = 0.5f, RadialSegments = 8, Rings = 5 };
+        }
+        _rockStyleMeshes[RockStyleKind.SmoothCobble] = [LoadRockGlb("river_cobble_0"), LoadRockGlb("river_cobble_1"), LoadRockGlb("river_cobble_2")];
+        _rockStyleMeshes[RockStyleKind.VolcanicAngular] = [LoadRockGlb("talus_boulder_0"), LoadRockGlb("talus_boulder_1"), LoadRockGlb("talus_boulder_2"), LoadRockGlb("crevice_hero_rock_0"), LoadRockGlb("crevice_hero_rock_1")];
+        _rockStyleMeshes[RockStyleKind.FlatSlateShale] = [LoadRockGlb("cliff_ledge_slab_0"), LoadRockGlb("cliff_ledge_slab_1"), LoadRockGlb("cliff_ledge_slab_2")];
+        RefreshRockGhostMesh();
+        if (_placedRocks.Count == 0 && _sim.ActivePreset.Rocks is { Length: > 0 } initRocks)
+        {
+            for (int i = 0; i < initRocks.Length; i++)
+            {
+                var r = initRocks[i];
+                SpawnUserRock(ParseRockStyle(r.Style), r.Variant, new Vec3(r.XCm, 0f, r.ZCm), r.YawDeg, r.Scale);
+            }
+        }
 
         (string Name, int Cap, bool IsCobble)[] rockKitDefs =
         [
@@ -1136,7 +992,6 @@ public partial class VivariumController : Node3D
             ("crevice_hero_rock_1", 8, false),
         ];
 
-        string rocksDir = Path.Combine(_repoRoot, "src", "RenderClient", "assets", "models", "props", "rocks");
         foreach (var (rName, cap, isCobble) in rockKitDefs)
         {
             string glbPath = Path.Combine(rocksDir, $"{rName}.glb");
@@ -1365,10 +1220,135 @@ public partial class VivariumController : Node3D
         ToolChanged?.Invoke(_toolMode);
     }
 
+    public RockStyleKind SelectedRockStyle { get; private set; } = RockStyleKind.SmoothCobble;
+    public int SelectedRockVariant { get; private set; }
+
+    private static string RockStyleToId(RockStyleKind style) => style switch
+    {
+        RockStyleKind.SmoothCobble => "smooth_cobble",
+        RockStyleKind.VolcanicAngular => "volcanic_angular",
+        RockStyleKind.FlatSlateShale => "flat_slate_shale",
+        _ => "smooth_cobble"
+    };
+
+    private static RockStyleKind ParseRockStyle(string? id) => id?.ToLowerInvariant() switch
+    {
+        "volcanic_angular" or "volcanic" => RockStyleKind.VolcanicAngular,
+        "flat_slate_shale" or "slate" or "shale" => RockStyleKind.FlatSlateShale,
+        _ => RockStyleKind.SmoothCobble
+    };
+
+    private static string RockStyleLabel(RockStyleKind style) => style switch
+    {
+        RockStyleKind.SmoothCobble => "smooth cobble",
+        RockStyleKind.VolcanicAngular => "volcanic rock",
+        RockStyleKind.FlatSlateShale => "slate / shale",
+        _ => "rock"
+    };
+
+    private void RefreshRockGhostMesh()
+    {
+        if (_rockStyleMeshes.TryGetValue(SelectedRockStyle, out var meshes) && meshes.Length > 0)
+            _rockGhostMesh = meshes[SelectedRockVariant % meshes.Length];
+    }
+
+    public void SetRockStyle(RockStyleKind style)
+    {
+        SelectedRockStyle = style;
+        SelectedRockVariant = 0;
+        RefreshRockGhostMesh();
+        ToolChanged?.Invoke(_toolMode);
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void CycleRockVariant()
+    {
+        if (_rockStyleMeshes.TryGetValue(SelectedRockStyle, out var meshes) && meshes.Length > 0)
+            SelectedRockVariant = (SelectedRockVariant + 1) % meshes.Length;
+        RefreshRockGhostMesh();
+        ToolChanged?.Invoke(_toolMode);
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void ClearUserRocks()
+    {
+        if (_placedRocks.Count == 0) return;
+        foreach (var r in _placedRocks)
+        {
+            if (IsInstanceValid(r.Node)) r.Node.QueueFree();
+        }
+        _placedRocks.Clear();
+        if (IsMapDesignerMode) _mapDesignerModified = true;
+        SelectHit(WorldHit.None);
+        _ui.Toast("Cleared placed rocks", false);
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    private PlacedPropRecord? SpawnUserRock(RockStyleKind style, int variant, Vec3 simPosCm, float yawDeg, float scale)
+    {
+        if (!_rockStyleMeshes.TryGetValue(style, out var meshes) || meshes.Length == 0)
+            return null;
+        int vIdx = Math.Abs(variant) % meshes.Length;
+        Mesh mesh = meshes[vIdx];
+        ShaderMaterial mat = style switch
+        {
+            RockStyleKind.VolcanicAngular => _volcanicRockMat,
+            RockStyleKind.FlatSlateShale => _slateRockMat,
+            _ => _cobbleRockMat
+        };
+
+        float yCm = _sim.Microclimate.SampleTerrainHeightCm(simPosCm.X, simPosCm.Z);
+        var wXZ = _sim.Microclimate.Hex.SimToWorldXZScaled(simPosCm.X, simPosCm.Z);
+        Vector3 posM = new(wXZ.X, yCm * S - 0.015f * scale, wXZ.Y);
+        Vector3 nrm = SampleTerrainNormal(simPosCm.X, simPosCm.Z);
+        float slopeAlign = style switch
+        {
+            RockStyleKind.FlatSlateShale => 0.65f,
+            RockStyleKind.SmoothCobble => 0.45f,
+            _ => 0.25f
+        };
+        Vector3 up = Vector3.Up.Lerp(nrm, slopeAlign).Normalized();
+        Vector3 fwd = new Vector3(Mathf.Sin(Mathf.DegToRad(yawDeg)), 0f, Mathf.Cos(Mathf.DegToRad(yawDeg)));
+        Vector3 right = up.Cross(fwd);
+        if (right.LengthSquared() < 1e-6f) right = Vector3.Right;
+        right = right.Normalized();
+        fwd = right.Cross(up).Normalized();
+        Basis basis = new Basis(right, up, fwd).Scaled(new Vector3(scale, scale, scale));
+
+        var inst = new MeshInstance3D
+        {
+            Name = $"UserRock_{_nextRockId}",
+            Mesh = mesh,
+            MaterialOverride = mat,
+            Transform = new Transform3D(basis, posM)
+        };
+        _userRocksRoot.AddChild(inst);
+
+        float radM = 0.24f * scale;
+        var seatedSim = new Vec3(simPosCm.X, yCm, simPosCm.Z);
+        _sim.Microclimate.AddHardscapeProp(seatedSim, radM * HexDomain.MetersToSimUnits);
+
+        var rec = new PlacedPropRecord
+        {
+            Id = _nextRockId++,
+            Node = inst,
+            WorldPosM = posM,
+            SimPosCm = seatedSim,
+            Scale = scale,
+            RadiusM = radM,
+            Style = style,
+            Variant = vIdx,
+            YawDeg = yawDeg
+        };
+        _placedRocks.Add(rec);
+        return rec;
+    }
+
     public void SetRockScale(float scale)
     {
-        _rockScale = Mathf.Clamp(scale, 0.30f, 1.40f);
+        _rockScale = Mathf.Clamp(scale, 0.30f, 2.20f);
         ToolChanged?.Invoke(_toolMode);
+        MapDesignerStateChanged?.Invoke();
     }
 
     public PlacedPropRecord? FindPlacedRock(int id)
@@ -1386,8 +1366,9 @@ public partial class VivariumController : Node3D
             case CaretakerToolKind.TerrainRaise:
             case CaretakerToolKind.TerrainLower:
             case CaretakerToolKind.TerrainSmooth:
+            case CaretakerToolKind.TerrainFlatten:
             case CaretakerToolKind.DigCreek:
-                _sculptRadiusM = Mathf.Clamp(_sculptRadiusM * f, 0.25f, 1.80f);
+                _sculptRadiusM = Mathf.Clamp(_sculptRadiusM * f, 0.25f, 2.50f);
                 break;
             case CaretakerToolKind.PourWater:
             case CaretakerToolKind.DrainWater:
@@ -1400,7 +1381,7 @@ public partial class VivariumController : Node3D
                 _nutrientRadiusM = Mathf.Clamp(_nutrientRadiusM * f, 0.20f, 1.50f);
                 break;
             case CaretakerToolKind.PlaceRock:
-                _rockScale = Mathf.Clamp(_rockScale * f, 0.30f, 1.40f);
+                _rockScale = Mathf.Clamp(_rockScale * f, 0.30f, 2.20f);
                 break;
         }
         ToolChanged?.Invoke(_toolMode);
@@ -1509,10 +1490,7 @@ public partial class VivariumController : Node3D
     {
         _bridge.Reset();
         _sim.LoadPreset(presetId, seed, pilotTreeId, islandDiameterM);
-        for (int i = 0; i < 6; i++) _sim.Step(0.25f, 0.5f);
-        RebuildPilotTreeVisuals();
-        PopulateBiomeProps(presetId);
-        SyncTerrainAndPresetState();
+        RebuildPropsAndReseedFlora(showToast: false, preserveUserRocks: false);
         _cameraRig.SetPreset(1);
         _history.Clear();
         _lastHistoryDay = -1.0;
@@ -1691,6 +1669,15 @@ public partial class VivariumController : Node3D
             }
         }
 
+        if (_toolMode == CaretakerToolKind.PlaceRock)
+        {
+            foreach (var r in _placedRocks)
+            {
+                if ((new Vector2(hitM.Value.X - r.WorldPosM.X, hitM.Value.Z - r.WorldPosM.Z)).Length() <= r.RadiusM * 1.15f)
+                    return new WorldHit(HitKind.Rock, r.Id, r.WorldPosM, r.SimPosCm);
+            }
+        }
+
         int cx = Math.Clamp((int)(simCm.X / _sim.Microclimate.CellXCm), 0, MicroclimateGrid.Nx - 1);
         int cz = Math.Clamp((int)(simCm.Z / _sim.Microclimate.CellZCm), 0, MicroclimateGrid.Nz - 1);
         bool wet = _sim.Hydrology.WaterDepthCm[cz * MicroclimateGrid.Nx + cx] > 0.25f;
@@ -1738,9 +1725,17 @@ public partial class VivariumController : Node3D
                 radiusM = 0.45f;
                 break;
             case CaretakerToolKind.PlaceRock:
-                radiusM = 0.35f * _rockScale;
-                _rockGhostMesh ??= new SphereMesh { Radius = 1f, Height = 1.4f };
-                _overlay.ShowGhost(_rockGhostMesh, new Transform3D(new Basis(Vector3.Up, _rockHeadingRad) * Basis.FromScale(new Vector3(radiusM * 1.1f, radiusM * 0.7f, radiusM)), _hoverHit.WorldPosM), true);
+                radiusM = 0.24f * _rockScale;
+                if (_hoverHit.Kind == HitKind.Rock)
+                {
+                    _hoverPreviewError = "click to remove rock";
+                }
+                else
+                {
+                    RefreshRockGhostMesh();
+                    if (_rockGhostMesh != null)
+                        _overlay.ShowGhost(_rockGhostMesh, new Transform3D(new Basis(Vector3.Up, _rockHeadingRad) * Basis.FromScale(new Vector3(_rockScale, _rockScale, _rockScale)), _hoverHit.WorldPosM), true);
+                }
                 break;
             case CaretakerToolKind.IntroduceFlora:
                 _hoverPreviewError = _sim.PreviewFlora(_selectedFloraId, _hoverHit.SimPosCm, out _hoverSuitability);
@@ -1753,6 +1748,7 @@ public partial class VivariumController : Node3D
             case CaretakerToolKind.TerrainRaise:
             case CaretakerToolKind.TerrainLower:
             case CaretakerToolKind.TerrainSmooth:
+            case CaretakerToolKind.TerrainFlatten:
             case CaretakerToolKind.DigCreek:
                 radiusM = _sculptRadiusM;
                 break;
@@ -1836,17 +1832,39 @@ public partial class VivariumController : Node3D
 
     private static bool IsBrushTool(CaretakerToolKind k) => k is
         CaretakerToolKind.TerrainRaise or CaretakerToolKind.TerrainLower or CaretakerToolKind.TerrainSmooth or
-        CaretakerToolKind.DigCreek or CaretakerToolKind.PourWater or CaretakerToolKind.DrainWater or
-        CaretakerToolKind.Nutrients;
+        CaretakerToolKind.TerrainFlatten or CaretakerToolKind.DigCreek or CaretakerToolKind.PourWater or
+        CaretakerToolKind.DrainWater or CaretakerToolKind.Nutrients;
 
     public override void _UnhandledInput(InputEvent @event)
     {
         if (_captureVerify || _inSituReviewMode || _showroomCaptureMode) return;
-        if (@event is InputEventKey fk && fk.Pressed && !fk.Echo && !_cameraRig.KeyboardBlocked && fk.Keycode == Key.F9)
+        if (@event is InputEventKey fk && fk.Pressed && !fk.Echo && !_cameraRig.KeyboardBlocked)
         {
-            ToggleShowroom();
-            GetViewport().SetInputAsHandled();
-            return;
+            if (fk.Keycode == Key.F9)
+            {
+                ToggleShowroom();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (fk.Keycode == Key.F10)
+            {
+                ToggleMapDesigner();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (IsMapDesignerMode && fk.CtrlPressed && fk.Keycode == Key.Z)
+            {
+                if (fk.ShiftPressed) MapDesignerRedo();
+                else MapDesignerUndo();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (IsMapDesignerMode && fk.CtrlPressed && fk.Keycode == Key.Y)
+            {
+                MapDesignerRedo();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
         }
         if (IsShowroomMode) return;
         if (@event is InputEventMouseButton mb)
@@ -1857,6 +1875,14 @@ public partial class VivariumController : Node3D
                 {
                     if (_hoverHit.IsHit)
                     {
+                        if (IsMapDesignerMode && _toolMode is CaretakerToolKind.TerrainRaise or CaretakerToolKind.TerrainLower or
+                            CaretakerToolKind.TerrainSmooth or CaretakerToolKind.TerrainFlatten or
+                            CaretakerToolKind.DigCreek or CaretakerToolKind.PlaceSpring)
+                        {
+                            PushMapUndoSnapshot();
+                        }
+                        if (_toolMode == CaretakerToolKind.TerrainFlatten)
+                            _flattenTargetHeightCm = _hoverHit.SimPosCm.Y;
                         if (_toolMode == CaretakerToolKind.DigCreek)
                         {
                             _creekStrokeBaseline = (float[])_sim.Microclimate.TerrainHeightCm.Clone();
@@ -1878,6 +1904,7 @@ public partial class VivariumController : Node3D
                         _strokeActive = false;
                         _creekStrokeBaseline = null;
                         _lastCreekStampSim = null;
+                        _flattenTargetHeightCm = null;
                         SyncTerrainAndPresetState();
                     }
                 }
@@ -1919,6 +1946,7 @@ public partial class VivariumController : Node3D
                 case Key.Bracketleft: ResizeTool(-1); break;
                 case Key.Bracketright: ResizeTool(1); break;
                 case Key.R when _toolMode == CaretakerToolKind.PlaceRock: RotateProp(); break;
+                case Key.V when _toolMode == CaretakerToolKind.PlaceRock: CycleRockVariant(); break;
                 case Key.F when _selectedHit.IsHit: FocusSelected(); break;
                 case Key.Delete when _selectedHit.Kind is HitKind.Flora or HitKind.Rock or HitKind.Spring: RemoveSelected(); break;
                 default: return;
@@ -1967,25 +1995,29 @@ public partial class VivariumController : Node3D
 
             case CaretakerToolKind.PlaceRock:
             {
-                float yawDeg = Mathf.RadToDeg(_rockHeadingRad);
-                var node = PlacePhotogrammetryProp("rock_moss_set_02", "rock_moss_set_02_1k.gltf", hit.WorldPosM - new Vector3(0f, 0.05f, 0f), new Vector3(0f, yawDeg, 0f), _rockScale);
-                float radM = 0.35f * _rockScale;
-                _sim.Microclimate.AddHardscapeProp(hitCm, radM * HexDomain.MetersToSimUnits);
-                if (node != null)
+                if (hit.Kind == HitKind.Rock)
                 {
-                    var rec = new PlacedPropRecord
+                    int idx = _placedRocks.FindIndex(r => r.Id == hit.EntityId);
+                    if (idx >= 0)
                     {
-                        Id = _nextRockId++,
-                        Node = node,
-                        WorldPosM = hit.WorldPosM,
-                        SimPosCm = hitCm,
-                        Scale = _rockScale,
-                        RadiusM = radM
-                    };
-                    _placedRocks.Add(rec);
-                    SelectHit(new WorldHit(HitKind.Rock, rec.Id, rec.WorldPosM, rec.SimPosCm));
+                        var removedRock = _placedRocks[idx];
+                        _placedRocks.RemoveAt(idx);
+                        if (IsInstanceValid(removedRock.Node)) removedRock.Node.QueueFree();
+                        if (IsMapDesignerMode) _mapDesignerModified = true;
+                        SelectHit(WorldHit.None);
+                        _ui.Toast("Removed rock", false);
+                    }
+                    break;
                 }
-                _ui.Toast("Placed mossy boulder", false);
+                float yawDeg = Mathf.RadToDeg(_rockHeadingRad);
+                var rec = SpawnUserRock(SelectedRockStyle, SelectedRockVariant, hitCm, yawDeg, _rockScale);
+                if (rec != null)
+                {
+                    CycleRockVariant();
+                    if (IsMapDesignerMode) _mapDesignerModified = true;
+                    else SelectHit(new WorldHit(HitKind.Rock, rec.Id, rec.WorldPosM, rec.SimPosCm));
+                    _ui.Toast($"Placed {RockStyleLabel(SelectedRockStyle)}", false);
+                }
                 break;
             }
 
@@ -2027,17 +2059,26 @@ public partial class VivariumController : Node3D
             }
 
             case CaretakerToolKind.TerrainRaise:
-                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits, 0.9f, 0);
+                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits,
+                    IsMapDesignerMode ? 0.9f * MapDesignerBrushStrength : 0.9f, 0);
                 SyncTerrainAndPresetState();
                 break;
 
             case CaretakerToolKind.TerrainLower:
-                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits, 0.9f, 1);
+                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits,
+                    IsMapDesignerMode ? 0.9f * MapDesignerBrushStrength : 0.9f, 1);
                 SyncTerrainAndPresetState();
                 break;
 
             case CaretakerToolKind.TerrainSmooth:
-                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits, 0.9f, 2);
+                _sim.SculptTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits,
+                    IsMapDesignerMode ? 0.9f * MapDesignerBrushStrength : 0.9f, 2);
+                SyncTerrainAndPresetState();
+                break;
+
+            case CaretakerToolKind.TerrainFlatten:
+                _sim.FlattenTerrain(hitCm.X, hitCm.Z, _sculptRadiusM * HexDomain.MetersToSimUnits,
+                    _flattenTargetHeightCm ?? hitCm.Y, 0.35f * MapDesignerBrushStrength);
                 SyncTerrainAndPresetState();
                 break;
 
@@ -2047,7 +2088,8 @@ public partial class VivariumController : Node3D
                 Vec2 cur = new(hitCm.X, hitCm.Z);
                 Vec2 prev = _lastCreekStampSim ?? cur;
                 _lastCreekStampSim = cur;
-                if (_sim.DigCreekSegment(prev, cur, _sculptRadiusM * HexDomain.MetersToSimUnits, 1.5f, _creekStrokeBaseline))
+                float creekDepth = IsMapDesignerMode ? MapDesignerCreekDepth : 1.5f;
+                if (_sim.DigCreekSegment(prev, cur, _sculptRadiusM * HexDomain.MetersToSimUnits, creekDepth, _creekStrokeBaseline))
                     SyncTerrainAndPresetState();
                 break;
             }
@@ -2160,7 +2202,12 @@ public partial class VivariumController : Node3D
         ApplyWetnessUniforms();
 
         bool stepped = false;
-        if (!_paused && _speedMultiplier > 0.01f)
+        if (IsMapDesignerMode && MapDesignerLiveWater)
+        {
+            _sim.StepHydrologyRealtime(Mathf.Clamp(dt, 0f, 0.05f));
+            UpdateWaterVisualsOnly();
+        }
+        else if (!_paused && _speedMultiplier > 0.01f)
         {
             float hydroDt = Mathf.Clamp(dt * Mathf.Clamp(_speedMultiplier, 0.25f, 3.0f), 0f, 0.05f);
             _sim.StepHydrologyRealtime(hydroDt);
@@ -2194,6 +2241,8 @@ public partial class VivariumController : Node3D
         _terrainMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         _rockKitMat?.SetShaderParameter("ambient_wetness", _ambientWetness);
         _cobbleRockMat?.SetShaderParameter("ambient_wetness", _ambientWetness);
+        _volcanicRockMat?.SetShaderParameter("ambient_wetness", _ambientWetness);
+        _slateRockMat?.SetShaderParameter("ambient_wetness", _ambientWetness);
         _stemMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         _pilotWoodMat.SetShaderParameter("ambient_wetness", _ambientWetness);
         _pilotCanopyMat.SetShaderParameter("ambient_wetness", _ambientWetness);
@@ -3937,6 +3986,7 @@ public partial class VivariumController : Node3D
         _springMarkerInst.Visible = visible;
         _speciesFaunaRoot.Visible = visible;
         _rockKitRoot.Visible = visible;
+        _userRocksRoot.Visible = visible;
         _moteInst.Visible = visible;
         _speciesFloraRoot.Visible = true;
         foreach (Node child in GetChildren())
@@ -4255,5 +4305,280 @@ public partial class VivariumController : Node3D
             GD.Print($"[ShowroomCapture] Saved showroom_day0.png and showroom_grown.png to {dir}. Exiting.");
             GetTree().Quit(0);
         }
+    }
+
+    // ------------------------------------------------------------------ Map Designer Mode (F10)
+
+    public bool IsMapDesignerMode { get; private set; }
+    public bool MapDesignerBareTerrain { get; private set; } = true;
+    public bool MapDesignerLiveWater { get; private set; } = true;
+    public float MapDesignerBrushStrength { get; set; } = 0.65f;
+    public float MapDesignerCreekDepth { get; set; } = 0.75f;
+    public float WaterTableCm => _sim.Hydrology.WaterTableCm;
+    public bool CanUndoMap => _mapUndo.Count > 0;
+    public bool CanRedoMap => _mapRedo.Count > 0;
+    public event Action<bool>? MapDesignerModeChanged;
+    public event Action? MapDesignerStateChanged;
+
+    private readonly List<(float[] Heights, float WaterTable, List<SpringDef> Springs)> _mapUndo = new();
+    private readonly List<(float[] Heights, float WaterTable, List<SpringDef> Springs)> _mapRedo = new();
+    private float? _flattenTargetHeightCm;
+    private bool _mapDesignerSavedPaused;
+    private bool _mapDesignerModified;
+
+    public void ToggleMapDesigner()
+    {
+        if (IsMapDesignerMode) ExitMapDesigner();
+        else EnterMapDesigner();
+    }
+
+    public void EnterMapDesigner()
+    {
+        if (IsMapDesignerMode) return;
+        if (IsShowroomMode) ExitShowroom();
+        IsMapDesignerMode = true;
+        _mapDesignerSavedPaused = _paused;
+        _mapDesignerModified = false;
+        _paused = true;
+        _mapUndo.Clear();
+        _mapRedo.Clear();
+        MapDesignerBareTerrain = true;
+        SetVegetationVisible(false);
+        SetTool(CaretakerToolKind.DigCreek);
+        _cameraRig.SetMapDesignerTopView();
+        MapDesignerModeChanged?.Invoke(true);
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void ExitMapDesigner()
+    {
+        if (!IsMapDesignerMode) return;
+        IsMapDesignerMode = false;
+        _paused = _mapDesignerSavedPaused;
+        if (_mapDesignerModified)
+        {
+            _mapDesignerModified = false;
+            RebuildPropsAndReseedFlora(showToast: true);
+        }
+        else
+        {
+            SyncTerrainAndPresetState();
+        }
+        SetVegetationVisible(true);
+        _cameraRig.SetPreset(1);
+        MapDesignerModeChanged?.Invoke(false);
+    }
+
+    public void RebuildPropsAndReseedFlora(bool showToast = false, bool preserveUserRocks = true)
+    {
+        PlacedRockDef[]? preserved = null;
+        if (preserveUserRocks && _placedRocks.Count > 0)
+        {
+            preserved = new PlacedRockDef[_placedRocks.Count];
+            for (int i = 0; i < _placedRocks.Count; i++)
+            {
+                var r = _placedRocks[i];
+                preserved[i] = new PlacedRockDef
+                {
+                    Style = RockStyleToId(r.Style),
+                    Variant = r.Variant,
+                    XCm = r.SimPosCm.X,
+                    ZCm = r.SimPosCm.Z,
+                    YawDeg = r.YawDeg,
+                    Scale = r.Scale
+                };
+            }
+        }
+        _sim.CreatePilotTree(_sim.PilotTree?.Def.Id, _sim.WorldSeed);
+        RebuildPilotTreeVisuals();
+        PopulateBiomeProps(_sim.ActivePreset.PresetId, preserved);
+        _sim.ReseedEcosystem();
+        for (int i = 0; i < 3; i++) _sim.Step(0.08f, 0.25f);
+        _bridge.Reset();
+        SyncTerrainAndPresetState();
+        _stemsDirty = true;
+        UpdateInterpolatedVisuals(1.0f);
+        if (showToast)
+            _ui.Toast($"Re-placed props & seeded {_sim.VascularPlants.Count} flora", false);
+    }
+
+    public void MapDesignerReseedPropsAndFlora()
+    {
+        RebuildPropsAndReseedFlora(showToast: true);
+        _mapDesignerModified = false;
+        MapDesignerBareTerrain = false;
+        SetVegetationVisible(true);
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    private void SetVegetationVisible(bool visible)
+    {
+        _pilotWoodInst.Visible = visible;
+        _pilotCanopyInst.Visible = visible;
+        _propsRoot.Visible = visible;
+        _rockKitRoot.Visible = visible;
+        _speciesFloraRoot.Visible = visible;
+        _speciesFaunaRoot.Visible = visible;
+        _stemMeshInst.Visible = visible && _bridge.InterpInternodeCount > 0;
+        foreach (Node child in GetChildren())
+        {
+            if (child is Node3D n3 &&
+                (n3.Name.ToString().StartsWith("Fauna_") ||
+                 n3.Name == "LitterTokens" ||
+                 n3.Name.ToString().StartsWith("Organs_")))
+            {
+                n3.Visible = visible;
+            }
+        }
+    }
+
+    public void SetMapDesignerBareTerrain(bool bare)
+    {
+        MapDesignerBareTerrain = bare;
+        if (IsMapDesignerMode)
+            SetVegetationVisible(!bare);
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void SetMapDesignerLiveWater(bool live)
+    {
+        MapDesignerLiveWater = live;
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    private (float[] Heights, float WaterTable, List<SpringDef> Springs) CaptureMapSnapshot()
+    {
+        var heights = (float[])_sim.Microclimate.TerrainHeightCm.Clone();
+        var springs = _sim.Hydrology.Springs.Select(s => new SpringDef
+        {
+            XCm = s.XCm,
+            ZCm = s.ZCm,
+            FlowRate = s.FlowRateCmPerSec,
+            RadiusCm = s.RadiusCm
+        }).ToList();
+        return (heights, _sim.Hydrology.WaterTableCm, springs);
+    }
+
+    public void PushMapUndoSnapshot()
+    {
+        _mapDesignerModified = true;
+        _mapUndo.Add(CaptureMapSnapshot());
+        if (_mapUndo.Count > 32)
+            _mapUndo.RemoveAt(0);
+        _mapRedo.Clear();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerUndo()
+    {
+        if (_mapUndo.Count == 0) return;
+        _mapRedo.Add(CaptureMapSnapshot());
+        var prev = _mapUndo[^1];
+        _mapUndo.RemoveAt(_mapUndo.Count - 1);
+        _sim.RestoreTerrainSnapshot(prev.Heights, prev.WaterTable, prev.Springs);
+        SyncTerrainAndPresetState();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerRedo()
+    {
+        if (_mapRedo.Count == 0) return;
+        _mapUndo.Add(CaptureMapSnapshot());
+        var next = _mapRedo[^1];
+        _mapRedo.RemoveAt(_mapRedo.Count - 1);
+        _sim.RestoreTerrainSnapshot(next.Heights, next.WaterTable, next.Springs);
+        SyncTerrainAndPresetState();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerSetWaterTable(float cm)
+    {
+        _mapDesignerModified = true;
+        _sim.SetWaterTableCm(cm);
+        UpdateWaterVisualsOnly();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerLoadPreset(string presetId)
+    {
+        PushMapUndoSnapshot();
+        ulong seed = _sim.Presets.TryGet(presetId)?.Seed ?? _sim.WorldSeed;
+        CreateNewWorld(presetId, seed, null, _sim.IslandDiameterM);
+        if (IsMapDesignerMode)
+        {
+            if (MapDesignerBareTerrain)
+                SetVegetationVisible(false);
+            _cameraRig.SetMapDesignerTopView();
+        }
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerResetFlat(float heightCm = 6.5f)
+    {
+        PushMapUndoSnapshot();
+        _sim.ResetTerrainFlat(heightCm);
+        SyncTerrainAndPresetState();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerResetGentleSlope()
+    {
+        PushMapUndoSnapshot();
+        _sim.ResetTerrainGentleSlope();
+        SyncTerrainAndPresetState();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerSmoothAll()
+    {
+        PushMapUndoSnapshot();
+        _sim.SmoothAllTerrain(0.35f);
+        SyncTerrainAndPresetState();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerResetWater()
+    {
+        _sim.ResetAndPrewarmWater();
+        UpdateWaterVisualsOnly();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerClearSprings()
+    {
+        PushMapUndoSnapshot();
+        _sim.Hydrology.ClearSprings();
+        UpdateSpringMarkers();
+        UpdateWaterVisualsOnly();
+        MapDesignerStateChanged?.Invoke();
+    }
+
+    public void MapDesignerSavePreset(string presetId, string displayName, float rockExposure)
+    {
+        string cleanId = new string(presetId.Trim().ToLowerInvariant()
+            .Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_').ToArray()).Trim('_');
+        if (string.IsNullOrEmpty(cleanId))
+        {
+            _ui.Toast("Enter a valid Preset ID (letters, digits, underscores)", true);
+            return;
+        }
+        string name = string.IsNullOrWhiteSpace(displayName) ? cleanId : displayName.Trim();
+        var rocks = _placedRocks.Select(r => new PlacedRockDef
+        {
+            Style = RockStyleToId(r.Style),
+            Variant = r.Variant,
+            XCm = MathF.Round(r.SimPosCm.X, 2),
+            ZCm = MathF.Round(r.SimPosCm.Z, 2),
+            YawDeg = MathF.Round(r.YawDeg, 1),
+            Scale = MathF.Round(r.Scale, 2)
+        }).ToArray();
+        var exported = _sim.ExportCurrentAsPreset(cleanId, name, rockExposure, rocks);
+        string presetsDir = Path.Combine(_repoRoot, "data", "presets");
+        string savedPath = _sim.Presets.SavePresetToDirectory(presetsDir, exported);
+        _sim.SetActivePresetMetadata(exported);
+        _mapDesignerModified = true;
+        _ui.Toast($"Saved preset '{name}' to {Path.GetFileName(savedPath)}", false);
+        WorldChanged?.Invoke();
+        MapDesignerStateChanged?.Invoke();
     }
 }

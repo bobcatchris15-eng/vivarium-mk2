@@ -4,7 +4,7 @@
   "seed": 618442,
   "world_diameter_m": 8.0,
   "enclosure_shape": "hex",
-  "base_height_cm": 6.8,
+  "base_height_cm": 6.6,
   "relief_cm": 0.65,
   "slope_x": -0.02,
   "slope_z": -0.02,
@@ -19,7 +19,7 @@
       "z_cm": 21.0,
       "radius_cm": 10.5,
       "amount_cm": 0.0,
-      "target_height_cm": 16.0,
+      "target_height_cm": 15.2,
       "steepness": 0.2,
       "outline": "round",
       "sharp": true,
@@ -32,7 +32,7 @@
       "z_cm": 36.0,
       "radius_cm": 10.0,
       "amount_cm": 0.0,
-      "target_height_cm": 15.5,
+      "target_height_cm": 14.4,
       "steepness": 0.2,
       "outline": "round",
       "sharp": true,
@@ -49,32 +49,32 @@
         [
           17.0,
           38.0,
-          5.6,
-          3.8
+          5.9,
+          2.4
         ],
         [
           24.0,
           33.0,
-          5.2,
-          4.0
+          5.5,
+          2.6
         ],
         [
           30.0,
           29.0,
-          4.9,
-          4.4
+          5.2,
+          3.0
         ],
         [
           36.0,
           24.0,
-          4.7,
-          4.0
+          5.0,
+          2.7
         ],
         [
           44.0,
           18.0,
-          4.6,
-          3.8
+          4.9,
+          2.4
         ]
       ],
       "outline": "round",

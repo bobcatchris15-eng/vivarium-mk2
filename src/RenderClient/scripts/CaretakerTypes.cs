@@ -17,10 +17,18 @@ public enum CaretakerToolKind
     TerrainRaise,
     TerrainLower,
     TerrainSmooth,
+    TerrainFlatten,
     DigCreek,
     PourWater,
     DrainWater,
     PlaceSpring
+}
+
+public enum RockStyleKind
+{
+    SmoothCobble,
+    VolcanicAngular,
+    FlatSlateShale
 }
 
 public enum HitKind
@@ -61,6 +69,9 @@ public sealed class PlacedPropRecord
     public Vec3 SimPosCm { get; init; }
     public float Scale { get; init; }
     public float RadiusM { get; init; }
+    public RockStyleKind Style { get; init; }
+    public int Variant { get; init; }
+    public float YawDeg { get; init; }
 }
 
 public sealed class EcoHistoryPoint

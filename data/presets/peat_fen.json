@@ -19,7 +19,7 @@
       "z_cm": 21.0,
       "radius_cm": 8.5,
       "amount_cm": 0.0,
-      "target_height_cm": 8.8,
+      "target_height_cm": 8.2,
       "steepness": 0.34,
       "outline": "round",
       "sharp": true
@@ -28,9 +28,9 @@
       "type": "pool",
       "x_cm": 32.0,
       "z_cm": 24.0,
-      "radius_cm": 4.2,
+      "radius_cm": 4.0,
       "amount_cm": 0.0,
-      "bed_height_cm": 4.0,
+      "bed_height_cm": 4.2,
       "outline": "round",
       "sharp": true
     },
@@ -38,9 +38,9 @@
       "type": "pool",
       "x_cm": 25.0,
       "z_cm": 35.0,
-      "radius_cm": 4.8,
+      "radius_cm": 4.6,
       "amount_cm": 0.0,
-      "bed_height_cm": 3.9,
+      "bed_height_cm": 4.2,
       "outline": "round",
       "sharp": true
     },
@@ -48,9 +48,9 @@
       "type": "pool",
       "x_cm": 38.0,
       "z_cm": 37.0,
-      "radius_cm": 4.5,
+      "radius_cm": 4.3,
       "amount_cm": 0.0,
-      "bed_height_cm": 4.0,
+      "bed_height_cm": 4.3,
       "outline": "round",
       "sharp": true
     },
@@ -64,26 +64,26 @@
         [
           32.0,
           24.0,
-          4.0,
-          2.2
+          4.3,
+          1.5
         ],
         [
           30.0,
           31.0,
-          4.3,
-          2.2
+          4.4,
+          1.6
         ],
         [
           25.0,
           35.0,
-          3.9,
-          2.3
+          4.3,
+          1.7
         ],
         [
           38.0,
           37.0,
-          4.0,
-          2.3
+          4.4,
+          1.8
         ]
       ],
       "outline": "round",

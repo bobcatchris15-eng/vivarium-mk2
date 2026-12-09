@@ -233,6 +233,7 @@ public sealed class SpeciesRegistry
                 def.LutIndex = reg._floraList.Count;
                 def.Spatial.AvoidMask = ParseLayerMask(def.Spatial.AvoidLayers);
                 def.Spatial.ClimbMask = ParseLayerMask(def.Spatial.ClimbLayers);
+                ApplyGuildLifecycleDefaults(def, hasExplicitEconomy: json.Contains("\"economy\"", StringComparison.Ordinal));
                 reg._flora[def.SpeciesId] = def;
                 reg._floraList.Add(def);
             }
@@ -250,4 +251,107 @@ public sealed class SpeciesRegistry
 
     public FloraSpeciesDef GetFlora(string id) => _flora[id];
     public FaunaSpeciesDef GetFauna(string id) => _fauna[id];
+
+    private static float StableSpeciesHash01(string speciesId)
+    {
+        uint h = 2166136261u;
+        for (int i = 0; i < speciesId.Length; i++)
+        {
+            h ^= speciesId[i];
+            h *= 16777619u;
+        }
+        return (h & 0xFFFFu) / 65535f;
+    }
+
+    private static float LerpRange(float min, float max, float t) => min + (max - min) * t;
+
+    private static void ApplyGuildLifecycleDefaults(FloraSpeciesDef def, bool hasExplicitEconomy)
+    {
+        float u = StableSpeciesHash01(def.SpeciesId);
+        float u2 = StableSpeciesHash01(def.SpeciesId + "_b");
+        var ec = def.Economy;
+        var mo = def.Morphogenesis;
+
+        if (!hasExplicitEconomy)
+        {
+            string g = def.Guild;
+            bool isFungus = def.Archetype == "fungus" || def.Habit == "FruitingMycelium" || g.Contains("fungus", StringComparison.Ordinal);
+
+            if (isFungus)
+            {
+                ec.MaxLifespanDays = LerpRange(55f, 95f, u);
+                def.Organs.LifespanDays = LerpRange(30f, 55f, u2);
+                ec.LitterFuelAffinity = 0.75f;
+                ec.MinGerminationNitrogen = 0.0f;
+                ec.MaxGerminationLad = 1.40f;
+                mo.SpreadIntervalDays = LerpRange(6f, 10f, u2);
+                mo.SpreadRadiusCm = LerpRange(14f, 22f, u);
+            }
+            else if (g is "groundcover_herb" or "groundcover_creeper" or "groundcover_riparian" or "understory_forb" or "microcanopy_forb" or "aquatic_floating")
+            {
+                ec.MaxLifespanDays = LerpRange(95f, 155f, u);
+                def.Organs.LifespanDays = LerpRange(42f, 68f, u2);
+                ec.MinGerminationNitrogen = LerpRange(0.05f, 0.08f, u);
+                ec.MaxGerminationLad = 1.05f;
+                mo.SpreadIntervalDays = LerpRange(8f, 13f, u2);
+                mo.SpreadRadiusCm = LerpRange(11f, 16f, u);
+            }
+            else if (g is "groundcover_carpet" or "groundcover_turf" or "groundcover_rush" or "groundcover_sedge"
+                or "groundcover_fern_mat" or "groundcover_moss_mat" or "microcanopy_fern" or "microcanopy_sedge"
+                or "understory_reed" or "aquatic_flowing" or "aquatic_standing" or "aquatic_submerged")
+            {
+                ec.MaxLifespanDays = LerpRange(160f, 255f, u);
+                def.Organs.LifespanDays = LerpRange(58f, 95f, u2);
+                ec.MinGerminationNitrogen = LerpRange(0.05f, 0.09f, u);
+                bool shadeTolerant = g.Contains("fern", StringComparison.Ordinal) || g.Contains("mat", StringComparison.Ordinal) || g == "groundcover_carpet";
+                ec.MaxGerminationLad = shadeTolerant ? 1.25f : 1.15f;
+                mo.SpreadIntervalDays = LerpRange(10f, 16f, u2);
+                mo.SpreadRadiusCm = g.StartsWith("aquatic_", StringComparison.Ordinal)
+                    ? LerpRange(15f, 22f, u)
+                    : LerpRange(11f, 17f, u);
+            }
+            else if (g is "groundcover_succulent" or "microcanopy_succulent" or "liana"
+                || g.StartsWith("epiphyte_", StringComparison.Ordinal)
+                || g.StartsWith("bryophyte_", StringComparison.Ordinal))
+            {
+                ec.MaxLifespanDays = LerpRange(210f, 330f, u);
+                def.Organs.LifespanDays = LerpRange(75f, 125f, u2);
+                ec.MinGerminationNitrogen = LerpRange(0.04f, 0.08f, u);
+                ec.MaxGerminationLad = 1.10f;
+                mo.SpreadIntervalDays = LerpRange(12f, 19f, u2);
+                mo.SpreadRadiusCm = LerpRange(12f, 18f, u);
+            }
+            else if (g is "understory_shrub" or "microcanopy_shrub" or "riparian_shrub" or "groundcover_woody_mat" or "microcanopy_cycad")
+            {
+                bool isPioneerShrub = def.SpeciesId is "bladder_gourd_shrub" or "hump_leaf_bramble" or "sponge_gall_elderbrush";
+                ec.MaxLifespanDays = isPioneerShrub ? LerpRange(185f, 225f, u) : LerpRange(270f, 410f, u);
+                def.Organs.LifespanDays = LerpRange(75f, 115f, u2);
+                ec.TransplantReserveDays = LerpRange(12f, 15f, u);
+                ec.MinGerminationNitrogen = LerpRange(0.08f, 0.12f, u);
+                ec.MaxGerminationLad = 0.95f;
+                mo.SpreadIntervalDays = LerpRange(14f, 22f, u2);
+                mo.SpreadRadiusCm = LerpRange(12f, 18f, u);
+            }
+            else
+            {
+                ec.MaxLifespanDays = LerpRange(150f, 240f, u);
+                def.Organs.LifespanDays = LerpRange(55f, 95f, u2);
+                ec.MinGerminationNitrogen = LerpRange(0.06f, 0.10f, u);
+                ec.MaxGerminationLad = 1.05f;
+                mo.SpreadIntervalDays = LerpRange(10f, 16f, u2);
+                mo.SpreadRadiusCm = LerpRange(11f, 17f, u);
+            }
+        }
+        else
+        {
+            def.Organs.LifespanDays = System.Math.Max(45f, MathF.Min(def.Organs.LifespanDays, ec.MaxLifespanDays * 0.55f));
+        }
+
+        if (def.SpeciesId is "jade_shamrock_sorrel_mat" or "peat_wing_myrtle" or "fen_pearl_cranberry_weave" or "copper_rim_pennywort_mat" or "silt_cress_creeper")
+        {
+            ec.NitrogenFixationRate = 0.028f;
+            ec.NitrogenFixCap = 0.55f;
+            ec.MinGerminationNitrogen = 0.03f;
+        }
+    }
 }

@@ -82,6 +82,12 @@ public partial class CameraRig : Node3D
         if (immediate) ApplyTransformImmediate();
     }
 
+    public void SetMapDesignerTopView()
+    {
+        ClearFocus();
+        SetView(new Vector3(0f, 0.9f, 0f), 0.78f, 1.32f, 12.2f * _islandScale);
+    }
+
     public void SetPreset(int presetIndex)
     {
         ClearFocus();

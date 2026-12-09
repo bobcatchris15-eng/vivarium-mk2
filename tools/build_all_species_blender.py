@@ -1406,50 +1406,67 @@ class MeshBuilder:
         cols: int = 12,
         seed: int = 1,
         max_h: float = 0.75,
+        barrel_bulge: float = 0.06,
     ):
         """Overlapping diamond leaf-base armor scales with dark fibrous crevices for cycad caudex."""
         rng = random.Random(seed * 37 + 9)
-        # Inner fibrous woody core
+
+        def profile_r(t: float) -> float:
+            tc = max(0.0, min(1.0, t))
+            return (base_r * (1.0 - tc) + top_r * tc) * (1.0 + barrel_bulge * math.sin(math.pi * tc))
+
+        # Inner fibrous woody core kept strictly inside the diamond perimeter radius
+        core_ts = [i / 6.0 for i in range(7)]
+        core_pts = [center + Vector((0, 0, -0.025 if i == 0 else height * t)) for i, t in enumerate(core_ts)]
+        core_radii = [profile_r(t) * 0.88 for t in core_ts]
         self.add_tube(
-            [center + Vector((0, 0, -0.025)), center + Vector((0, 0, height * 0.48)), center + Vector((0, 0, height))],
-            [base_r * 1.05, (base_r + top_r) * 0.54, top_r * 0.88],
-            sides=12,
+            core_pts,
+            core_radii,
+            sides=max(16, cols),
+            subdivide=1,
+            organic=False,
             uv2_x=1.0,
             max_h=max_h,
             closed_tip_bud=False,
             anat_tag=0.55,
             wart_mask=0.80,
-            base_ao=0.26,
-            tip_ao=0.55,
+            base_ao=0.18,
+            tip_ao=0.26,
             seed=seed,
         )
-        # Helical overlapping diamond armor plates
+        # Helical staggered diamond armor plates
+        z_min = center.z + height * 0.015
+        z_max = center.z + height * 0.985
+        eff_h = max(1e-4, z_max - z_min)
+        row_step = eff_h / rows
         for r in range(rows):
-            rt = (r + 0.5) / rows
-            z = center.z + height * (0.06 + 0.88 * rt)
-            rad = base_r * (1.0 - rt) + top_r * rt
+            rt_eff = (r + 0.5) / rows
+            z = z_min + eff_h * rt_eff
+            rt = (z - center.z) / max(1e-4, height)
+            rad = profile_r(rt)
             for c in range(cols):
-                ang = ((c + (r % 2) * 0.5) / cols) * math.tau + rng.uniform(-0.06, 0.06)
+                ang = ((c + (r % 2) * 0.5) / cols) * math.tau + rng.uniform(-0.008, 0.008)
+                half_ang = (math.tau / cols) * 0.485 * rng.uniform(0.97, 1.02)
+                sh = row_step * 0.90 * rng.uniform(0.97, 1.02)
+                rt_top = min(1.0, (z + sh - center.z) / max(1e-4, height))
+                rt_bot = max(0.0, (z - sh - center.z) / max(1e-4, height))
                 out = Vector((math.cos(ang), math.sin(ang), 0.0))
-                tang = Vector((-math.sin(ang), math.cos(ang), 0.0))
-                sw = (math.tau * rad / cols) * rng.uniform(0.52, 0.64)
-                sh = (height / rows) * rng.uniform(0.65, 0.84)
-                sc = center + out * (rad * 0.96) + Vector((0, 0, z - center.z))
-                tip = sc + out * (rad * 0.24) + Vector((0, 0, sh * 0.24))
-                top = sc + Vector((0, 0, sh))
-                bot = sc - Vector((0, 0, sh * 0.85)) + out * (rad * 0.06)
-                lft = sc - tang * sw
-                rgt = sc + tang * sw
+                top = Vector((center.x, center.y, z + sh)) + out * (profile_r(rt_top) * 0.93)
+                bot = Vector((center.x, center.y, z - sh)) + out * (profile_r(rt_bot) * 0.93)
+                lft = Vector((center.x, center.y, z)) + Vector((math.cos(ang - half_ang), math.sin(ang - half_ang), 0.0)) * (rad * 0.93)
+                rgt = Vector((center.x, center.y, z)) + Vector((math.cos(ang + half_ang), math.sin(ang + half_ang), 0.0)) * (rad * 0.93)
+                boss = rad * rng.uniform(0.17, 0.21)
+                tip = Vector((center.x, center.y, z + sh * 0.14)) + out * (rad * 0.93 + boss)
                 sid = _sub_id(seed * 71 + r * 19 + c)
                 vt = self._push_v(tip, (0.5, 0.5), (1.0, _clamp01(tip.z / max_h)), (0.95, 0.75, 0.90, sid))
-                vp = self._push_v(top, (0.5, 1.0), (1.0, _clamp01(top.z / max_h)), (0.24, 0.55, 0.70, sid))
-                vb = self._push_v(bot, (0.5, 0.0), (1.0, _clamp01(bot.z / max_h)), (0.28, 0.55, 0.75, sid))
-                vl = self._push_v(lft, (0.0, 0.5), (1.0, _clamp01(lft.z / max_h)), (0.26, 0.55, 0.70, sid))
-                vr = self._push_v(rgt, (1.0, 0.5), (1.0, _clamp01(rgt.z / max_h)), (0.26, 0.55, 0.70, sid))
-                self.faces.append((vt, vp, vr))
-                self.faces.append((vt, vr, vb))
-                self.faces.append((vt, vb, vl))
-                self.faces.append((vt, vl, vp))
+                vp = self._push_v(top, (0.5, 1.0), (1.0, _clamp01(top.z / max_h)), (0.34, 0.55, 0.72, sid))
+                vb = self._push_v(bot, (0.5, 0.0), (1.0, _clamp01(bot.z / max_h)), (0.38, 0.55, 0.72, sid))
+                vl = self._push_v(lft, (0.0, 0.5), (1.0, _clamp01(lft.z / max_h)), (0.36, 0.55, 0.72, sid))
+                vr = self._push_v(rgt, (1.0, 0.5), (1.0, _clamp01(rgt.z / max_h)), (0.36, 0.55, 0.72, sid))
+                self.faces.append((vt, vr, vp))
+                self.faces.append((vt, vb, vr))
+                self.faces.append((vt, vl, vb))
+                self.faces.append((vt, vp, vl))
 
     def add_cratered_gall(
         self,
@@ -5595,43 +5612,54 @@ def _add_sigillaria_trunk(
     seed: int,
 ):
     """Tall Carboniferous Sigillaria pole armored in vertical columns (orthostichies) of 3D diamond leaf-cushions (uv2_x = 1.0)."""
-    pts = [
-        base_pos + Vector((0, 0, -0.025)),
-        base_pos + lean * 0.35 + Vector((0, 0, height * 0.35)),
-        base_pos + lean * 0.72 + Vector((0, 0, height * 0.70)),
-        base_pos + lean + Vector((0, 0, height)),
-    ]
-    b.add_tube(pts, [base_r * 1.15, base_r * 0.92, (base_r + top_r) * 0.50, top_r * 0.92], sides=14, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, rib_freq=12, rib_amp=0.06, anat_tag=0.60, wart_mask=0.75, base_ao=0.30, seed=seed)
+    def center_at(t: float) -> Vector:
+        return base_pos + lean * (max(0.0, t) ** 1.05) + Vector((0, 0, height * t))
+
+    def rad_at(t: float) -> float:
+        tc = max(0.0, min(1.0, t))
+        return (base_r * (1.0 - tc) + top_r * tc) * (1.0 + 0.14 * math.exp(-tc * 14.0))
+
+    t_start = -0.025 / max(0.1, height)
+    core_ts = [t_start if i == 0 else i / 9.0 for i in range(10)]
+    pts = [center_at(t) for t in core_ts]
+    radii = [rad_at(t) * 0.88 for t in core_ts]
+    b.add_tube(pts, radii, sides=24, subdivide=1, organic=False, uv2_x=1.0, max_h=max_h, closed_tip_bud=False, rib_freq=12, rib_amp=0.025, anat_tag=0.60, wart_mask=0.75, base_ao=0.22, tip_ao=0.30, seed=seed)
     # Vertical columns (orthostichies) of 3D diamond leaf-cushion plates along the pole
-    rows = 20 if height > 0.9 else 12
+    rows = 22 if height > 0.9 else 14
     cols = 12
+    z_min_t = 0.02
+    z_max_t = 0.97
+    dt = (z_max_t - z_min_t) / rows
     for r in range(rows):
-        rt = (r + 0.5) / rows
-        z = height * (0.04 + 0.92 * rt)
-        c_xy = base_pos + lean * (rt ** 1.05)
-        rad = base_r * (1.0 - rt) + top_r * rt
+        rt = z_min_t + (r + 0.5) * dt
+        c_pos = center_at(rt)
+        rad = rad_at(rt)
+        sh_t = dt * 0.46
+        rt_top = min(1.0, rt + sh_t)
+        rt_bot = max(0.0, rt - sh_t)
+        c_top = center_at(rt_top)
+        c_bot = center_at(rt_bot)
+        rad_top = rad_at(rt_top)
+        rad_bot = rad_at(rt_bot)
         for c in range(cols):
             ang = (c / cols) * math.tau
+            half_ang = (math.tau / cols) * 0.43
             out = Vector((math.cos(ang), math.sin(ang), 0.0))
-            tang = Vector((-math.sin(ang), math.cos(ang), 0.0))
-            sw = (math.tau * rad / cols) * 0.48
-            sh = (height / rows) * 0.62
-            sc = c_xy + out * (rad * 0.96) + Vector((0, 0, z))
-            tip = sc + out * (rad * 0.16)
-            top = sc + Vector((0, 0, sh))
-            bot = sc - Vector((0, 0, sh * 0.85))
-            lft = sc - tang * sw
-            rgt = sc + tang * sw
+            top = c_top + out * (rad_top * 0.94)
+            bot = c_bot + out * (rad_bot * 0.94)
+            lft = c_pos + Vector((math.cos(ang - half_ang), math.sin(ang - half_ang), 0.0)) * (rad * 0.94)
+            rgt = c_pos + Vector((math.cos(ang + half_ang), math.sin(ang + half_ang), 0.0)) * (rad * 0.94)
+            tip = c_pos + Vector((0, 0, height * sh_t * 0.12)) + out * (rad * 1.12)
             sid = _sub_id(seed * 43 + r * 17 + c)
-            vt = b._push_v(tip, (0.5, 0.5), (1.0, _clamp01(tip.z / max_h)), (0.92, 0.70, 0.80, sid))
-            vp = b._push_v(top, (0.5, 1.0), (1.0, _clamp01(top.z / max_h)), (0.28, 0.55, 0.65, sid))
-            vb = b._push_v(bot, (0.5, 0.0), (1.0, _clamp01(bot.z / max_h)), (0.30, 0.55, 0.65, sid))
-            vl = b._push_v(lft, (0.0, 0.5), (1.0, _clamp01(lft.z / max_h)), (0.28, 0.55, 0.65, sid))
-            vr = b._push_v(rgt, (1.0, 0.5), (1.0, _clamp01(rgt.z / max_h)), (0.28, 0.55, 0.65, sid))
-            b.faces.append((vt, vp, vr))
-            b.faces.append((vt, vr, vb))
-            b.faces.append((vt, vb, vl))
-            b.faces.append((vt, vl, vp))
+            vt = b._push_v(tip, (0.5, 0.5), (1.0, _clamp01(tip.z / max_h)), (0.90, 0.70, 0.80, sid))
+            vp = b._push_v(top, (0.5, 1.0), (1.0, _clamp01(top.z / max_h)), (0.34, 0.55, 0.68, sid))
+            vb = b._push_v(bot, (0.5, 0.0), (1.0, _clamp01(bot.z / max_h)), (0.38, 0.55, 0.68, sid))
+            vl = b._push_v(lft, (0.0, 0.5), (1.0, _clamp01(lft.z / max_h)), (0.36, 0.55, 0.68, sid))
+            vr = b._push_v(rgt, (1.0, 0.5), (1.0, _clamp01(rgt.z / max_h)), (0.36, 0.55, 0.68, sid))
+            b.faces.append((vt, vr, vp))
+            b.faces.append((vt, vb, vr))
+            b.faces.append((vt, vl, vb))
+            b.faces.append((vt, vp, vl))
 
 
 def _add_sigillaria_needle_tuft(
@@ -5763,7 +5791,7 @@ def _add_cycadeoidea_barrel(
     seed: int,
 ):
     """Squat armored barrel-profiled Cycadeoidea caudex with 3D overlapping diamond plates (uv2_x = 1.0)."""
-    b.add_armored_caudex(base_pos + Vector((0, 0, 0.02)), base_r=radius * 0.96, top_r=radius * 0.82, height=height - 0.02, rows=10 if height > 0.25 else 6, cols=14, seed=seed, max_h=max_h)
+    b.add_armored_caudex(base_pos + Vector((0, 0, 0.02)), base_r=radius * 0.96, top_r=radius * 0.82, height=height - 0.02, rows=10 if height > 0.25 else 6, cols=14, seed=seed, max_h=max_h, barrel_bulge=0.10)
 
 
 def _add_cycadeoidea_frond(

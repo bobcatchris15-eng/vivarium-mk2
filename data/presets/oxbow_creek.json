@@ -4,74 +4,74 @@
   "seed": 308415,
   "world_diameter_m": 8.0,
   "enclosure_shape": "hex",
-  "base_height_cm": 6.8,
+  "base_height_cm": 5.8,
   "relief_cm": 0.35,
   "slope_x": -0.01,
   "slope_z": -0.02,
   "rock_exposure": 0.18,
-  "water_level_cm": 4.5,
+  "water_level_cm": 4.6,
   "mist_frequency": 0.45,
   "temperature_base_c": 20.0,
   "features": [
     {
       "type": "terrace",
-      "x_cm": 18.0,
-      "z_cm": 20.0,
-      "radius_cm": 8.5,
+      "x_cm": 16.5,
+      "z_cm": 17.5,
+      "radius_cm": 7.5,
       "amount_cm": 0.0,
-      "target_height_cm": 11.2,
+      "target_height_cm": 9.6,
       "steepness": 0.28,
       "outline": "round",
       "sharp": true
     },
     {
       "type": "stream_path",
-      "x_cm": 19.0,
-      "z_cm": 22.0,
+      "x_cm": 20.5,
+      "z_cm": 22.5,
       "radius_cm": 2.4,
       "amount_cm": 0.0,
       "points": [
         [
-          19.0,
-          22.0,
-          6.6,
-          2.4
+          20.5,
+          22.5,
+          5.4,
+          1.7
         ],
         [
           26.0,
           24.0,
-          6.0,
-          2.6
+          5.1,
+          1.8
         ],
         [
           33.0,
           27.0,
-          5.6,
-          2.7
+          4.8,
+          1.9
         ],
         [
           31.0,
           34.0,
-          5.2,
-          2.7
+          4.6,
+          2.0
         ],
         [
           24.0,
           37.0,
-          4.8,
-          2.8
+          4.4,
+          2.0
         ],
         [
           29.0,
           42.5,
-          4.4,
-          2.9
+          4.2,
+          2.1
         ],
         [
           38.0,
           43.0,
-          3.6,
-          3.0
+          3.9,
+          2.2
         ]
       ],
       "outline": "round",
@@ -81,9 +81,9 @@
       "type": "pool",
       "x_cm": 40.0,
       "z_cm": 27.0,
-      "radius_cm": 4.2,
+      "radius_cm": 4.0,
       "amount_cm": 0.0,
-      "bed_height_cm": 4.6,
+      "bed_height_cm": 4.0,
       "outline": "round",
       "sharp": true
     },
@@ -91,17 +91,17 @@
       "type": "pool",
       "x_cm": 42.5,
       "z_cm": 31.5,
-      "radius_cm": 3.8,
+      "radius_cm": 3.6,
       "amount_cm": 0.0,
-      "bed_height_cm": 4.6,
+      "bed_height_cm": 4.0,
       "outline": "round",
       "sharp": true
     }
   ],
   "springs": [
     {
-      "x_cm": 19.0,
-      "z_cm": 22.0,
+      "x_cm": 20.5,
+      "z_cm": 22.5,
       "flow_rate": 7.2,
       "radius_cm": 1.8
     },
